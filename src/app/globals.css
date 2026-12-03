@@ -1,0 +1,212 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ink: #0f172a;
+}
+
+body {
+  background-color: #f4f1ea;
+  color: #0f172a;
+  font-family: var(--font-noto-sans-jp), 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+}
+
+/* 脱・AI感のくっきりゲーム枠＆押し影ユーティリティ */
+.arcade-card {
+  background-color: #ffffff;
+  border: 3px solid #0f172a;
+  border-radius: 16px;
+  box-shadow: 0 5px 0 #0f172a;
+}
+
+.arcade-btn {
+  border: 2.5px solid #0f172a;
+  border-radius: 12px;
+  box-shadow: 0 4px 0 #0f172a;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
+}
+
+.arcade-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 #0f172a;
+}
+
+.arcade-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #0f172a;
+}
+
+/* 石板チェック盤面背景（クイズ選択肢エリア用） */
+.stone-checker {
+  background-color: #1f2437;
+  background-image:
+    linear-gradient(45deg, #272d44 25%, transparent 25%),
+    linear-gradient(-45deg, #272d44 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #272d44 75%),
+    linear-gradient(-45deg, transparent 75%, #272d44 75%);
+  background-size: 36px 36px;
+  background-position: 0 0, 0 18px, 18px -18px, -18px 0;
+}
+
+/* バトルHUD用：斜めタグ */
+.hud-skew {
+  transform: skewX(-10deg);
+}
+.hud-unskew {
+  transform: skewX(10deg);
+}
+
+/* 画面シェイクアニメーション（攻撃ヒット時） */
+@keyframes shakeHit {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-6px, 3px); }
+  40% { transform: translate(6px, -4px); }
+  60% { transform: translate(-4px, -2px); }
+  80% { transform: translate(4px, 2px); }
+}
+
+.animate-shake-hit {
+  animation: shakeHit 0.35s ease-in-out;
+}
+
+/* ==========================================
+   王道ファンタジーRPGホーム＆クエストボード用スタイル
+   ========================================== */
+.rpg-wood-bar {
+  background: linear-gradient(180deg, #5c3a21 0%, #3a2211 55%, #2a170a 100%);
+  border-bottom: 3px solid #d4a64a;
+  box-shadow: 0 4px 0 rgba(20, 10, 4, 0.75);
+}
+
+.rpg-wood-panel {
+  background: linear-gradient(180deg, rgba(64, 39, 20, 0.94) 0%, rgba(39, 22, 10, 0.96) 100%);
+  border: 3px solid #d4a64a;
+  border-radius: 16px;
+  box-shadow: 0 6px 0 #1f1107, inset 0 1px 0 rgba(255, 232, 179, 0.35);
+}
+
+.rpg-parchment {
+  background: linear-gradient(180deg, #fbf1d8 0%, #f1dfb5 60%, #e6ce99 100%);
+  border: 3px solid #4a2c14;
+  border-radius: 16px;
+  box-shadow:
+    0 5px 0 #2d1909,
+    inset 0 0 0 2px #d7b36a;
+  color: #3a210d;
+}
+
+.rpg-ribbon-crimson {
+  background: linear-gradient(180deg, #a62b2b 0%, #781a1a 100%);
+  border: 2.5px solid #e7be62;
+  box-shadow: 0 3px 0 #2b0b0b, inset 0 1px 0 rgba(255, 220, 180, 0.35);
+}
+
+.rpg-btn-crimson {
+  background: linear-gradient(180deg, #c23934 0%, #8f1d1d 60%, #6f1212 100%);
+  border: 3px solid #f0c96d;
+  border-radius: 14px;
+  color: #fff9e6;
+  box-shadow: 0 5px 0 #380b0b, inset 0 1px 0 rgba(255, 235, 190, 0.45);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+}
+.rpg-btn-crimson:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 0 #380b0b, inset 0 1px 0 rgba(255, 235, 190, 0.55);
+}
+.rpg-btn-crimson:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #380b0b;
+}
+
+.rpg-btn-forest {
+  background: linear-gradient(180deg, #3f8f4e 0%, #246334 60%, #194725 100%);
+  border: 3px solid #f0c96d;
+  border-radius: 14px;
+  color: #fffdf5;
+  box-shadow: 0 5px 0 #0d2b15, inset 0 1px 0 rgba(230, 255, 210, 0.4);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+}
+.rpg-btn-forest:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 0 #0d2b15, inset 0 1px 0 rgba(230, 255, 210, 0.5);
+}
+.rpg-btn-forest:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #0d2b15;
+}
+
+.rpg-btn-gold {
+  background: linear-gradient(180deg, #f3c458 0%, #d4962a 65%, #b37517 100%);
+  border: 3px solid #3a210d;
+  border-radius: 14px;
+  color: #2d1807;
+  box-shadow: 0 4px 0 #2d1807, inset 0 1px 0 rgba(255, 248, 215, 0.7);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+}
+.rpg-btn-gold:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.rpg-btn-gold:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #2d1807;
+}
+
+.rpg-medallion {
+  background: radial-gradient(circle at 30% 25%, #6a4424 0%, #3a2210 75%, #231308 100%);
+  border: 3px solid #eab958;
+  border-radius: 9999px;
+  box-shadow: 0 4px 0 #1c0f05, inset 0 1px 0 rgba(255, 232, 165, 0.5);
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+.rpg-medallion:hover {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.1);
+}
+
+.rpg-magic-ring {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 240, 175, 0.55) 0%,
+    rgba(243, 196, 88, 0.32) 55%,
+    rgba(243, 196, 88, 0) 75%
+  );
+  border: 2px solid rgba(255, 232, 145, 0.8);
+  border-radius: 9999px;
+  box-shadow: 0 0 14px rgba(255, 224, 120, 0.45);
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.2s ease-in-out infinite;
+}
+
+@keyframes ranchHappy {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-18px) rotate(-6deg); }
+  50% { transform: translateY(-24px) rotate(6deg); }
+  75% { transform: translateY(-10px) rotate(-3deg); }
+}
+
+.animate-ranch-happy {
+  animation: ranchHappy 0.9s ease-in-out infinite;
+}
+
+@keyframes ranchRampage {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  20% { transform: translate(-4px, -2px) scale(1.03); }
+  40% { transform: translate(4px, 1px) scale(1.04); }
+  60% { transform: translate(-3px, 2px) scale(1.03); }
+  80% { transform: translate(3px, -2px) scale(1.02); }
+}
+
+.animate-ranch-rampage {
+  animation: ranchRampage 0.35s linear infinite;
+}
