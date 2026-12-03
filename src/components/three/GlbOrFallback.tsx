@@ -1,0 +1,744 @@
+'use client';
+
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
+import * as THREE from 'three';
+import { BattleMotion, BossStyle, RanchMotion } from '@/types';
+
+// GLB ファイルの事前 HEAD チェック付きロード用コンポーネント
+function LoadedGltfMesh({
+  url,
+  scale = 1,
+  position = [0, 0, 0],
+}: {
+  url: string;
+  scale?: number;
+  position?: [number, number, number];
+}) {
+  const gltf = useGLTF(url);
+  const cloned = useMemo(() => gltf.scene.clone(), [gltf.scene]);
+  return <primitive object={cloned} scale={scale} position={position} />;
+}
+
+export function GlbOrFallback({
+  glbPath,
+  scale = 1,
+  position = [0, 0, 0],
+  fallback,
+}: {
+  glbPath?: string;
+  scale?: number;
+  position?: [number, number, number];
+  fallback: React.ReactNode;
+}) {
+  const [hasGlb, setHasGlb] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!glbPath) {
+      setHasGlb(false);
+      return;
+    }
+    fetch(glbPath, { method: 'HEAD' })
+      .then((res) => {
+        if (active) setHasGlb(res.ok);
+      })
+      .catch(() => {
+        if (active) setHasGlb(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [glbPath]);
+
+  if (!hasGlb || !glbPath) {
+    return <>{fallback}</>;
+  }
+
+  return (
+    <Suspense fallback={fallback}>
+      <LoadedGltfMesh url={glbPath} scale={scale} position={position} />
+    </Suspense>
+  );
+}
+
+// ==========================================
+// 1. ダンジョン用：雑魚ボクセルモンスター
+// ==========================================
+export function ProceduralMobEnemy({
+  color = '#38bdf8',
+  motion = 'idle',
+}: {
+  color?: string;
+  motion?: BattleMotion;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+  const bodyMatRef = useRef<THREE.MeshStandardMaterial>(null);
+
+  useFrame((state, delta) => {
+    const g = groupRef.current;
+    if (!g) return;
+    const t = state.clock.elapsedTime;
+
+    if (motion === 'hit') {
+      g.position.z = THREE.MathUtils.lerp(g.position.z, -1.1, delta * 14);
+      g.position.x = Math.sin(t * 50) * 0.25;
+      g.rotation.z = Math.sin(t * 40) * 0.25;
+      if (bodyMatRef.current) {
+        bodyMatRef.current.emissive.set('#ffffff');
+        bodyMatRef.current.emissiveIntensity = 0.7;
+      }
+    } else if (motion === 'attack') {
+      g.position.z = THREE.MathUtils.lerp(g.position.z, 2.2, delta * 10);
+      g.position.y = 0.65 + Math.abs(Math.sin(t * 10)) * 0.5;
+      if (bodyMatRef.current) {
+        bodyMatRef.current.emissive.set('#ef4444');
+        bodyMatRef.current.emissiveIntensity = 0.35;
+      }
+    } else if (motion === 'defeat') {
+      g.rotation.y += delta * 14;
+      g.position.y = THREE.MathUtils.lerp(g.position.y, 1.8, delta * 4);
+      const s = THREE.MathUtils.lerp(g.scale.x, 0.05, delta * 4);
+      g.scale.setScalar(s);
+    } else {
+      g.position.z = THREE.MathUtils.lerp(g.position.z, 0, delta * 6);
+      g.position.x = THREE.MathUtils.lerp(g.position.x, 0, delta * 6);
+      g.position.y = 0.55 + Math.abs(Math.sin(t * 3.2)) * 0.32;
+      g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, 0, delta * 6);
+      g.rotation.y = Math.sin(t * 1.6) * 0.25;
+      g.scale.setScalar(1);
+      if (bodyMatRef.current) {
+        bodyMatRef.current.emissive.set('#000000');
+        bodyMatRef.current.emissiveIntensity = 0;
+      }
+    }
+  });
+
+  return (
+    <group ref={groupRef} position={[0, 0.55, 0]}>
+      {/* 下段ブロック */}
+      <mesh castShadow receiveShadow position={[0, 0, 0]}>
+        <boxGeometry args={[1.35, 0.9, 1.25]} />
+        <meshStandardMaterial ref={bodyMatRef} color={color} roughness={0.55} />
+      </mesh>
+      {/* 上段ブロック */}
+      <mesh castShadow position={[0, 0.55, 0]}>
+        <boxGeometry args={[0.95, 0.45, 0.9]} />
+        <meshStandardMaterial color={color} roughness={0.55} />
+      </mesh>
+      {/* トゲ */}
+      <mesh castShadow position={[0, 0.92, 0]}>
+        <boxGeometry args={[0.3, 0.35, 0.3]} />
+        <meshStandardMaterial color="#facc15" roughness={0.4} />
+      </mesh>
+      {/* 目 */}
+      <mesh position={[-0.28, 0.15, 0.64]}>
+        <boxGeometry args={[0.2, 0.26, 0.06]} />
+        <meshStandardMaterial color="#0f172a" />
+      </mesh>
+      <mesh position={[0.28, 0.15, 0.64]}>
+        <boxGeometry args={[0.2, 0.26, 0.06]} />
+        <meshStandardMaterial color="#0f172a" />
+      </mesh>
+      {/* 怒り眉 */}
+      <mesh position={[-0.28, 0.34, 0.65]} rotation={[0, 0, -0.25]}>
+        <boxGeometry args={[0.26, 0.07, 0.06]} />
+        <meshStandardMaterial color="#f8fafc" />
+      </mesh>
+      <mesh position={[0.28, 0.34, 0.65]} rotation={[0, 0, 0.25]}>
+        <boxGeometry args={[0.26, 0.07, 0.06]} />
+        <meshStandardMaterial color="#f8fafc" />
+      </mesh>
+    </group>
+  );
+}
+
+// ==========================================
+// 2. ダンジョン用：角張りボクセル風ボス（ドラゴン等）
+// ==========================================
+export function ProceduralVoxelBoss({
+  style = 'dragon',
+  color = '#dc2626',
+  accentColor = '#facc15',
+  motion = 'idle',
+  glbPath,
+}: {
+  style?: BossStyle;
+  color?: string;
+  accentColor?: string;
+  motion?: BattleMotion;
+  glbPath?: string;
+}) {
+  const rootRef = useRef<THREE.Group>(null);
+  const leftWingRef = useRef<THREE.Group>(null);
+  const rightWingRef = useRef<THREE.Group>(null);
+  const jawRef = useRef<THREE.Mesh>(null);
+  const bodyMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const [purified, setPurified] = useState(false);
+
+  useEffect(() => {
+    if (motion === 'defeat') {
+      const timer = setTimeout(() => setPurified(true), 650);
+      return () => clearTimeout(timer);
+    } else {
+      setPurified(false);
+    }
+  }, [motion]);
+
+  useFrame((state, delta) => {
+    const g = rootRef.current;
+    if (!g) return;
+    const t = state.clock.elapsedTime;
+
+    if (motion === 'hit') {
+      g.position.z = THREE.MathUtils.lerp(g.position.z, -1.35, delta * 14);
+      g.position.x = Math.sin(t * 55) * 0.22;
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, -0.25, delta * 12);
+      if (bodyMatRef.current) {
+        bodyMatRef.current.emissive.set('#ffffff');
+        bodyMatRef.current.emissiveIntensity = 0.65;
+      }
+    } else if (motion === 'attack') {
+      g.position.z = THREE.MathUtils.lerp(g.position.z, 2.3, delta * 10);
+      g.position.y = 0.35 + Math.sin(t * 14) * 0.15;
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0.22, delta * 10);
+      if (bodyMatRef.current) {
+        bodyMatRef.current.emissive.set('#f97316');
+        bodyMatRef.current.emissiveIntensity = 0.4;
+      }
+    } else if (motion === 'defeat') {
+      g.rotation.y += delta * 10;
+      g.position.y = THREE.MathUtils.lerp(g.position.y, 0.55, delta * 5);
+    } else {
+      g.position.z = THREE.MathUtils.lerp(g.position.z, 0, delta * 6);
+      g.position.x = THREE.MathUtils.lerp(g.position.x, 0, delta * 6);
+      g.position.y = Math.sin(t * 2.2) * 0.14;
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, delta * 6);
+      g.rotation.y = Math.sin(t * 1.1) * 0.16;
+      if (bodyMatRef.current) {
+        bodyMatRef.current.emissive.set('#000000');
+        bodyMatRef.current.emissiveIntensity = 0;
+      }
+    }
+
+    // 翼の羽ばたき
+    const flapSpeed = motion === 'attack' ? 14 : 3.8;
+    const flapAngle = Math.sin(t * flapSpeed) * 0.28;
+    if (leftWingRef.current) leftWingRef.current.rotation.z = 0.22 + flapAngle;
+    if (rightWingRef.current) rightWingRef.current.rotation.z = -0.22 - flapAngle;
+    if (jawRef.current) {
+      jawRef.current.rotation.x = motion === 'attack' ? 0.35 : 0.05 + Math.sin(t * 2.2) * 0.04;
+    }
+  });
+
+  if (purified) {
+    return (
+      <group position={[0, 0.5, 0]} scale={1.35}>
+        <ProceduralChibiMonster
+          style={style}
+          color={color}
+          accentColor={accentColor}
+          state="happy"
+          glbPath={style === 'dragon' ? '/models/ranch_dragon.glb' : undefined}
+        />
+      </group>
+    );
+  }
+
+  const voxelContent = (
+    <group ref={rootRef}>
+      {style === 'golem' ? (
+        // ゴーレム型ボクセルボス
+        <group position={[0, 0.9, 0]}>
+          <mesh castShadow position={[0, 0.3, 0]}>
+            <boxGeometry args={[1.9, 1.6, 1.3]} />
+            <meshStandardMaterial ref={bodyMatRef} color={color} roughness={0.7} />
+          </mesh>
+          {/* 岩肩パット */}
+          <mesh castShadow position={[-1.25, 0.65, 0]}>
+            <boxGeometry args={[0.8, 0.85, 0.9]} />
+            <meshStandardMaterial color="#475569" roughness={0.8} />
+          </mesh>
+          <mesh castShadow position={[1.25, 0.65, 0]}>
+            <boxGeometry args={[0.8, 0.85, 0.9]} />
+            <meshStandardMaterial color="#475569" roughness={0.8} />
+          </mesh>
+          {/* 腕 */}
+          <mesh castShadow position={[-1.3, -0.35, 0.25]}>
+            <boxGeometry args={[0.55, 1.15, 0.6]} />
+            <meshStandardMaterial color="#334155" roughness={0.8} />
+          </mesh>
+          <mesh castShadow position={[1.3, -0.35, 0.25]}>
+            <boxGeometry args={[0.55, 1.15, 0.6]} />
+            <meshStandardMaterial color="#334155" roughness={0.8} />
+          </mesh>
+          {/* 頭部・光るコア目 */}
+          <mesh castShadow position={[0, 1.35, 0.1]}>
+            <boxGeometry args={[1.0, 0.75, 0.9]} />
+            <meshStandardMaterial color="#334155" roughness={0.75} />
+          </mesh>
+          <mesh position={[0, 1.35, 0.56]}>
+            <boxGeometry args={[0.55, 0.18, 0.08]} />
+            <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={0.8} />
+          </mesh>
+        </group>
+      ) : style === 'slime' ? (
+        // 大魔導スライム型ボクセルボス
+        <group position={[0, 0.75, 0]}>
+          <mesh castShadow position={[0, 0.2, 0]}>
+            <boxGeometry args={[2.1, 1.45, 1.8]} />
+            <meshStandardMaterial ref={bodyMatRef} color={color} roughness={0.35} />
+          </mesh>
+          <mesh castShadow position={[0, 1.1, 0]}>
+            <boxGeometry args={[1.4, 0.55, 1.3]} />
+            <meshStandardMaterial color={color} roughness={0.35} />
+          </mesh>
+          {/* 王冠 */}
+          <mesh castShadow position={[0, 1.55, 0]}>
+            <boxGeometry args={[0.8, 0.35, 0.8]} />
+            <meshStandardMaterial color={accentColor} roughness={0.3} />
+          </mesh>
+          <mesh position={[-0.4, 0.45, 0.92]}>
+            <boxGeometry args={[0.25, 0.35, 0.08]} />
+            <meshStandardMaterial color="#0f172a" />
+          </mesh>
+          <mesh position={[0.4, 0.45, 0.92]}>
+            <boxGeometry args={[0.25, 0.35, 0.08]} />
+            <meshStandardMaterial color="#0f172a" />
+          </mesh>
+        </group>
+      ) : style === 'ghost' ? (
+        // ファントム型ボクセルボス
+        <group position={[0, 1.15, 0]}>
+          <mesh castShadow position={[0, 0.2, 0]}>
+            <boxGeometry args={[1.55, 1.75, 1.3]} />
+            <meshStandardMaterial ref={bodyMatRef} color={color} roughness={0.5} />
+          </mesh>
+          <mesh castShadow position={[-1.15, 0.3, 0.3]}>
+            <boxGeometry args={[0.55, 0.55, 0.8]} />
+            <meshStandardMaterial color="#7c3aed" roughness={0.5} />
+          </mesh>
+          <mesh castShadow position={[1.15, 0.3, 0.3]}>
+            <boxGeometry args={[0.55, 0.55, 0.8]} />
+            <meshStandardMaterial color="#7c3aed" roughness={0.5} />
+          </mesh>
+          <mesh position={[-0.35, 0.5, 0.67]}>
+            <boxGeometry args={[0.24, 0.24, 0.08]} />
+            <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={0.8} />
+          </mesh>
+          <mesh position={[0.35, 0.5, 0.67]}>
+            <boxGeometry args={[0.24, 0.24, 0.08]} />
+            <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={0.8} />
+          </mesh>
+        </group>
+      ) : (
+        // 王道ボクセルドラゴンボス
+        <group position={[0, 0.85, 0]}>
+          {/* 胴体 */}
+          <mesh castShadow position={[0, 0.25, 0]}>
+            <boxGeometry args={[1.45, 1.35, 1.25]} />
+            <meshStandardMaterial ref={bodyMatRef} color={color} roughness={0.5} />
+          </mesh>
+          {/* クリーム色の腹甲パーツ */}
+          <mesh castShadow position={[0, 0.18, 0.56]}>
+            <boxGeometry args={[0.95, 1.05, 0.2]} />
+            <meshStandardMaterial color="#fef3c7" roughness={0.6} />
+          </mesh>
+          {/* 脚2本 */}
+          <mesh castShadow position={[-0.55, -0.62, 0.1]}>
+            <boxGeometry args={[0.45, 0.5, 0.6]} />
+            <meshStandardMaterial color={color} roughness={0.55} />
+          </mesh>
+          <mesh castShadow position={[0.55, -0.62, 0.1]}>
+            <boxGeometry args={[0.45, 0.5, 0.6]} />
+            <meshStandardMaterial color={color} roughness={0.55} />
+          </mesh>
+          {/* 首 */}
+          <mesh castShadow position={[0, 1.05, 0.18]}>
+            <boxGeometry args={[0.78, 0.55, 0.72]} />
+            <meshStandardMaterial color={color} roughness={0.5} />
+          </mesh>
+          {/* 頭部 */}
+          <mesh castShadow position={[0, 1.55, 0.35]}>
+            <boxGeometry args={[1.15, 0.78, 1.05]} />
+            <meshStandardMaterial color={color} roughness={0.45} />
+          </mesh>
+          {/* 鼻先・マズル */}
+          <mesh castShadow position={[0, 1.5, 0.98]}>
+            <boxGeometry args={[0.78, 0.42, 0.45]} />
+            <meshStandardMaterial color={color} roughness={0.45} />
+          </mesh>
+          {/* 可動下顎 */}
+          <mesh ref={jawRef} castShadow position={[0, 1.22, 0.85]}>
+            <boxGeometry args={[0.7, 0.2, 0.55]} />
+            <meshStandardMaterial color="#991b1b" roughness={0.5} />
+          </mesh>
+          {/* 鋭い眼光（イエロー） */}
+          <mesh position={[-0.36, 1.65, 0.88]}>
+            <boxGeometry args={[0.24, 0.16, 0.08]} />
+            <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={0.65} />
+          </mesh>
+          <mesh position={[0.36, 1.65, 0.88]}>
+            <boxGeometry args={[0.24, 0.16, 0.08]} />
+            <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={0.65} />
+          </mesh>
+          {/* 2本の角 */}
+          <mesh castShadow position={[-0.42, 2.18, 0.12]} rotation={[-0.25, 0, 0.15]}>
+            <boxGeometry args={[0.22, 0.62, 0.22]} />
+            <meshStandardMaterial color={accentColor} roughness={0.35} />
+          </mesh>
+          <mesh castShadow position={[0.42, 2.18, 0.12]} rotation={[-0.25, 0, -0.15]}>
+            <boxGeometry args={[0.22, 0.62, 0.22]} />
+            <meshStandardMaterial color={accentColor} roughness={0.35} />
+          </mesh>
+          {/* 左右の翼 */}
+          <group ref={leftWingRef} position={[-0.72, 0.78, -0.25]}>
+            <mesh castShadow position={[-0.75, 0.2, 0]}>
+              <boxGeometry args={[1.45, 0.18, 0.72]} />
+              <meshStandardMaterial color={accentColor} roughness={0.45} />
+            </mesh>
+            <mesh castShadow position={[-1.35, 0.45, -0.15]} rotation={[0, 0, 0.3]}>
+              <boxGeometry args={[0.7, 0.16, 0.5]} />
+              <meshStandardMaterial color="#b91c1c" roughness={0.45} />
+            </mesh>
+          </group>
+          <group ref={rightWingRef} position={[0.72, 0.78, -0.25]}>
+            <mesh castShadow position={[0.75, 0.2, 0]}>
+              <boxGeometry args={[1.45, 0.18, 0.72]} />
+              <meshStandardMaterial color={accentColor} roughness={0.45} />
+            </mesh>
+            <mesh castShadow position={[1.35, 0.45, -0.15]} rotation={[0, 0, -0.3]}>
+              <boxGeometry args={[0.7, 0.16, 0.5]} />
+              <meshStandardMaterial color="#b91c1c" roughness={0.45} />
+            </mesh>
+          </group>
+          {/* 尻尾 */}
+          <mesh castShadow position={[0, -0.15, -0.9]} rotation={[0.35, 0, 0]}>
+            <boxGeometry args={[0.45, 0.45, 0.95]} />
+            <meshStandardMaterial color={color} roughness={0.5} />
+          </mesh>
+          <mesh castShadow position={[0, 0.18, -1.35]} rotation={[0.5, 0, 0]}>
+            <boxGeometry args={[0.3, 0.3, 0.55]} />
+            <meshStandardMaterial color={accentColor} roughness={0.4} />
+          </mesh>
+        </group>
+      )}
+    </group>
+  );
+
+  return (
+    <GlbOrFallback
+      glbPath={glbPath}
+      scale={1.45}
+      position={[0, 0.2, 0]}
+      fallback={voxelContent}
+    />
+  );
+}
+
+// ==========================================
+// 3. 牧場＆浄化後用：丸いローポリちびモンスター
+// ==========================================
+export function ProceduralChibiMonster({
+  style = 'dragon',
+  color = '#e11d48',
+  accentColor = '#facc15',
+  state = 'walk',
+  glbPath,
+  selected = false,
+}: {
+  style?: BossStyle;
+  color?: string;
+  accentColor?: string;
+  state?: RanchMotion;
+  glbPath?: string;
+  selected?: boolean;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+  const starGroupRef = useRef<THREE.Group>(null);
+  const fireGroupRef = useRef<THREE.Group>(null);
+
+  useFrame((clockState, delta) => {
+    const g = groupRef.current;
+    if (!g) return;
+    const t = clockState.clock.elapsedTime;
+
+    if (state === 'happy') {
+      const jump = Math.abs(Math.sin(t * 4.5)) * 0.72;
+      g.position.y = jump;
+      g.rotation.y += delta * 4.5;
+      g.rotation.z = 0;
+    } else if (state === 'rampage') {
+      g.position.y = Math.abs(Math.sin(t * 14)) * 0.16;
+      g.position.x = Math.sin(t * 36) * 0.06;
+      g.rotation.z = Math.sin(t * 28) * 0.1;
+    } else if (state === 'gone') {
+      g.position.y = 0.22 + Math.sin(t * 2) * 0.08;
+      g.rotation.y = Math.sin(t * 0.8) * 0.3;
+      g.rotation.z = 0;
+    } else {
+      // walk
+      g.position.y = Math.abs(Math.sin(t * 4)) * 0.12;
+      g.position.x = 0;
+      g.rotation.y = Math.sin(t * 1.4) * 0.35;
+      g.rotation.z = Math.sin(t * 4) * 0.06;
+    }
+
+    if (starGroupRef.current) {
+      starGroupRef.current.rotation.y += delta * 2.5;
+    }
+    if (fireGroupRef.current) {
+      fireGroupRef.current.rotation.y -= delta * 3.5;
+      fireGroupRef.current.position.y = 0.4 + Math.sin(t * 10) * 0.08;
+    }
+  });
+
+  const isGone = state === 'gone';
+  const isRampage = state === 'rampage';
+  const opacity = isGone ? 0.32 : 1;
+
+  const chibiMesh = (
+    <group ref={groupRef}>
+      {style === 'slime' ? (
+        <group position={[0, 0.48, 0]}>
+          <mesh castShadow scale={[1.15, 0.9, 1.1]}>
+            <sphereGeometry args={[0.58, 16, 14]} />
+            <meshStandardMaterial
+              color={color}
+              roughness={0.35}
+              transparent={isGone}
+              opacity={opacity}
+            />
+          </mesh>
+          {/* ちょこんと王冠/葉っぱ */}
+          <mesh castShadow position={[0, 0.56, 0]}>
+            <coneGeometry args={[0.2, 0.3, 6]} />
+            <meshStandardMaterial color={accentColor} transparent={isGone} opacity={opacity} />
+          </mesh>
+          {/* つぶらな瞳 */}
+          <mesh position={[-0.2, 0.08, 0.55]}>
+            <sphereGeometry args={[0.08, 10, 10]} />
+            <meshStandardMaterial color={isRampage ? '#ef4444' : '#0f172a'} />
+          </mesh>
+          <mesh position={[0.2, 0.08, 0.55]}>
+            <sphereGeometry args={[0.08, 10, 10]} />
+            <meshStandardMaterial color={isRampage ? '#ef4444' : '#0f172a'} />
+          </mesh>
+        </group>
+      ) : style === 'ghost' ? (
+        <group position={[0, 0.58, 0]}>
+          <mesh castShadow>
+            <sphereGeometry args={[0.52, 16, 14]} />
+            <meshStandardMaterial
+              color="#f8fafc"
+              roughness={0.5}
+              transparent={isGone}
+              opacity={opacity}
+            />
+          </mesh>
+          <mesh castShadow position={[0, -0.25, 0]}>
+            <cylinderGeometry args={[0.48, 0.56, 0.45, 14]} />
+            <meshStandardMaterial
+              color={color}
+              roughness={0.5}
+              transparent={isGone}
+              opacity={opacity}
+            />
+          </mesh>
+          {/* ほっぺ＆目 */}
+          <mesh position={[-0.18, 0.1, 0.46]}>
+            <sphereGeometry args={[0.08, 10, 10]} />
+            <meshStandardMaterial color={isRampage ? '#ef4444' : '#0f172a'} />
+          </mesh>
+          <mesh position={[0.18, 0.1, 0.46]}>
+            <sphereGeometry args={[0.08, 10, 10]} />
+            <meshStandardMaterial color={isRampage ? '#ef4444' : '#0f172a'} />
+          </mesh>
+          <mesh position={[-0.28, -0.02, 0.42]}>
+            <sphereGeometry args={[0.07, 8, 8]} />
+            <meshStandardMaterial color="#f472b6" />
+          </mesh>
+          <mesh position={[0.28, -0.02, 0.42]}>
+            <sphereGeometry args={[0.07, 8, 8]} />
+            <meshStandardMaterial color="#f472b6" />
+          </mesh>
+        </group>
+      ) : style === 'golem' ? (
+        <group position={[0, 0.52, 0]}>
+          <mesh castShadow>
+            <dodecahedronGeometry args={[0.58, 1]} />
+            <meshStandardMaterial
+              color={color}
+              roughness={0.7}
+              transparent={isGone}
+              opacity={opacity}
+            />
+          </mesh>
+          <mesh castShadow position={[0, 0.45, 0.1]}>
+            <sphereGeometry args={[0.35, 12, 10]} />
+            <meshStandardMaterial
+              color="#94a3b8"
+              roughness={0.6}
+              transparent={isGone}
+              opacity={opacity}
+            />
+          </mesh>
+          <mesh position={[0, 0.48, 0.42]}>
+            <boxGeometry args={[0.26, 0.1, 0.08]} />
+            <meshStandardMaterial
+              color={isRampage ? '#ef4444' : accentColor}
+              emissive={isRampage ? '#ef4444' : accentColor}
+              emissiveIntensity={0.6}
+            />
+          </mesh>
+        </group>
+      ) : (
+        // 丸ちびドラゴン
+        <group position={[0, 0.52, 0]}>
+          {/* ぽてっと胴体 */}
+          <mesh castShadow position={[0, -0.05, 0]} scale={[1, 0.95, 0.92]}>
+            <sphereGeometry args={[0.48, 16, 14]} />
+            <meshStandardMaterial
+              color={color}
+              roughness={0.5}
+              transparent={isGone}
+              opacity={opacity}
+            />
+          </mesh>
+          {/* クリームお腹 */}
+          <mesh position={[0, -0.08, 0.25]} scale={[0.72, 0.72, 0.65]}>
+            <sphereGeometry args={[0.38, 14, 12]} />
+            <meshStandardMaterial
+              color="#fef3c7"
+              roughness={0.6}
+              transparent={isGone}
+              opacity={opacity}
+            />
+          </mesh>
+          {/* 丸頭 */}
+          <mesh castShadow position={[0, 0.46, 0.08]}>
+            <sphereGeometry args={[0.42, 16, 14]} />
+            <meshStandardMaterial
+              color={color}
+              roughness={0.48}
+              transparent={isGone}
+              opacity={opacity}
+            />
+          </mesh>
+          {/* 小さな角2本 */}
+          <mesh castShadow position={[-0.2, 0.85, 0.02]} rotation={[0, 0, 0.2]}>
+            <coneGeometry args={[0.09, 0.24, 8]} />
+            <meshStandardMaterial color={accentColor} transparent={isGone} opacity={opacity} />
+          </mesh>
+          <mesh castShadow position={[0.2, 0.85, 0.02]} rotation={[0, 0, -0.2]}>
+            <coneGeometry args={[0.09, 0.24, 8]} />
+            <meshStandardMaterial color={accentColor} transparent={isGone} opacity={opacity} />
+          </mesh>
+          {/* つぶらな目 */}
+          <mesh position={[-0.17, 0.5, 0.44]}>
+            <sphereGeometry args={[0.085, 10, 10]} />
+            <meshStandardMaterial
+              color={isRampage ? '#ef4444' : '#0f172a'}
+              emissive={isRampage ? '#ef4444' : '#000000'}
+              emissiveIntensity={isRampage ? 0.8 : 0}
+            />
+          </mesh>
+          <mesh position={[0.17, 0.5, 0.44]}>
+            <sphereGeometry args={[0.085, 10, 10]} />
+            <meshStandardMaterial
+              color={isRampage ? '#ef4444' : '#0f172a'}
+              emissive={isRampage ? '#ef4444' : '#000000'}
+              emissiveIntensity={isRampage ? 0.8 : 0}
+            />
+          </mesh>
+          {/* 小さな翼 */}
+          <mesh castShadow position={[-0.44, 0.14, -0.15]} rotation={[0, 0.2, 0.4]}>
+            <boxGeometry args={[0.35, 0.22, 0.08]} />
+            <meshStandardMaterial color={accentColor} transparent={isGone} opacity={opacity} />
+          </mesh>
+          <mesh castShadow position={[0.44, 0.14, -0.15]} rotation={[0, -0.2, -0.4]}>
+            <boxGeometry args={[0.35, 0.22, 0.08]} />
+            <meshStandardMaterial color={accentColor} transparent={isGone} opacity={opacity} />
+          </mesh>
+          {/* 尻尾 */}
+          <mesh castShadow position={[0, -0.16, -0.45]} rotation={[-0.4, 0, 0]}>
+            <coneGeometry args={[0.14, 0.4, 8]} />
+            <meshStandardMaterial color={color} transparent={isGone} opacity={opacity} />
+          </mesh>
+        </group>
+      )}
+
+      {/* 喜びの星パーティクル */}
+      {state === 'happy' && (
+        <group ref={starGroupRef} position={[0, 1.25, 0]}>
+          {[0, 1, 2, 3].map((idx) => {
+            const angle = (idx * Math.PI) / 2;
+            return (
+              <mesh
+                key={idx}
+                position={[Math.cos(angle) * 0.72, 0, Math.sin(angle) * 0.72]}
+              >
+                <octahedronGeometry args={[0.12, 0]} />
+                <meshStandardMaterial
+                  color="#fde047"
+                  emissive="#facc15"
+                  emissiveIntensity={0.6}
+                />
+              </mesh>
+            );
+          })}
+        </group>
+      )}
+
+      {/* 暴走中（3日放置）3D炎エフェクト */}
+      {isRampage && (
+        <group ref={fireGroupRef} position={[0, 0.45, 0]}>
+          {[0, 1, 2, 3, 4].map((idx) => {
+            const angle = (idx * Math.PI * 2) / 5;
+            return (
+              <mesh
+                key={idx}
+                position={[Math.cos(angle) * 0.68, (idx % 2) * 0.25, Math.sin(angle) * 0.68]}
+              >
+                <coneGeometry args={[0.14, 0.36, 5]} />
+                <meshStandardMaterial
+                  color={idx % 2 === 0 ? '#ef4444' : '#f97316'}
+                  emissive="#ef4444"
+                  emissiveIntensity={0.7}
+                />
+              </mesh>
+            );
+          })}
+        </group>
+      )}
+    </group>
+  );
+
+  return (
+    <group>
+      {/* 選択中足元リング */}
+      {selected && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
+          <ringGeometry args={[0.68, 0.86, 28]} />
+          <meshBasicMaterial color="#facc15" side={THREE.DoubleSide} />
+        </mesh>
+      )}
+
+      {/* 家出中の足元？マークリング */}
+      {isGone && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
+          <ringGeometry args={[0.52, 0.64, 24]} />
+          <meshBasicMaterial color="#94a3b8" side={THREE.DoubleSide} />
+        </mesh>
+      )}
+
+      <GlbOrFallback
+        glbPath={glbPath}
+        scale={0.95}
+        position={[0, 0.4, 0]}
+        fallback={chibiMesh}
+      />
+    </group>
+  );
+}

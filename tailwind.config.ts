@@ -1,0 +1,26 @@
+import type { Config } from 'tailwindcss';
+
+const config: Config = {
+  content: [
+    './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
+    './src/components/**/*.{js,ts,jsx,tsx,mdx}',
+    './src/app/**/*.{js,ts,jsx,tsx,mdx}',
+  ],
+  theme: {
+    extend: {
+      colors: {
+        ink: '#0f172a',
+        dungeon: '#131624',
+        stonePlate: '#22263b',
+      },
+      boxShadow: {
+        arcade: '0 4px 0 #0f172a',
+        arcadeLg: '0 6px 0 #0f172a',
+        arcadeSm: '0 2px 0 #0f172a',
+      },
+    },
+  },
+  plugins: [],
+};
+
+export default config;
