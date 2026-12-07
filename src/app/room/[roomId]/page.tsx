@@ -90,12 +90,15 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
   resetKey,
   active,
   onTimeout,
+  hideRowOnMobile = false,
   children,
 }: {
   durationSec: number;
   resetKey: number;
   active: boolean;
   onTimeout: () => void;
+  // スマホで解説を出している間は、使えないアイテム行と残り時間を隠して選択肢を画面内に収める
+  hideRowOnMobile?: boolean;
   children?: React.ReactNode;
 }) {
   const [timeLeft, setTimeLeft] = useState<number>(durationSec);
@@ -139,7 +142,11 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
         />
       </div>
 
-      <div className="flex items-center justify-between gap-1.5 px-2 pt-2 sm:gap-2 sm:px-5 sm:pt-2.5">
+      <div
+        className={`items-center justify-between gap-1.5 px-2 pt-2 sm:flex sm:gap-2 sm:px-5 sm:pt-2.5 ${
+          hideRowOnMobile ? 'hidden' : 'flex'
+        }`}
+      >
         <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-2">{children}</div>
         <div className="shrink-0 rounded-lg border-2 border-slate-900 bg-white px-1.5 py-1 font-mono text-xs font-black text-slate-900 sm:px-3">
           <span className="hidden sm:inline">残り </span>
@@ -339,7 +346,7 @@ export default function BattleRoomPage() {
         playSfx('wrong', soundEnabled);
         setMotion('hit');
         const selfDmg = shieldActive ? 90 : 180;
-        setDamagePopup({ text: `味方援護 -${totalDamage}`, isBossHit: true, teamDamage: selfDmg });
+        setDamagePopup({ text: `-${totalDamage}`, isBossHit: true, teamDamage: selfDmg });
         setTeamHp((hp) => Math.max(100, hp - selfDmg));
         setShieldActive(false);
       } else {
@@ -785,12 +792,12 @@ export default function BattleRoomPage() {
       />
       <div className="pointer-events-none absolute inset-0 bg-slate-950/65" />
 
-      <div className="rpg-wood-panel relative z-10 mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden bg-[#1b120b]">
+      <div className="rpg-wood-panel relative z-10 mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-y-auto overflow-x-hidden bg-[#1b120b]">
         {/* ============================= */}
         {/* 上層：軽量2.5Dバトルステージ（3Dへ切替可）＋パズドラ風HUD */}
         {/* ============================= */}
         <div
-          className={`relative min-h-[110px] w-full flex-1 overflow-hidden sm:min-h-[150px] ${
+          className={`relative min-h-[64px] w-full flex-1 overflow-hidden sm:min-h-[80px] ${
             motion === 'hit' && renderMode === 'ui' ? 'animate-shake-hit' : ''
           }`}
         >
@@ -863,10 +870,10 @@ export default function BattleRoomPage() {
                 <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-black sm:text-xs">
                   <span className="truncate">
                     {showChibi
-                      ? `✨ 浄化完了：${theme.chibiName}`
+                      ? `浄化完了：${theme.chibiName}`
                       : currentQuestion.stage === 'mob'
-                      ? `⚔️ ${room.mobName}`
-                      : `${theme.attributeLabel.split(' ')[0]} ${room.boss.title}：${room.boss.name}`}
+                      ? room.mobName
+                      : `${room.boss.title}：${room.boss.name}`}
                   </span>
                   {/* スマホは幅が狭いので数値を省き、敵名とゲージだけ出す */}
                   <span className="hidden shrink-0 font-mono text-white sm:inline">
@@ -1042,6 +1049,7 @@ export default function BattleRoomPage() {
             resetKey={qIndex}
             active={phase === 'answering'}
             onTimeout={handleTimeout}
+            hideRowOnMobile={phase === 'reveal'}
           >
             {helperItems.map((item) => {
               const Icon =
@@ -1094,7 +1102,7 @@ export default function BattleRoomPage() {
             </div>
           </BattleTimerBar>
 
-          <div className="space-y-2 p-2.5 pt-2 sm:space-y-2.5 sm:p-4 sm:pt-2.5">
+          <div className="space-y-1.5 p-2 pt-2 sm:space-y-2.5 sm:p-4 sm:pt-2.5">
 
             {/* ヒント表示 */}
             {activeHint && (
@@ -1117,39 +1125,42 @@ export default function BattleRoomPage() {
                 <HighlightedPrompt text={currentQuestion.prompt} />
               </p>
 
-              {/* 公開フェーズ時の根拠解説ミニ表示 */}
+              {/* 公開フェーズ：正解の解説と「次へ」を1行に並べる（選択肢が見切れないよう高さを抑える） */}
               {phase === 'reveal' && (
-                <div className="mt-1.5 rounded-xl border-2 border-[#2d6a36] bg-emerald-100 px-3 py-1.5 text-xs font-bold text-[#14532d]">
-                  ✅ 正解：{currentQuestion.choices[currentQuestion.correctIndex]}
-                  <span className="ml-2 text-[#1e3a24]">
-                    （{currentQuestion.evidence}）
-                  </span>
-                </div>
-              )}
+                <div className="mt-1 flex items-center gap-2 sm:mt-1.5">
+                  <div className="min-w-0 flex-1 rounded-xl border-2 border-[#2d6a36] bg-emerald-100 px-2 py-1 text-[11px] font-bold leading-snug text-[#14532d] sm:px-3 sm:py-1.5 sm:text-xs">
+                    ✅ 正解：{currentQuestion.choices[currentQuestion.correctIndex]}
+                    <span className="ml-2 text-[#1e3a24]">
+                      （{currentQuestion.evidence}）
+                    </span>
+                  </div>
 
-              {/* 全員が「次へ」を押すまで待つ */}
-              {phase === 'reveal' && readyIds.length < players.length && (
-                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#78350f]">
-                    全員が押すと次へ進みます（準備OK {readyIds.length}/{players.length}人）
-                  </span>
-                  {readyIds.includes(players.find((p) => p.isSelf)?.id ?? '') ? (
-                    <span className="text-xs font-black text-[#2d6a36]">あなたは準備OK</span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleSelfReady}
-                      className="rpg-btn-gold px-4 py-1.5 text-xs font-black"
-                    >
-                      次へ<span className="hidden sm:inline">（何かキーを押す）</span>
-                    </button>
+                  {/* 全員が「次へ」を押すまで待つ */}
+                  {readyIds.length < players.length && (
+                    <div className="flex shrink-0 flex-col items-center gap-0.5">
+                      {readyIds.includes(players.find((p) => p.isSelf)?.id ?? '') ? (
+                        <span className="text-xs font-black text-[#2d6a36]">準備OK</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleSelfReady}
+                          title="何かキーを押しても次へ進めます"
+                          className="rpg-btn-gold px-4 py-1.5 text-xs font-black"
+                        >
+                          次へ
+                        </button>
+                      )}
+                      <span className="whitespace-nowrap text-[10px] font-bold text-[#78350f]">
+                        全員で次へ {readyIds.length}/{players.length}
+                      </span>
+                    </div>
                   )}
                 </div>
               )}
             </div>
 
             {/* 選択肢グリッド */}
-            <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+            <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
               {currentQuestion.choices.map((choice, idx) => {
                 const style = ELEMENT_STYLES[idx % ELEMENT_STYLES.length];
                 const isEliminated = eliminatedChoices.includes(idx);
@@ -1178,7 +1189,7 @@ export default function BattleRoomPage() {
                     type="button"
                     disabled={phase !== 'answering' || selfAnswered || isEliminated}
                     onClick={() => handleSelectChoice(idx)}
-                    className={`arcade-btn flex items-center gap-1.5 px-2 py-2 text-left text-xs font-black sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm ${stateClass}`}
+                    className={`arcade-btn flex items-center gap-1.5 px-2 py-1.5 text-left text-xs font-black sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm ${stateClass}`}
                   >
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 border-slate-900 bg-white text-sm font-black text-slate-900 sm:h-7 sm:w-7">
                       {idx + 1}
