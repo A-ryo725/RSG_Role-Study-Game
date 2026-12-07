@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   Box,
   Flame,
+  Heart,
   Lightbulb,
   Scissors,
   Shield,
@@ -48,6 +49,9 @@ const QUICK_STAMPS = ['👍 ナイス!', '🔥 いくぞ!', '🙏 どんまい!'
 
 // 1画面レイアウト用：ナビバー高さの初期値（実測できない間のフォールバック）
 const DEFAULT_NAV_HEIGHT_PX = 58;
+
+// 味方チームの最大HP
+const TEAM_MAX_HP = 1000;
 
 // 問題文中の否定語・注意語を赤下線で自動強調するコンポーネント
 function HighlightedPrompt({ text }: { text: string }) {
@@ -155,7 +159,7 @@ export default function BattleRoomPage() {
   const [phase, setPhase] = useState<'answering' | 'reveal' | 'result'>('answering');
   const [bossHp, setBossHp] = useState<number>(room.boss.maxHp);
   const [trailHp, setTrailHp] = useState<number>(room.boss.maxHp);
-  const [teamHp, setTeamHp] = useState<number>(1000);
+  const [teamHp, setTeamHp] = useState<number>(TEAM_MAX_HP);
   const [combo, setCombo] = useState<number>(0);
   const [motion, setMotion] = useState<BattleMotion>('idle');
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('ui');
@@ -660,7 +664,7 @@ export default function BattleRoomPage() {
                     setPhase('answering');
                     setBossHp(room.boss.maxHp);
                     setTrailHp(room.boss.maxHp);
-                    setTeamHp(1000);
+                    setTeamHp(TEAM_MAX_HP);
                     setCombo(0);
                     setCorrectCount(0);
                     setWrongQuestions([]);
@@ -779,16 +783,13 @@ export default function BattleRoomPage() {
 
           {/* 上部HUD：左タグ・敵HPバー・右タグを1行に並べ、縦位置をそろえる */}
           <div className="absolute inset-x-2 top-2 flex items-center gap-2 sm:inset-x-3 sm:top-3 sm:gap-3">
-            {/* 左：BATTLE 進行タグ + チームHP */}
+            {/* 左：BATTLE 進行タグ */}
             <div className="pointer-events-none flex shrink-0 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
               <div className="hud-skew rounded-md border-2 border-slate-900 bg-rose-500 px-3 py-1 text-xs font-black text-white shadow-arcadeSm">
                 <span className="hud-unskew block">
                   BATTLE {qIndex + 1}/{questions.length}
                   {currentQuestion.stage === 'boss' && ' • BOSS'}
                 </span>
-              </div>
-              <div className="hud-skew rounded-md border-2 border-slate-900 bg-white px-2.5 py-1 text-xs font-black text-slate-900 shadow-arcadeSm">
-                <span className="hud-unskew block">TEAM HP {teamHp}</span>
               </div>
             </div>
 
@@ -872,6 +873,26 @@ export default function BattleRoomPage() {
         {/* 中層：濃茶ウッドの4人パーティ枠＋一斉公開＋スタンプ */}
         {/* ============================= */}
         <div className="shrink-0 border-y-[3px] border-[#d4a64a] bg-gradient-to-b from-[#432815] to-[#2b180b] px-2 py-2 sm:px-4">
+          {/* 味方チームHP：ハート＋横長ゲージ＋右端に数値（パーティの上に置く） */}
+          <div className="relative mb-2 flex items-center gap-1.5 pt-1.5 sm:mb-2.5">
+            <Heart
+              className="h-5 w-5 shrink-0 fill-pink-400 text-pink-200 drop-shadow-[0_1px_0_rgb(0_0_0/80%)]"
+              aria-hidden="true"
+            />
+            <div className="relative h-3 flex-1 overflow-hidden rounded-full border border-black/70 bg-[#3a1030]">
+              <div
+                className="absolute inset-y-0 left-0 bg-gradient-to-b from-pink-300 via-fuchsia-500 to-fuchsia-700 transition-all duration-300"
+                style={{ width: `${Math.max(0, Math.round((teamHp / TEAM_MAX_HP) * 100))}%` }}
+              />
+            </div>
+            <span
+              className="absolute -top-1 right-1 font-mono text-xs font-black text-white [text-shadow:0_0_2px_#000,0_1px_0_#000,1px_0_0_#000,-1px_0_0_#000]"
+              aria-label={`味方HP ${teamHp} / ${TEAM_MAX_HP}`}
+            >
+              {teamHp}/{TEAM_MAX_HP}
+            </span>
+          </div>
+
           <div className="flex items-center justify-between gap-2 md:gap-3">
             <div className="grid flex-1 grid-cols-4 gap-1.5 sm:gap-2.5">
               {players.map((p) => {
