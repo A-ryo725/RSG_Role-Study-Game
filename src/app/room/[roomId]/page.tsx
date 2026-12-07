@@ -129,10 +129,11 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
         />
       </div>
 
-      <div className="flex items-center justify-between gap-2 px-3 pt-2 sm:px-5 sm:pt-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">{children}</div>
-        <div className="shrink-0 rounded-lg border-2 border-slate-900 bg-white px-2 py-1 font-mono text-xs font-black text-slate-900 sm:px-3">
-          残り {timeLeft.toFixed(1)} 秒
+      <div className="flex items-center justify-between gap-1.5 px-2 pt-2 sm:gap-2 sm:px-5 sm:pt-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-2">{children}</div>
+        <div className="shrink-0 rounded-lg border-2 border-slate-900 bg-white px-1.5 py-1 font-mono text-xs font-black text-slate-900 sm:px-3">
+          <span className="hidden sm:inline">残り </span>
+          {timeLeft.toFixed(1)} 秒
         </div>
       </div>
     </>
@@ -873,24 +874,24 @@ export default function BattleRoomPage() {
         {/* 中層：濃茶ウッドの4人パーティ枠＋一斉公開＋スタンプ */}
         {/* ============================= */}
         <div className="shrink-0 border-y-[3px] border-[#d4a64a] bg-gradient-to-b from-[#432815] to-[#2b180b] px-2 py-2 sm:px-4">
-          {/* 味方チームHP：ハート＋横長ゲージ＋右端に数値（パーティの上に置く） */}
-          <div className="relative mb-2 flex items-center gap-1.5 pt-1.5 sm:mb-2.5">
+          {/* 味方チームHP：ハート＋横長ゲージ＋ゲージに重ねた数値（パーティの上に置く） */}
+          <div className="mb-2 flex items-center gap-1.5 sm:mb-2.5">
             <Heart
               className="h-5 w-5 shrink-0 fill-pink-400 text-pink-200 drop-shadow-[0_1px_0_rgb(0_0_0/80%)]"
               aria-hidden="true"
             />
-            <div className="relative h-3 flex-1 overflow-hidden rounded-full border border-black/70 bg-[#3a1030]">
+            <div className="relative h-4 flex-1 overflow-hidden rounded-full border border-black/70 bg-[#3a1030]">
               <div
                 className="absolute inset-y-0 left-0 bg-gradient-to-b from-pink-300 via-fuchsia-500 to-fuchsia-700 transition-all duration-300"
                 style={{ width: `${Math.max(0, Math.round((teamHp / TEAM_MAX_HP) * 100))}%` }}
               />
+              <span
+                className="absolute inset-y-0 right-2 flex items-center font-mono text-[11px] font-black leading-none text-white [text-shadow:0_0_2px_#000,0_1px_0_#000,1px_0_0_#000,-1px_0_0_#000]"
+                aria-label={`味方HP ${teamHp} / ${TEAM_MAX_HP}`}
+              >
+                {teamHp}/{TEAM_MAX_HP}
+              </span>
             </div>
-            <span
-              className="absolute -top-1 right-1 font-mono text-xs font-black text-white [text-shadow:0_0_2px_#000,0_1px_0_#000,1px_0_0_#000,-1px_0_0_#000]"
-              aria-label={`味方HP ${teamHp} / ${TEAM_MAX_HP}`}
-            >
-              {teamHp}/{TEAM_MAX_HP}
-            </span>
           </div>
 
           <div className="flex items-center justify-between gap-2 md:gap-3">
@@ -955,22 +956,6 @@ export default function BattleRoomPage() {
                 );
               })}
             </div>
-
-            {/* クイックスタンプ3種 */}
-            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-              {QUICK_STAMPS.map((stamp) => (
-                <button
-                  key={stamp}
-                  type="button"
-                  onClick={() => handleSendStamp(stamp)}
-                  title={stamp}
-                  className="rpg-btn-gold px-1.5 py-1 text-[11px] font-black sm:px-2.5 sm:py-1.5"
-                >
-                  <span className="sm:hidden">{stamp.split(' ')[0]}</span>
-                  <span className="hidden sm:inline">{stamp}</span>
-                </button>
-              ))}
-            </div>
           </div>
         </div>
 
@@ -1003,10 +988,10 @@ export default function BattleRoomPage() {
                   disabled={disabled}
                   onClick={() => handleUseHelper(item.id)}
                   title={item.name}
-                  className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-100 px-2 py-1 text-[11px] font-black text-slate-900 hover:bg-amber-200 disabled:opacity-45 sm:px-2.5"
+                  className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-100 px-1 py-1 text-[11px] font-black text-slate-900 hover:bg-amber-200 disabled:opacity-45 sm:px-2.5"
                 >
                   <Icon className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{item.name}</span>
+                  <span className="hidden lg:inline">{item.name}</span>
                   <span className="rounded bg-slate-900 px-1 text-[10px] text-white">
                     ×{item.owned}
                   </span>
@@ -1018,6 +1003,21 @@ export default function BattleRoomPage() {
                 🛡️<span className="hidden sm:inline"> バリア展開中</span>
               </span>
             )}
+            {/* クイックスタンプ3種（アイテムの右） */}
+            <div className="flex items-center gap-1 sm:ml-1 sm:gap-1.5">
+              {QUICK_STAMPS.map((stamp) => (
+                <button
+                  key={stamp}
+                  type="button"
+                  onClick={() => handleSendStamp(stamp)}
+                  title={stamp}
+                  className="rpg-btn-gold px-1 py-0.5 text-[11px] font-black sm:px-2.5"
+                >
+                  <span className="sm:hidden">{stamp.split(' ')[0]}</span>
+                  <span className="hidden sm:inline">{stamp}</span>
+                </button>
+              ))}
+            </div>
           </BattleTimerBar>
 
           <div className="space-y-2 p-2.5 pt-2 sm:space-y-2.5 sm:p-4 sm:pt-2.5">
