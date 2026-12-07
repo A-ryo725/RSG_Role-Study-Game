@@ -16,6 +16,7 @@ import {
   Sparkles,
   Swords,
   Trophy,
+  X,
 } from 'lucide-react';
 import { INITIAL_PARTY_BOTS } from '@/data/mockData';
 import { useAppStore } from '@/lib/appStore';
@@ -998,7 +999,12 @@ export default function BattleRoomPage() {
                             : 'bg-rose-500 text-white'
                         }`}
                       >
-                        {isCorrect ? '⭕' : '❌'}
+                        {isCorrect ? (
+                          '⭕'
+                        ) : (
+                          // 赤い背景に埋もれないよう、不正解の×は白で描く
+                          <X className="h-4 w-4 text-white" strokeWidth={3.5} aria-label="不正解" />
+                        )}
                       </div>
                     )}
 
