@@ -166,7 +166,7 @@ export default function BattleRoomPage() {
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('ui');
   const [purifiedUi, setPurifiedUi] = useState(false);
   const [cutInText, setCutInText] = useState<string | null>('⚔️ レイドバトル開始！');
-  const [damagePopup, setDamagePopup] = useState<{ text: string; isBossHit: boolean } | null>(
+  const [damagePopup, setDamagePopup] = useState<{ text: string; isBossHit: boolean; teamDamage?: number } | null>(
     null
   );
 
@@ -322,8 +322,8 @@ export default function BattleRoomPage() {
         // 自分は誤答だが仲間が当てた
         playSfx('wrong', soundEnabled);
         setMotion('hit');
-        setDamagePopup({ text: `味方援護 -${totalDamage}`, isBossHit: true });
         const selfDmg = shieldActive ? 90 : 180;
+        setDamagePopup({ text: `味方援護 -${totalDamage}`, isBossHit: true, teamDamage: selfDmg });
         setTeamHp((hp) => Math.max(100, hp - selfDmg));
         setShieldActive(false);
       } else {
@@ -855,13 +855,11 @@ export default function BattleRoomPage() {
             </div>
           )}
 
-          {/* ダメージフロート */}
+          {/* ダメージフロート（背景なし。敵へのダメージは白、チームが受けたダメージは赤） */}
           {damagePopup && (
             <div
-              className={`pointer-events-none absolute left-1/2 top-1/3 -translate-x-1/2 rounded-xl border-[3px] border-slate-900 px-4 py-1 text-2xl font-black shadow-arcade ${
-                damagePopup.isBossHit
-                  ? 'bg-sky-300 text-slate-900'
-                  : 'bg-rose-600 text-white'
+              className={`pointer-events-none absolute left-1/2 top-1/3 -translate-x-1/2 whitespace-nowrap text-2xl font-black [text-shadow:0_2px_0_#000,0_0_6px_rgb(0_0_0/90%),1px_0_0_#000,-1px_0_0_#000] sm:text-3xl ${
+                damagePopup.isBossHit ? 'text-white' : 'text-red-500'
               }`}
             >
               {damagePopup.text}
@@ -875,7 +873,13 @@ export default function BattleRoomPage() {
         {/* ============================= */}
         <div className="shrink-0 border-y-[3px] border-[#d4a64a] bg-gradient-to-b from-[#432815] to-[#2b180b] px-2 py-2 sm:px-4">
           {/* 味方チームHP：ハート＋横長ゲージ＋ゲージに重ねた数値（パーティの上に置く） */}
-          <div className="mb-2 flex items-center gap-1.5 sm:mb-2.5">
+          <div className="relative mb-2 flex items-center gap-1.5 sm:mb-2.5">
+            {/* 味方援護時にチームが受けたダメージ（赤文字・ゲージの上辺にまたがせる） */}
+            {damagePopup?.teamDamage && (
+              <span className="pointer-events-none absolute -top-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap text-lg font-black leading-none text-red-500 [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000,0_-1px_0_#000]">
+                -{damagePopup.teamDamage}
+              </span>
+            )}
             <Heart
               className="h-5 w-5 shrink-0 fill-pink-400 text-pink-200 drop-shadow-[0_1px_0_rgb(0_0_0/80%)]"
               aria-hidden="true"
