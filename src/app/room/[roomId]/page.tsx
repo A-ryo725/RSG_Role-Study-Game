@@ -748,7 +748,7 @@ export default function BattleRoomPage() {
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/45 via-transparent to-slate-950/70" />
 
               {/* 中央モンスター表示 */}
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-10 pt-14 sm:pb-4 sm:pt-24">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-4 pt-16">
                 <div
                   className={`relative flex h-full items-center justify-center transition-all duration-200 ${
                     motion === 'hit'
@@ -760,11 +760,6 @@ export default function BattleRoomPage() {
                       : 'animate-float-slow'
                   }`}
                 >
-                  {currentQuestion.stage === 'mob' && !showChibi && (
-                    <span className="absolute top-0 z-10 rounded-full border-2 border-slate-900 bg-sky-300 px-2.5 py-0.5 text-[10px] font-black text-slate-900 shadow-arcadeSm">
-                      配下モンスター
-                    </span>
-                  )}
                   <Image
                     src={showChibi ? assets.chibi : assets.boss}
                     alt={showChibi ? theme.chibiName : room.boss.name}
@@ -782,38 +777,72 @@ export default function BattleRoomPage() {
             </>
           )}
 
-          {/* 左上：BATTLE 進行タグ + コンボ */}
-          <div className="pointer-events-none absolute bottom-2 left-2 flex flex-wrap items-center gap-1.5 sm:bottom-auto sm:left-3 sm:top-3 sm:gap-2">
-            <div className="hud-skew rounded-md border-2 border-slate-900 bg-rose-500 px-3 py-1 text-xs font-black text-white shadow-arcadeSm">
-              <span className="hud-unskew block">
-                BATTLE {qIndex + 1}/{questions.length} •{' '}
-                {currentQuestion.stage === 'mob' ? '雑魚戦' : 'BOSS'}
-              </span>
+          {/* 上部HUD：左タグ・敵HPバー・右タグを1行に並べ、縦位置をそろえる */}
+          <div className="absolute inset-x-2 top-2 flex items-center gap-2 sm:inset-x-3 sm:top-3 sm:gap-3">
+            {/* 左：BATTLE 進行タグ + チームHP */}
+            <div className="pointer-events-none flex shrink-0 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+              <div className="hud-skew rounded-md border-2 border-slate-900 bg-rose-500 px-3 py-1 text-xs font-black text-white shadow-arcadeSm">
+                <span className="hud-unskew block">
+                  BATTLE {qIndex + 1}/{questions.length}
+                  {currentQuestion.stage === 'boss' && ' • BOSS'}
+                </span>
+              </div>
+              <div className="hud-skew rounded-md border-2 border-slate-900 bg-white px-2.5 py-1 text-xs font-black text-slate-900 shadow-arcadeSm">
+                <span className="hud-unskew block">TEAM HP {teamHp}</span>
+              </div>
             </div>
-            <div className="hud-skew rounded-md border-2 border-slate-900 bg-white px-2.5 py-1 text-xs font-black text-slate-900 shadow-arcadeSm">
-              <span className="hud-unskew block">TEAM HP {teamHp}</span>
-            </div>
-          </div>
 
-          {/* 右上：表示切替ボタン ＋ コンボバッジ */}
-          <div className="absolute bottom-2 right-2 flex flex-col items-end gap-1.5 sm:bottom-auto sm:right-3 sm:top-3 sm:flex-row sm:items-center sm:gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                playSfx('click', soundEnabled);
-                setRenderMode((m) => (m === 'ui' ? '3d' : 'ui'));
-              }}
-              className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-900/85 px-2.5 py-1 text-[11px] font-black text-amber-200 shadow-arcadeSm hover:bg-slate-800"
-              title="軽量2.5D表示と3Dダンジョン表示を切り替え"
-            >
-              <Box className="h-3.5 w-3.5" />
-              {renderMode === 'ui' ? '🎨 軽量UI' : '🧊 3D表示'}
-            </button>
-            <div className="hud-skew pointer-events-none rounded-md border-2 border-slate-900 bg-amber-400 px-3 py-1 text-xs font-black text-slate-900 shadow-arcadeSm">
-              <span className="hud-unskew block">
-                <Flame className="mr-0.5 inline h-3.5 w-3.5 text-rose-600" />
-                {combo} COMBO
-              </span>
+            {/* 中央：敵名 & 2層追従HPゲージ */}
+            <div className="pointer-events-none min-w-0 flex-1">
+              <div className="mx-auto w-full max-w-xl rounded-xl border-2 border-slate-700 bg-slate-900/85 px-2 py-1.5 text-white sm:px-3">
+                <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-black sm:text-xs">
+                  <span className="truncate">
+                    {showChibi
+                      ? `✨ 浄化完了：${theme.chibiName}`
+                      : currentQuestion.stage === 'mob'
+                      ? `⚔️ ${room.mobName}`
+                      : `${theme.attributeLabel.split(' ')[0]} ${room.boss.title}：${room.boss.name}`}
+                  </span>
+                  {/* スマホは幅が狭いので数値を省き、敵名とゲージだけ出す */}
+                  <span className="hidden shrink-0 font-mono text-white sm:inline">
+                    {bossHp.toLocaleString()} / {room.boss.maxHp.toLocaleString()}
+                  </span>
+                </div>
+                <div className="relative h-4 w-full overflow-hidden rounded-full border-2 border-slate-950 bg-slate-800">
+                  {/* 減った分を白く残してから縮む残像バー */}
+                  <div
+                    className="absolute inset-y-0 left-0 bg-white transition-all duration-500 ease-out"
+                    style={{ width: `${trailPct}%` }}
+                  />
+                  {/* 実HPバー（敵HPは赤） */}
+                  <div
+                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-red-700 to-red-500 transition-all duration-200"
+                    style={{ width: `${hpPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 右：表示切替ボタン ＋ コンボバッジ */}
+            <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playSfx('click', soundEnabled);
+                  setRenderMode((m) => (m === 'ui' ? '3d' : 'ui'));
+                }}
+                className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-900/85 px-2.5 py-1 text-[11px] font-black text-amber-200 shadow-arcadeSm hover:bg-slate-800"
+                title="軽量2.5D表示と3Dダンジョン表示を切り替え"
+              >
+                <Box className="h-3.5 w-3.5" />
+                {renderMode === 'ui' ? '🎨 軽量UI' : '🧊 3D表示'}
+              </button>
+              <div className="hud-skew pointer-events-none rounded-md border-2 border-slate-900 bg-amber-400 px-3 py-1 text-xs font-black text-slate-900 shadow-arcadeSm">
+                <span className="hud-unskew block">
+                  <Flame className="mr-0.5 inline h-3.5 w-3.5 text-rose-600" />
+                  {combo} COMBO
+                </span>
+              </div>
             </div>
           </div>
 
@@ -837,35 +866,6 @@ export default function BattleRoomPage() {
             </div>
           )}
 
-          {/* 上部オーバーレイ：敵名 & 2層追従HPゲージ（PCは左右上のタグの下、スマホはステージ最上部。スマホのタグは下端へ） */}
-          <div className="pointer-events-none absolute inset-x-2 top-2 sm:inset-x-4 sm:top-12">
-            <div className="mx-auto max-w-xl rounded-xl border-2 border-slate-700 bg-slate-900/85 px-3 py-1.5 text-white">
-              <div className="mb-1 flex items-center justify-between text-xs font-black">
-                <span>
-                  {showChibi
-                    ? `✨ 浄化完了：${theme.chibiName}`
-                    : currentQuestion.stage === 'mob'
-                    ? `⚔️ 雑魚敵：${room.mobName}`
-                    : `${theme.attributeLabel.split(' ')[0]} ${room.boss.title}：${room.boss.name}`}
-                </span>
-                <span className="font-mono text-white">
-                  {bossHp.toLocaleString()} / {room.boss.maxHp.toLocaleString()}
-                </span>
-              </div>
-              <div className="relative h-4 w-full overflow-hidden rounded-full border-2 border-slate-950 bg-slate-800">
-                {/* 減った分を白く残してから縮む残像バー */}
-                <div
-                  className="absolute inset-y-0 left-0 bg-white transition-all duration-500 ease-out"
-                  style={{ width: `${trailPct}%` }}
-                />
-                {/* 実HPバー（敵HPは赤） */}
-                <div
-                  className="absolute inset-y-0 left-0 bg-gradient-to-r from-red-700 to-red-500 transition-all duration-200"
-                  style={{ width: `${hpPct}%` }}
-                />
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* ============================= */}
