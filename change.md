@@ -1,5 +1,23 @@
 # 変更履歴
 
+## 2026-12-07 バトル画面の見た目整理を取り消し、敵HPバーの変更だけ残す（feature/battle）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`
+- `src/app/globals.css`、`src/lib/bossAssets.ts`（前の状態に戻した）
+- `src/components/battle/`（追加した `BattleMenu.tsx`・`PartyIcon.tsx` を削除）
+
+### 変更内容
+- 直前の「AIっぽさを減らす見た目の整理」は、敵HPバー以外すべて元に戻した
+- 敵HPバーは元の位置のまま、次の3点だけ変えた
+  - バーを黄色系から赤に
+  - 減った分を白く残してから縮むようにした（前は薄い黄色）
+  - 枠の金色とHP数値の黄色をやめた
+
+### 確認したこと
+- `npm run build` が型エラーなしで通る
+- 画面で敵HPバーの表示を確認した
+
 ## 2026-12-07 バトル画面の「AIっぽさ」を減らす見た目の整理（feature/battle）
 
 ### 変更したファイル
