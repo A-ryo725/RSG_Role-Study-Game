@@ -86,3 +86,20 @@ export function getBossAssetUrls(style: BossStyle) {
     bgDungeon: `${ASSET_BASE}/${style}/bg-dungeon.jpg`,
   };
 }
+
+// 雑魚敵の名前から種族を推定し、名前と見た目が一致する画像を返す。
+// ボスと同じ種族のときは色相をずらして別個体に見せる。
+const MOB_SPECIES: { pattern: RegExp; style: BossStyle }[] = [
+  { pattern: /スライム/, style: 'slime' },
+  { pattern: /おばけ|ゴースト|ファントム|亡霊/, style: 'ghost' },
+  { pattern: /ゴーレム/, style: 'golem' },
+  { pattern: /ドラゴン|竜/, style: 'dragon' },
+];
+
+export function getMobAsset(mobName: string, bossStyle: BossStyle) {
+  const species = MOB_SPECIES.find((m) => m.pattern.test(mobName))?.style ?? bossStyle;
+  return {
+    src: `${ASSET_BASE}/${species}/boss.png`,
+    filter: species === bossStyle ? 'hue-rotate(60deg) saturate(0.8)' : undefined,
+  };
+}

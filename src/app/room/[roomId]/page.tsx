@@ -7,18 +7,19 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   ArrowLeft,
-  Box,
-  Flame,
   Lightbulb,
+  Menu,
   Scissors,
   Shield,
   Sparkles,
   Swords,
   Trophy,
 } from 'lucide-react';
+import { BattleMenu } from '@/components/battle/BattleMenu';
+import { PartyIcon } from '@/components/battle/PartyIcon';
 import { INITIAL_PARTY_BOTS } from '@/data/mockData';
 import { useAppStore } from '@/lib/appStore';
-import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
+import { BOSS_THEMES, getBossAssetUrls, getMobAsset } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { BattleMotion, PlayerState, QuizQuestion } from '@/types';
 
@@ -30,35 +31,30 @@ const BattleDungeonScene = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[#121423] text-xs font-black text-slate-300">
+      <div className="flex h-full w-full items-center justify-center bg-[#121423] text-xs text-slate-300">
         3Dダンジョンを読み込み中...
       </div>
     ),
   }
 );
 
-const ELEMENT_STYLES = [
-  { bg: 'bg-rose-500', hover: 'hover:bg-rose-400', label: 'A', badge: '🔥' },
-  { bg: 'bg-sky-500', hover: 'hover:bg-sky-400', label: 'B', badge: '💧' },
-  { bg: 'bg-emerald-500', hover: 'hover:bg-emerald-400', label: 'C', badge: '🌿' },
-  { bg: 'bg-amber-400 text-slate-900', hover: 'hover:bg-amber-300', label: 'D', badge: '⚡' },
-];
+// リアクションは文字だけで送る
+const QUICK_STAMPS = ['ナイス', 'いくぞ', 'どんまい'];
 
-const QUICK_STAMPS = ['👍 ナイス!', '🔥 いくぞ!', '🙏 どんまい!'];
+// 時間がこの割合を切ったらタイマーを危険色（赤）にする
+const TIMER_DANGER_RATIO = 0.25;
 
-// 1画面レイアウト用：ナビバー高さの初期値（実測できない間のフォールバック）
-const DEFAULT_NAV_HEIGHT_PX = 58;
-
-// 問題文中の否定語・注意語を赤下線で自動強調するコンポーネント
+// 問題文中の否定語・注意語を赤下線で強調するコンポーネント
+const NEGATIVE_WORDS = /(正しくないもの|含まれない|誤り|起きない|共有されない|適していない|ないもの|ない)/g;
 function HighlightedPrompt({ text }: { text: string }) {
-  const parts = text.split(/(正しくないもの|含まれない|誤り|起きない|共有されない|適していない|ないもの|ない)/g);
+  const parts = text.split(NEGATIVE_WORDS);
   return (
     <span>
       {parts.map((part, idx) =>
-        /^(正しくないもの|含まれない|誤り|起きない|共有されない|適していない|ないもの|ない)$/.test(part) ? (
+        idx % 2 === 1 ? (
           <span
             key={idx}
-            className="mx-0.5 rounded bg-rose-100 px-1 font-black text-rose-700 underline decoration-rose-600 decoration-2 underline-offset-2"
+            className="text-[#a3271b] underline decoration-[#c8402f] decoration-2 underline-offset-4"
           >
             {part}
           </span>
@@ -70,19 +66,17 @@ function HighlightedPrompt({ text }: { text: string }) {
   );
 }
 
-// 親コンポーネントを再レンダリングさせずに滑らかに縮む独立タイマーバー
+// 親コンポーネントを再レンダリングさせずに滑らかに縮む独立タイマーバー（秒数はバーに重ねて表示）
 const BattleTimerBar = React.memo(function BattleTimerBar({
   durationSec,
   resetKey,
   active,
   onTimeout,
-  children,
 }: {
   durationSec: number;
   resetKey: number;
   active: boolean;
   onTimeout: () => void;
-  children?: React.ReactNode;
 }) {
   const [timeLeft, setTimeLeft] = useState<number>(durationSec);
   const firedRef = useRef(false);
@@ -93,9 +87,10 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
   }, [onTimeout]);
 
   useEffect(() => {
+    // 回答公開中は残り時間をそのまま止めて見せる（満タンに戻さない）
+    if (!active) return;
     firedRef.current = false;
     setTimeLeft(durationSec);
-    if (!active) return;
 
     const startTime = performance.now();
     const interval = setInterval(() => {
@@ -113,25 +108,31 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
   }, [durationSec, resetKey, active]);
 
   const ratio = Math.max(0, Math.min(1, timeLeft / durationSec));
-  const barColor =
-    ratio > 0.5 ? 'bg-emerald-400' : ratio > 0.25 ? 'bg-amber-400' : 'bg-rose-500';
+  const danger = ratio <= TIMER_DANGER_RATIO;
 
   return (
-    <>
-      <div className="h-3 w-full overflow-hidden border-b-2 border-slate-900 bg-slate-900">
-        <div
-          className={`h-full w-full transition-transform duration-100 ease-linear ${barColor}`}
-          style={{ transform: `scaleX(${ratio})`, transformOrigin: 'left center' }}
-        />
-      </div>
-
-      <div className="flex items-center justify-between gap-2 px-3 pt-2 sm:px-5 sm:pt-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">{children}</div>
-        <div className="shrink-0 rounded-lg border-2 border-slate-900 bg-white px-2 py-1 font-mono text-xs font-black text-slate-900 sm:px-3">
-          残り {timeLeft.toFixed(1)} 秒
-        </div>
-      </div>
-    </>
+    <div
+      className="relative h-6 w-full overflow-hidden rounded border border-[var(--battle-line)] bg-[#160d06]"
+      role="timer"
+      aria-label={`残り${Math.ceil(timeLeft)}秒`}
+    >
+      <div
+        className="h-full w-full transition-transform duration-100 ease-linear"
+        style={{
+          transform: `scaleX(${ratio})`,
+          transformOrigin: 'left center',
+          backgroundColor: danger ? 'var(--battle-red)' : 'var(--battle-gold)',
+        }}
+      />
+      <span
+        className={`absolute inset-y-0 left-2 flex items-baseline gap-0.5 self-center pt-0.5 text-sm font-bold tabular-nums ${
+          danger ? 'text-[var(--battle-text)]' : 'text-[var(--battle-base)]'
+        }`}
+      >
+        {timeLeft.toFixed(1)}
+        <span className="text-[10px] font-medium">秒</span>
+      </span>
+    </div>
   );
 });
 
@@ -146,6 +147,7 @@ export default function BattleRoomPage() {
     consumeHelperItem,
     recordBattleOutcome,
     soundEnabled,
+    toggleSound,
   } = useAppStore();
 
   const room = useMemo(() => getRoomById(roomId), [getRoomById, roomId]);
@@ -160,13 +162,18 @@ export default function BattleRoomPage() {
   const [motion, setMotion] = useState<BattleMotion>('idle');
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('ui');
   const [purifiedUi, setPurifiedUi] = useState(false);
-  const [cutInText, setCutInText] = useState<string | null>('⚔️ レイドバトル開始！');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [cutInText, setCutInText] = useState<string | null>('レイドバトル開始');
   const [damagePopup, setDamagePopup] = useState<{ text: string; isBossHit: boolean } | null>(
     null
   );
 
   const [wrongQuestions, setWrongQuestions] = useState<QuizQuestion[]>([]);
   const [correctCount, setCorrectCount] = useState(0);
+  // 回答公開時に仲間カードへ出す「正誤・与ダメージ・連続正解数」
+  const [revealStats, setRevealStats] = useState<
+    Record<string, { ok: boolean; damage: number; streak: number }>
+  >({});
 
   // お助けアイテム使用状態
   const [eliminatedChoices, setEliminatedChoices] = useState<number[]>([]);
@@ -198,17 +205,15 @@ export default function BattleRoomPage() {
     playersRef.current = players;
   }, [players]);
 
-  // ナビバーの実高さ（スマホでは折り返して高くなる）を測り、バトル画面を残りの高さに収める
-  const [navHeight, setNavHeight] = useState<number>(DEFAULT_NAV_HEIGHT_PX);
+  // バトル中はヘッダーの上に全画面で重ねるので、裏のページはスクロールさせない
   useEffect(() => {
-    const header = document.querySelector('header');
-    if (!header) return;
-    const update = () => setNavHeight(header.offsetHeight);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, []);
+    if (phase === 'result') return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [phase]);
 
   // プロフィール名変更の反映
   useEffect(() => {
@@ -308,16 +313,26 @@ export default function BattleRoomPage() {
 
       const updatedHp = Math.max(0, bossHp - totalDamage);
 
+      const damagePerCorrect = Math.round(basePerCorrect * comboBonus);
+      setRevealStats(
+        Object.fromEntries(
+          snapshotPlayers.map((p) => {
+            const ok = p.answeredIndex === currentQuestion.correctIndex;
+            return [p.id, { ok, damage: ok ? damagePerCorrect : 0, streak: ok ? p.combo + 1 : 0 }];
+          })
+        )
+      );
+
       if (totalDamage > 0 && selfCorrect) {
         playSfx('correct', soundEnabled);
         setTimeout(() => playSfx('hit', soundEnabled), 140);
         setMotion('hit');
-        setDamagePopup({ text: `-${totalDamage}!`, isBossHit: true });
+        setDamagePopup({ text: `${totalDamage}`, isBossHit: true });
       } else if (totalDamage > 0) {
         // 自分は誤答だが仲間が当てた
         playSfx('wrong', soundEnabled);
         setMotion('hit');
-        setDamagePopup({ text: `味方援護 -${totalDamage}`, isBossHit: true });
+        setDamagePopup({ text: `${totalDamage}`, isBossHit: true });
         const selfDmg = shieldActive ? 90 : 180;
         setTeamHp((hp) => Math.max(100, hp - selfDmg));
         setShieldActive(false);
@@ -326,7 +341,7 @@ export default function BattleRoomPage() {
         playSfx('wrong', soundEnabled);
         setMotion('attack');
         const enemyDmg = shieldActive ? 140 : 280;
-        setDamagePopup({ text: `反撃 -${enemyDmg}!`, isBossHit: false });
+        setDamagePopup({ text: `反撃 ${enemyDmg}`, isBossHit: false });
         setTeamHp((hp) => Math.max(50, hp - enemyDmg));
         setShieldActive(false);
       }
@@ -352,7 +367,7 @@ export default function BattleRoomPage() {
         setDamagePopup(null);
         if (updatedHp <= 0 || (isLastQuestion && updatedHp <= room.boss.maxHp * 0.45)) {
           setMotion('defeat');
-          setCutInText('✨ 単位ボス撃破・浄化成功！！');
+          setCutInText(`${room.boss.name} を撃破`);
           playSfx('defeat', soundEnabled);
           setTimeout(() => {
             setCutInText(null);
@@ -366,7 +381,7 @@ export default function BattleRoomPage() {
           const nextIdx = qIndex + 1;
           const nextQ = questions[nextIdx];
           if (currentQuestion.stage === 'mob' && nextQ.stage === 'boss') {
-            setCutInText(`⚠️ WARNING! ${room.boss.name} 出現！`);
+            setCutInText(`${room.boss.name} が現れた`);
             setTimeout(() => setCutInText(null), 1600);
           }
           setPlayers((prev) =>
@@ -450,7 +465,7 @@ export default function BattleRoomPage() {
   // キーボード 1〜4 ショートカット
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (phase !== 'answering') return;
+      if (phase !== 'answering' || menuOpen) return;
       const num = Number(e.key);
       if (num >= 1 && num <= currentQuestion.choices.length) {
         handleSelectChoice(num - 1);
@@ -458,7 +473,7 @@ export default function BattleRoomPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [phase, currentQuestion.choices.length, handleSelectChoice]);
+  }, [phase, menuOpen, currentQuestion.choices.length, handleSelectChoice]);
 
   // スタンプ送信
   const handleSendStamp = (stamp: string) => {
@@ -466,7 +481,7 @@ export default function BattleRoomPage() {
     setPlayers((prev) =>
       prev.map((p, idx) => {
         if (p.isSelf) return { ...p, lastStamp: stamp };
-        if (idx === 1 && Math.random() > 0.4) return { ...p, lastStamp: '🔥 いくぞ!' };
+        if (idx === 1 && Math.random() > 0.4) return { ...p, lastStamp: 'いくぞ' };
         return p;
       })
     );
@@ -559,8 +574,8 @@ export default function BattleRoomPage() {
                   </p>
                   <h1 className="text-2xl font-black sm:text-3xl">
                     {victory
-                      ? '⚔️ 単位防衛成功！ボス浄化完了！'
-                      : '💀 惜敗…再履修の危機！'}
+                      ? '単位防衛成功 ボス浄化完了'
+                      : '惜敗 再履修の危機'}
                   </h1>
                 </div>
                 <div className="flex h-20 w-20 flex-col items-center justify-center rounded-2xl border-[3px] border-[#f0c96d] bg-[#fbf1d8] text-[#2d1807] shadow-[0_4px_0_#1c0f05]">
@@ -637,7 +652,7 @@ export default function BattleRoomPage() {
                       {q.prompt}
                     </p>
                     <p className="mt-1 text-xs font-bold text-[#5c3a21]">
-                      💡 根拠: {q.evidence}
+                      根拠：{q.evidence}
                     </p>
                   </div>
                 ))}
@@ -700,390 +715,374 @@ export default function BattleRoomPage() {
   const selfAnswered = players.find((p) => p.isSelf)?.answeredIndex !== null;
   const theme = BOSS_THEMES[room.boss.style];
   const assets = getBossAssetUrls(room.boss.style);
+  const mobAsset = getMobAsset(room.mobName, room.boss.style);
   const showChibi = motion === 'defeat' && purifiedUi;
+  const isMob = currentQuestion.stage === 'mob' && !showChibi;
+  const enemyName = showChibi
+    ? theme.chibiName
+    : isMob
+    ? room.mobName
+    : `${room.boss.title} ${room.boss.name}`;
+  const enemyImage = showChibi ? assets.chibi : isMob ? mobAsset.src : assets.boss;
 
   return (
-    <div
-      className="relative flex flex-col overflow-y-auto overflow-x-hidden p-2 sm:p-3"
-      style={{ height: `calc(100dvh - ${navHeight}px)` }}
-    >
-      <Image
-        src={assets.bgDungeon}
-        alt=""
-        fill
-        sizes="100vw"
-        quality={65}
-        className="pointer-events-none select-none object-cover opacity-35 blur-sm"
-      />
-      <div className="pointer-events-none absolute inset-0 bg-slate-950/65" />
-
-      <div className="rpg-wood-panel relative z-10 mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden bg-[#1b120b]">
-        {/* ============================= */}
-        {/* 上層：軽量2.5Dバトルステージ（3Dへ切替可）＋パズドラ風HUD */}
-        {/* ============================= */}
-        <div
-          className={`relative min-h-[110px] w-full flex-1 overflow-hidden sm:min-h-[150px] ${
-            motion === 'hit' && renderMode === 'ui' ? 'animate-shake-hit' : ''
-          }`}
-        >
-          {renderMode === '3d' ? (
-            <BattleDungeonScene
-              stage={currentQuestion.stage}
-              bossStyle={room.boss.style}
-              bossColor={room.boss.color}
-              accentColor={room.boss.accentColor}
-              motion={motion}
+    <div className="fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden bg-[var(--battle-base)] text-[var(--battle-text)]">
+      {/* ============================= */}
+      {/* 上：バトルステージ（問題文を主役にするため高さは最大46%に抑える） */}
+      {/* ============================= */}
+      <div
+        className={`relative min-h-[150px] flex-1 overflow-hidden sm:max-h-[46%] ${
+          motion === 'hit' && renderMode === 'ui' ? 'animate-shake-hit' : ''
+        }`}
+      >
+        {renderMode === '3d' ? (
+          <BattleDungeonScene
+            stage={currentQuestion.stage}
+            bossStyle={room.boss.style}
+            bossColor={room.boss.color}
+            accentColor={room.boss.accentColor}
+            motion={motion}
+          />
+        ) : (
+          <>
+            {/* 背景は暗く沈め、モンスターを主役にする */}
+            <Image
+              src={assets.bgDungeon}
+              alt=""
+              fill
+              priority
+              sizes="100vw"
+              quality={70}
+              className="pointer-events-none select-none object-cover brightness-[0.45] saturate-[0.7]"
             />
-          ) : (
-            <>
-              <Image
-                src={assets.bgDungeon}
-                alt=""
-                fill
-                priority
-                sizes="100vw"
-                quality={78}
-                className="pointer-events-none select-none object-cover"
-              />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/45 via-transparent to-slate-950/70" />
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgb(0_0_0/60%)_100%)]" />
 
-              {/* 中央モンスター表示 */}
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-16 pt-10">
-                <div
-                  className={`relative flex h-full items-center justify-center transition-all duration-200 ${
-                    motion === 'hit'
-                      ? 'translate-x-3 -translate-y-2 scale-90 brightness-150'
-                      : motion === 'attack'
-                      ? 'translate-y-3 scale-125'
-                      : motion === 'defeat'
-                      ? 'scale-110'
-                      : 'animate-float-slow'
+            <div className="pointer-events-none absolute inset-0 flex items-end justify-center">
+              <div
+                className={`relative flex h-full items-end justify-center transition-transform duration-200 ${
+                  motion === 'hit'
+                    ? 'translate-x-3 scale-95 brightness-150'
+                    : motion === 'attack'
+                    ? 'translate-y-2 scale-110'
+                    : motion === 'defeat'
+                    ? 'scale-105'
+                    : 'animate-float-slow'
+                }`}
+              >
+                <Image
+                  src={enemyImage}
+                  alt={enemyName}
+                  width={512}
+                  height={512}
+                  priority
+                  style={isMob ? { filter: mobAsset.filter } : undefined}
+                  className={`w-auto object-contain object-bottom ${
+                    isMob ? 'h-[80%] translate-y-[4%]' : 'h-[130%] translate-y-[9%]'
                   }`}
-                >
-                  {currentQuestion.stage === 'mob' && !showChibi && (
-                    <span className="absolute top-0 z-10 rounded-full border-2 border-slate-900 bg-sky-300 px-2.5 py-0.5 text-[10px] font-black text-slate-900 shadow-arcadeSm">
-                      配下モンスター
-                    </span>
-                  )}
-                  <Image
-                    src={showChibi ? assets.chibi : assets.boss}
-                    alt={showChibi ? theme.chibiName : room.boss.name}
-                    width={240}
-                    height={240}
-                    priority
-                    className={`h-full w-auto object-contain ${theme.glowShadow} ${
-                      currentQuestion.stage === 'mob' && !showChibi
-                        ? 'max-h-32 sm:max-h-36'
-                        : 'max-h-44 sm:max-h-52'
-                    }`}
-                  />
-                </div>
+                />
               </div>
-            </>
-          )}
+            </div>
+          </>
+        )}
 
-          {/* 左上：BATTLE 進行タグ + コンボ */}
-          <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap items-center gap-1.5 sm:left-3 sm:top-3 sm:gap-2">
-            <div className="hud-skew rounded-md border-2 border-slate-900 bg-rose-500 px-3 py-1 text-xs font-black text-white shadow-arcadeSm">
-              <span className="hud-unskew block">
-                BATTLE {qIndex + 1}/{questions.length} •{' '}
-                {currentQuestion.stage === 'mob' ? '雑魚戦' : 'BOSS'}
+        {/* 上端：敵の名前とHP（赤＋減った分を白く残す） */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/70 to-transparent px-12 pb-4 pt-2 sm:px-16">
+          <div className="mx-auto max-w-xl">
+            <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
+              <span className="truncate">{enemyName}</span>
+              <span className="shrink-0 font-bold tabular-nums">
+                {bossHp.toLocaleString()}
+                <span className="font-medium opacity-60"> / {room.boss.maxHp.toLocaleString()}</span>
               </span>
             </div>
-            <div className="hud-skew rounded-md border-2 border-slate-900 bg-white px-2.5 py-1 text-xs font-black text-slate-900 shadow-arcadeSm">
-              <span className="hud-unskew block">TEAM HP {teamHp}</span>
+            <div className="relative h-2.5 w-full overflow-hidden rounded-sm bg-black/70">
+              <div
+                className="battle-hp-trail absolute inset-y-0 left-0 bg-white"
+                style={{ width: `${trailPct}%` }}
+              />
+              <div
+                className="absolute inset-y-0 left-0 bg-[var(--battle-red)] transition-[width] duration-200"
+                style={{ width: `${hpPct}%` }}
+              />
             </div>
           </div>
+        </div>
 
-          {/* 右上：表示切替ボタン ＋ コンボバッジ */}
-          <div className="absolute right-2 top-2 flex flex-col items-end gap-1.5 sm:right-3 sm:top-3 sm:flex-row sm:items-center sm:gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                playSfx('click', soundEnabled);
-                setRenderMode((m) => (m === 'ui' ? '3d' : 'ui'));
-              }}
-              className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-900/85 px-2.5 py-1 text-[11px] font-black text-amber-200 shadow-arcadeSm hover:bg-slate-800"
-              title="軽量2.5D表示と3Dダンジョン表示を切り替え"
-            >
-              <Box className="h-3.5 w-3.5" />
-              {renderMode === 'ui' ? '🎨 軽量UI' : '🧊 3D表示'}
-            </button>
-            <div className="hud-skew pointer-events-none rounded-md border-2 border-slate-900 bg-amber-400 px-3 py-1 text-xs font-black text-slate-900 shadow-arcadeSm">
-              <span className="hud-unskew block">
-                <Flame className="mr-0.5 inline h-3.5 w-3.5 text-rose-600" />
-                {combo} COMBO
-              </span>
-            </div>
+        {/* 左上の隅：進行状況（小さく） */}
+        <div className="pointer-events-none absolute left-2 top-2 text-[11px] leading-tight opacity-80 sm:left-3">
+          <div className="tabular-nums">
+            {qIndex + 1}/{questions.length}
           </div>
+          <div>{currentQuestion.stage === 'mob' ? '雑魚戦' : 'ボス戦'}</div>
+        </div>
 
-          {/* カットインバナー */}
-          {cutInText && (
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 border-y-[3px] border-slate-900 bg-amber-300/95 py-2.5 text-center text-base font-black text-slate-900 shadow-arcade">
-              {cutInText}
+        {/* 右上の隅：メニュー（表示切替・効果音・退出をここにまとめる） */}
+        <button
+          type="button"
+          onClick={() => {
+            playSfx('click', soundEnabled);
+            setMenuOpen(true);
+          }}
+          className="battle-btn absolute right-2 top-2 p-1.5 sm:right-3"
+          aria-label="メニュー"
+        >
+          <Menu className="h-4 w-4" />
+        </button>
+
+        {/* 下端：チームHPとコンボ（枠なし・ラベル小／数字大） */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/70 to-transparent px-3 pb-1.5 pt-6 sm:px-5">
+          <div>
+            <div className="text-[10px] opacity-75">チームHP</div>
+            <div className="text-xl font-bold leading-none tabular-nums sm:text-2xl">{teamHp}</div>
+          </div>
+          {shieldActive && (
+            <div className="flex items-center gap-1 text-xs text-[var(--battle-gold)]">
+              <Shield className="h-3.5 w-3.5" />
+              バリア中
             </div>
           )}
-
-          {/* ダメージフロート */}
-          {damagePopup && (
+          <div className="text-right">
+            <div className="text-[10px] opacity-75">コンボ</div>
             <div
-              className={`pointer-events-none absolute left-1/2 top-1/3 -translate-x-1/2 rounded-xl border-[3px] border-slate-900 px-4 py-1 text-2xl font-black shadow-arcade ${
-                damagePopup.isBossHit
-                  ? 'bg-sky-300 text-slate-900'
-                  : 'bg-rose-600 text-white'
+              className={`text-xl font-bold leading-none tabular-nums sm:text-2xl ${
+                combo >= 2 ? 'text-[var(--battle-gold)]' : ''
               }`}
             >
-              {damagePopup.text}
-            </div>
-          )}
-
-          {/* 下部オーバーレイ：敵名 & 2層追従HPゲージ */}
-          <div className="pointer-events-none absolute inset-x-3 bottom-2 sm:inset-x-4">
-            <div
-              className="mx-auto max-w-xl rounded-xl border-2 bg-slate-900/85 px-3 py-1.5 text-white"
-              style={{ borderColor: theme.frameBorder }}
-            >
-              <div className="mb-1 flex items-center justify-between text-xs font-black">
-                <span>
-                  {showChibi
-                    ? `✨ 浄化完了：${theme.chibiName}`
-                    : currentQuestion.stage === 'mob'
-                    ? `⚔️ 雑魚敵：${room.mobName}`
-                    : `${theme.attributeLabel.split(' ')[0]} ${room.boss.title}：${room.boss.name}`}
-                </span>
-                <span className="font-mono text-amber-300">
-                  {bossHp.toLocaleString()} / {room.boss.maxHp.toLocaleString()}
-                </span>
-              </div>
-              <div className="relative h-4 w-full overflow-hidden rounded-full border-2 border-slate-950 bg-slate-800">
-                {/* 追従する黄色ダメージバー */}
-                <div
-                  className="absolute inset-y-0 left-0 bg-amber-200 transition-all duration-500"
-                  style={{ width: `${trailPct}%` }}
-                />
-                {/* 実HPバー */}
-                <div
-                  className={`absolute inset-y-0 left-0 bg-gradient-to-r ${theme.hpGradient} transition-all duration-200`}
-                  style={{ width: `${hpPct}%` }}
-                />
-              </div>
+              {combo}
             </div>
           </div>
         </div>
 
-        {/* ============================= */}
-        {/* 中層：濃茶ウッドの4人パーティ枠＋一斉公開＋スタンプ */}
-        {/* ============================= */}
-        <div className="shrink-0 border-y-[3px] border-[#d4a64a] bg-gradient-to-b from-[#432815] to-[#2b180b] px-2 py-2 sm:px-4">
-          <div className="flex items-center justify-between gap-2 md:gap-3">
-            <div className="grid flex-1 grid-cols-4 gap-1.5 sm:gap-2.5">
-              {players.map((p) => {
-                const hasAnswered = p.answeredIndex !== null;
-                const isCorrect = p.answeredIndex === currentQuestion.correctIndex;
-                return (
+        {/* カットイン */}
+        {cutInText && (
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 border-y border-[var(--battle-gold)] bg-black/75 py-2.5 text-center text-lg font-bold tracking-wide text-[var(--battle-gold)]">
+            {cutInText}
+          </div>
+        )}
+
+        {/* ダメージ数値（枠なしの大きな数字） */}
+        {damagePopup && (
+          <div
+            className={`pointer-events-none absolute left-1/2 top-[38%] -translate-x-1/2 text-4xl font-bold tabular-nums [text-shadow:0_2px_0_#000,0_0_12px_rgb(0_0_0/80%)] sm:text-5xl ${
+              damagePopup.isBossHit ? 'text-white' : 'text-[var(--battle-red)]'
+            }`}
+          >
+            {damagePopup.text}
+          </div>
+        )}
+      </div>
+
+      {/* ============================= */}
+      {/* 下：パーティ・タイマー・問題文・コマンド */}
+      {/* ============================= */}
+      <div className="mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-2 p-2 sm:flex-1 sm:justify-center sm:gap-3 sm:p-4">
+        {/* パーティ ＋ リアクション */}
+        <div className="flex items-stretch gap-2">
+          <ul className="grid flex-1 grid-cols-4 gap-1.5 sm:gap-2">
+            {players.map((p) => {
+              const hasAnswered = p.answeredIndex !== null;
+              const stat = revealStats[p.id];
+              const revealed = phase === 'reveal' && stat;
+              return (
+                <li
+                  key={p.id}
+                  className={`relative flex min-w-0 items-center gap-1.5 rounded-md border px-1.5 py-1 sm:gap-2 sm:px-2 ${
+                    revealed
+                      ? stat.ok
+                        ? 'border-[var(--battle-gold)]'
+                        : 'border-[var(--battle-red)]'
+                      : p.isSelf
+                      ? 'border-[var(--battle-text)]/60'
+                      : 'border-[var(--battle-line)]'
+                  }`}
+                >
+                  {p.lastStamp && (
+                    <div className="absolute -top-6 left-1 z-20 whitespace-nowrap rounded bg-[var(--battle-text)] px-1.5 py-0.5 text-[11px] text-[var(--battle-base)]">
+                      {p.lastStamp}
+                    </div>
+                  )}
+
                   <div
-                    key={p.id}
-                    className={`relative flex min-w-0 items-center justify-center gap-1.5 rounded-xl border-2 p-1 sm:justify-start sm:gap-2 sm:p-2 ${
-                      p.isSelf
-                        ? 'border-[#f0c96d] bg-[#fbf1d8] text-[#2d1807]'
-                        : 'border-[#9e7738] bg-[#1f130a] text-amber-50'
+                    className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full sm:h-8 sm:w-8 ${
+                      hasAnswered ? 'bg-[var(--battle-line)]' : 'bg-black/40'
                     }`}
                   >
-                    {/* スタンプ吹き出し */}
-                    {p.lastStamp && (
-                      <div className="absolute -top-6 left-1 z-20 whitespace-nowrap rounded-lg border-2 border-[#4a2c14] bg-[#fffaf0] px-2 py-0.5 text-[11px] font-black text-[#2d1807] shadow-[0_2px_0_#1c0f05]">
-                        {p.lastStamp}
-                      </div>
+                    <PartyIcon emoji={p.avatarEmoji} className="h-4 w-4" />
+                    {hasAnswered && phase === 'answering' && (
+                      <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-[var(--battle-base)] bg-[var(--battle-gold)] sm:hidden" />
                     )}
+                  </div>
 
-                    {/* 一斉公開時の〇/✕バッジ */}
-                    {phase === 'reveal' && (
-                      <div
-                        className={`absolute -right-1.5 -top-2 z-20 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#2d1807] text-sm font-black shadow-[0_2px_0_#1c0f05] ${
-                          isCorrect
-                            ? 'bg-emerald-400 text-slate-900'
-                            : 'bg-rose-500 text-white'
-                        }`}
-                      >
-                        {isCorrect ? '⭕' : '❌'}
-                      </div>
-                    )}
-
-                    <div
-                      className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-[#2d1807] text-sm sm:h-9 sm:w-9 sm:text-lg"
-                      style={{ backgroundColor: p.avatarColor }}
-                      title={`${p.name}：${hasAnswered ? '回答済' : '思考中'}`}
-                    >
-                      {p.avatarEmoji}
-                      {/* スマホ用：名前欄を省く代わりに回答済みドット */}
-                      {hasAnswered && phase === 'answering' && (
-                        <span className="absolute -bottom-1 -right-1 h-3 w-3 rounded-full border-2 border-[#2d1807] bg-emerald-400 sm:hidden" />
+                  <div className="hidden min-w-0 flex-1 sm:block">
+                    <div className="truncate text-xs">
+                      {p.name}
+                      {p.isSelf && <span className="opacity-60">（自分）</span>}
+                    </div>
+                    <div className="truncate text-[11px] tabular-nums opacity-80">
+                      {revealed ? (
+                        stat.ok ? (
+                          <span className="text-[var(--battle-gold)]">
+                            正解 {stat.damage}ダメ{stat.streak >= 2 && ` / ${stat.streak}連続`}
+                          </span>
+                        ) : (
+                          <span className="text-[#e88a7d]">不正解</span>
+                        )
+                      ) : hasAnswered ? (
+                        `回答済み ${p.answerTimeSec?.toFixed(1)}秒`
+                      ) : (
+                        '考え中'
                       )}
                     </div>
-                    <div className="hidden min-w-0 flex-1 sm:block">
-                      <div className="truncate text-[10px] font-black sm:text-xs">
-                        {p.name}
-                        {p.isSelf && <span className="hidden sm:inline"> (自分)</span>}
-                      </div>
-                      <div
-                        className={`truncate text-[10px] font-extrabold ${
-                          p.isSelf ? 'text-[#694322]' : 'text-amber-200/80'
-                        }`}
-                      >
-                        {hasAnswered ? `回答 ${p.answerTimeSec?.toFixed(1)}s` : '思考中…'}
-                      </div>
-                    </div>
                   </div>
-                );
-              })}
-            </div>
 
-            {/* クイックスタンプ3種 */}
-            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-              {QUICK_STAMPS.map((stamp) => (
-                <button
-                  key={stamp}
-                  type="button"
-                  onClick={() => handleSendStamp(stamp)}
-                  title={stamp}
-                  className="rpg-btn-gold px-1.5 py-1 text-[11px] font-black sm:px-2.5 sm:py-1.5"
-                >
-                  <span className="sm:hidden">{stamp.split(' ')[0]}</span>
-                  <span className="hidden sm:inline">{stamp}</span>
-                </button>
-              ))}
-            </div>
+                  {/* スマホ：名前欄の代わりに正誤だけ小さく出す */}
+                  {revealed && (
+                    <span
+                      className={`absolute -right-1 -top-1.5 rounded-sm px-1 text-[10px] font-bold sm:hidden ${
+                        stat.ok
+                          ? 'bg-[var(--battle-gold)] text-[var(--battle-base)]'
+                          : 'bg-[var(--battle-red)] text-[var(--battle-text)]'
+                      }`}
+                    >
+                      {stat.ok ? `+${stat.damage}` : '×'}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="flex shrink-0 items-stretch gap-1">
+            {QUICK_STAMPS.map((stamp) => (
+              <button
+                key={stamp}
+                type="button"
+                onClick={() => handleSendStamp(stamp)}
+                className="battle-btn px-1.5 py-1 text-[11px] sm:px-3 sm:text-xs"
+              >
+                {stamp}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* ============================= */}
-        {/* 下層：タイムバー・問題板・石板チェック選択肢 */}
-        {/* ============================= */}
-        <div className="stone-checker relative shrink-0">
-          <BattleTimerBar
-            durationSec={room.timeLimitSec}
-            resetKey={qIndex}
-            active={phase === 'answering'}
-            onTimeout={handleTimeout}
-          >
-            {helperItems.map((item) => {
-              const Icon =
-                item.id === 'item-cut2'
-                  ? Scissors
-                  : item.id === 'item-hint'
-                  ? Lightbulb
-                  : Shield;
-              const disabled =
-                phase !== 'answering' ||
-                item.owned <= 0 ||
-                (item.id === 'item-cut2' && currentQuestion.choices.length <= 2) ||
-                (item.id === 'item-shield' && shieldActive);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handleUseHelper(item.id)}
-                  title={item.name}
-                  className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-100 px-2 py-1 text-[11px] font-black text-slate-900 hover:bg-amber-200 disabled:opacity-45 sm:px-2.5"
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{item.name}</span>
-                  <span className="rounded bg-slate-900 px-1 text-[10px] text-white">
-                    ×{item.owned}
-                  </span>
-                </button>
-              );
-            })}
-            {shieldActive && (
-              <span className="rounded-lg border-2 border-slate-900 bg-sky-300 px-2 py-0.5 text-[11px] font-black text-slate-900">
-                🛡️<span className="hidden sm:inline"> バリア展開中</span>
-              </span>
-            )}
-          </BattleTimerBar>
+        <BattleTimerBar
+          durationSec={room.timeLimitSec}
+          resetKey={qIndex}
+          active={phase === 'answering'}
+          onTimeout={handleTimeout}
+        />
 
-          <div className="space-y-2 p-2.5 pt-2 sm:space-y-2.5 sm:p-4 sm:pt-2.5">
-
-            {/* ヒント表示 */}
-            {activeHint && (
-              <div className="rounded-xl border-2 border-slate-900 bg-amber-200 px-3 py-1.5 text-xs font-black text-slate-900">
-                🔍 {activeHint}
-              </div>
-            )}
-
-            {/* 羊皮紙の問題文プレート */}
-            <div className="rpg-parchment px-3 py-2 sm:px-4 sm:py-2.5">
-              <div className="mb-1 flex items-center justify-between text-[11px] font-black text-[#78350f]">
-                <span>
-                  Q{qIndex + 1} / スライド p.{currentQuestion.pageNumber}
-                </span>
-                <span className="hidden sm:inline">
-                  キー「1〜{currentQuestion.choices.length}」でも回答可
-                </span>
-              </div>
-              <p className="text-sm font-black leading-snug text-[#2d1807] sm:text-base lg:text-lg">
-                <HighlightedPrompt text={currentQuestion.prompt} />
-              </p>
-
-              {/* 公開フェーズ時の根拠解説ミニ表示 */}
-              {phase === 'reveal' && (
-                <div className="mt-1.5 rounded-xl border-2 border-[#2d6a36] bg-emerald-100 px-3 py-1.5 text-xs font-bold text-[#14532d]">
-                  ✅ 正解：{currentQuestion.choices[currentQuestion.correctIndex]}
-                  <span className="ml-2 text-[#1e3a24]">
-                    （{currentQuestion.evidence}）
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* 選択肢グリッド */}
-            <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
-              {currentQuestion.choices.map((choice, idx) => {
-                const style = ELEMENT_STYLES[idx % ELEMENT_STYLES.length];
-                const isEliminated = eliminatedChoices.includes(idx);
-                const selfPicked =
-                  players.find((p) => p.isSelf)?.answeredIndex === idx;
-                const isCorrect = idx === currentQuestion.correctIndex;
-
-                let stateClass = `${style.bg} ${style.hover} text-white`;
-                if (idx === 3) stateClass = `${style.bg} ${style.hover}`;
-
-                if (isEliminated) {
-                  stateClass = 'bg-slate-600 text-slate-400 opacity-45';
-                } else if (phase === 'reveal') {
-                  stateClass = isCorrect
-                    ? 'bg-emerald-400 text-slate-900 ring-4 ring-white'
-                    : selfPicked
-                    ? 'bg-rose-700 text-rose-100 opacity-85'
-                    : 'bg-slate-700 text-slate-300 opacity-65';
-                } else if (selfPicked) {
-                  stateClass += ' ring-4 ring-white scale-[1.01]';
-                }
-
+        {/* 問題文（画面の主役） */}
+        <section className="rounded-md bg-[#f6ead0] px-3 py-2.5 text-[#2a1a0e] sm:px-5 sm:py-4">
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-[#6b4a2a]">
+            <span className="tabular-nums">
+              Q{qIndex + 1}・スライド p.{currentQuestion.pageNumber}
+            </span>
+            <div className="flex items-center gap-1.5">
+              {helperItems.map((item) => {
+                const Icon =
+                  item.id === 'item-cut2'
+                    ? Scissors
+                    : item.id === 'item-hint'
+                    ? Lightbulb
+                    : Shield;
+                const disabled =
+                  phase !== 'answering' ||
+                  item.owned <= 0 ||
+                  (item.id === 'item-cut2' && currentQuestion.choices.length <= 2) ||
+                  (item.id === 'item-shield' && shieldActive);
                 return (
                   <button
-                    key={idx}
+                    key={item.id}
                     type="button"
-                    disabled={phase !== 'answering' || selfAnswered || isEliminated}
-                    onClick={() => handleSelectChoice(idx)}
-                    className={`arcade-btn flex items-center gap-1.5 px-2 py-2 text-left text-xs font-black sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm ${stateClass}`}
+                    disabled={disabled}
+                    onClick={() => handleUseHelper(item.id)}
+                    title={item.name}
+                    aria-label={`${item.name}（残り${item.owned}）`}
+                    className="battle-btn flex items-center gap-1 px-1.5 py-0.5 text-[11px] sm:px-2"
                   >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 border-slate-900 bg-white text-sm font-black text-slate-900 sm:h-7 sm:w-7">
-                      {idx + 1}
-                    </span>
-                    <span className="flex-1 leading-snug">{choice}</span>
-                    {selfPicked && phase === 'answering' && (
-                      <span className="rounded bg-slate-900 px-2 py-0.5 text-[10px] text-white">
-                        選択中
-                      </span>
-                    )}
+                    <Icon className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{item.name}</span>
+                    <span className="tabular-nums opacity-70">{item.owned}</span>
                   </button>
                 );
               })}
             </div>
           </div>
+
+          <p className="text-base font-bold leading-snug sm:text-xl lg:text-2xl">
+            <HighlightedPrompt text={currentQuestion.prompt} />
+          </p>
+
+          {activeHint && (
+            <p className="mt-1.5 border-l-2 border-[#6b4a2a] pl-2 text-xs text-[#4a3220]">
+              ヒント {activeHint}
+            </p>
+          )}
+
+          {phase === 'reveal' && (
+            <p className="mt-1.5 text-xs text-[#4a3220] sm:text-sm">
+              <span className="font-bold text-[#2a1a0e]">
+                正解：{currentQuestion.choices[currentQuestion.correctIndex]}
+              </span>
+              <span className="ml-1">（{currentQuestion.evidence}）</span>
+            </p>
+          )}
+        </section>
+
+        {/* 回答コマンド */}
+        <div>
+          {qIndex === 0 && phase === 'answering' && (
+            <p className="mb-1 hidden text-[11px] opacity-60 sm:block">
+              数字キー 1〜{currentQuestion.choices.length} でも選べます
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+            {currentQuestion.choices.map((choice, idx) => {
+              const isEliminated = eliminatedChoices.includes(idx);
+              const selfPicked = players.find((p) => p.isSelf)?.answeredIndex === idx;
+              const isCorrect = idx === currentQuestion.correctIndex;
+
+              let stateClass = '';
+              if (isEliminated) stateClass = 'is-dim line-through';
+              else if (phase === 'reveal')
+                stateClass = isCorrect ? 'is-correct' : selfPicked ? 'is-wrong' : 'is-dim';
+              else if (selfPicked) stateClass = 'is-selected';
+
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={phase !== 'answering' || selfAnswered || isEliminated}
+                  onClick={() => handleSelectChoice(idx)}
+                  className={`battle-cmd flex items-center gap-2 px-2 py-2 text-left text-sm sm:gap-3 sm:px-3 sm:py-3 sm:text-base ${stateClass}`}
+                >
+                  <span className="battle-cmd-cursor hidden w-3 text-xs sm:inline" aria-hidden="true">
+                    ▶
+                  </span>
+                  <span className="w-4 shrink-0 text-base font-bold tabular-nums opacity-80 sm:text-lg">
+                    {idx + 1}
+                  </span>
+                  <span className="flex-1 leading-snug">{choice}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
+
+      <BattleMenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        renderMode={renderMode}
+        onChangeRenderMode={(mode) => {
+          playSfx('click', soundEnabled);
+          setRenderMode(mode);
+        }}
+        soundEnabled={soundEnabled}
+        onToggleSound={toggleSound}
+      />
     </div>
   );
 }
