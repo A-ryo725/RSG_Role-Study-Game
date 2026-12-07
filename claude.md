@@ -17,3 +17,61 @@
 - 変更内容
 - 確認したこと
 - 次にやること
+
+---
+
+# 担当：② バトル画面・演出（ブランチ `feature/battle`）
+
+## 担当範囲
+- 雑魚・ボスの表示
+- HPバー・ダメージ表示
+- クリティカル演出
+- 制限時間タイマー
+- 3つの回答形式の入力UI（4択／〇×／入力）
+- 撃破演出・リザルト画面
+
+## 担当外（触る前に相談）
+- PDFアップロード・クイズ生成（Gemini）／ルーム作成・QR（`src/app/raid/`）
+- 牧場（`src/app/ranch/`、`RanchDioramaScene.tsx`）
+- Firebase接続・認証（`AuthGate.tsx`）
+- `src/lib/appStore.tsx` の既存関数の仕様変更（追加はOK、変更は相談）
+
+## 関係ファイル
+| ファイル | 役割 |
+|---|---|
+| `src/app/room/[roomId]/page.tsx` | バトル画面本体（約1000行。進行・ダメージ計算・UI・リザルト） |
+| `src/components/three/BattleDungeonScene.tsx` | 3D表示のバトル背景・敵 |
+| `src/components/three/GlbOrFallback.tsx` | 3Dモデル（.glb）／簡易モデル切替 |
+| `src/lib/bossAssets.ts` | ボス画像URL・テーマ色 |
+| `src/lib/sound.ts` | 効果音 `playSfx()` |
+| `src/types/index.ts` | `QuizQuestion` / `RaidRoom` / `PlayerState` など |
+| `src/data/mockData.ts` | モック問題（`stage: 'mob' \| 'boss'`）・NPC仲間 |
+
+## 現状と未実装（着手前の確認用）
+- 済：タイマーバー（`BattleTimerBar`）、ボスHPバー＋遅延ゲージ、ダメージポップアップ、コンボ、撃破カットイン、リザルト（ランク・獲得pt・復習）
+- 未：**雑魚敵の個別表示・HP**（現状は雑魚問題でもボスHPが減る）
+- 未：**クリティカル**（回答が早いほどダメージアップ。`answerTimeSec` を利用）
+- 未：**入力形式**（`AnswerFormat` は `'4choice' | 'ox'` のみ。`'input'` 追加が必要）
+- 未：〇×形式のUI分岐（`room.format` を見て切替）
+
+## 仕様（設計メモより）
+- 1問＝1ターン。参加者全員が制限時間内に回答
+- ダメージは**チームの正解数**で変化
+- 敵HPは**参加人数と難易度**で変化
+- 雑魚を順番に倒し、**最後の5問程度がボス**
+- 制限時間は設定で変更可（現状 10 / 15 / 20 秒）
+- 入力形式の正誤判定（表記ゆれ）は未決 → 実装前に相談
+
+## 実装ルール
+- 演出用の数値（ダメージ倍率・表示時間など）はファイル先頭に定数でまとめる
+- ダメージ計算などのロジックは純粋関数に切り出し、UIと分ける（将来Firestore同期に載せ替えやすくする）
+- 1ファイルが大きくなりすぎたら `src/components/battle/` にコンポーネントを分割
+- 型を変えたら `src/types/index.ts` を更新し、他担当への影響を報告する
+- スマホ（QR参加）でも操作できる画面幅・ボタンサイズにする
+- 演出はテンポ優先（1演出 2秒以内目安）。効果音は `soundEnabled` を必ず渡す
+- 新しい依存パッケージを入れる前に確認する
+
+## 確認方法
+- `npm run dev` → http://localhost:3000/room/demo-db01 でバトル画面を確認
+- 変更後は `npm run build` で型エラーがないことを確認
+- 確認項目：時間切れ／全員正解／全員不正解／ボス撃破／撃破できず終了 の各パターン
