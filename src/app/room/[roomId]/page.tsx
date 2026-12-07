@@ -46,6 +46,9 @@ const ELEMENT_STYLES = [
 
 const QUICK_STAMPS = ['👍 ナイス!', '🔥 いくぞ!', '🙏 どんまい!'];
 
+// 1画面レイアウト用：ナビバー高さの初期値（実測できない間のフォールバック）
+const DEFAULT_NAV_HEIGHT_PX = 58;
+
 // 問題文中の否定語・注意語を赤下線で自動強調するコンポーネント
 function HighlightedPrompt({ text }: { text: string }) {
   const parts = text.split(/(正しくないもの|含まれない|誤り|起きない|共有されない|適していない|ないもの|ない)/g);
@@ -122,9 +125,9 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-5 sm:pt-5">
-        <div className="flex flex-wrap items-center gap-2">{children}</div>
-        <div className="rounded-lg border-2 border-slate-900 bg-white px-3 py-1 font-mono text-xs font-black text-slate-900">
+      <div className="flex items-center justify-between gap-2 px-3 pt-2 sm:px-5 sm:pt-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">{children}</div>
+        <div className="shrink-0 rounded-lg border-2 border-slate-900 bg-white px-2 py-1 font-mono text-xs font-black text-slate-900 sm:px-3">
           残り {timeLeft.toFixed(1)} 秒
         </div>
       </div>
@@ -194,6 +197,18 @@ export default function BattleRoomPage() {
   useEffect(() => {
     playersRef.current = players;
   }, [players]);
+
+  // ナビバーの実高さ（スマホでは折り返して高くなる）を測り、バトル画面を残りの高さに収める
+  const [navHeight, setNavHeight] = useState<number>(DEFAULT_NAV_HEIGHT_PX);
+  useEffect(() => {
+    const header = document.querySelector('header');
+    if (!header) return;
+    const update = () => setNavHeight(header.offsetHeight);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
 
   // プロフィール名変更の反映
   useEffect(() => {
@@ -688,7 +703,10 @@ export default function BattleRoomPage() {
   const showChibi = motion === 'defeat' && purifiedUi;
 
   return (
-    <div className="relative min-h-[calc(100vh-58px)] overflow-hidden px-3 py-4">
+    <div
+      className="relative flex flex-col overflow-y-auto overflow-x-hidden p-2 sm:p-3"
+      style={{ height: `calc(100dvh - ${navHeight}px)` }}
+    >
       <Image
         src={assets.bgDungeon}
         alt=""
@@ -699,12 +717,12 @@ export default function BattleRoomPage() {
       />
       <div className="pointer-events-none absolute inset-0 bg-slate-950/65" />
 
-      <div className="rpg-wood-panel relative z-10 mx-auto max-w-6xl overflow-hidden bg-[#1b120b]">
+      <div className="rpg-wood-panel relative z-10 mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden bg-[#1b120b]">
         {/* ============================= */}
         {/* 上層：軽量2.5Dバトルステージ（3Dへ切替可）＋パズドラ風HUD */}
         {/* ============================= */}
         <div
-          className={`relative h-[300px] w-full overflow-hidden sm:h-[340px] ${
+          className={`relative min-h-[110px] w-full flex-1 overflow-hidden sm:min-h-[150px] ${
             motion === 'hit' && renderMode === 'ui' ? 'animate-shake-hit' : ''
           }`}
         >
@@ -730,9 +748,9 @@ export default function BattleRoomPage() {
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/45 via-transparent to-slate-950/70" />
 
               {/* 中央モンスター表示 */}
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-10">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-16 pt-10">
                 <div
-                  className={`relative flex items-center justify-center transition-all duration-200 ${
+                  className={`relative flex h-full items-center justify-center transition-all duration-200 ${
                     motion === 'hit'
                       ? 'translate-x-3 -translate-y-2 scale-90 brightness-150'
                       : motion === 'attack'
@@ -743,7 +761,7 @@ export default function BattleRoomPage() {
                   }`}
                 >
                   {currentQuestion.stage === 'mob' && !showChibi && (
-                    <span className="absolute -top-3 z-10 rounded-full border-2 border-slate-900 bg-sky-300 px-2.5 py-0.5 text-[10px] font-black text-slate-900 shadow-arcadeSm">
+                    <span className="absolute top-0 z-10 rounded-full border-2 border-slate-900 bg-sky-300 px-2.5 py-0.5 text-[10px] font-black text-slate-900 shadow-arcadeSm">
                       配下モンスター
                     </span>
                   )}
@@ -753,10 +771,10 @@ export default function BattleRoomPage() {
                     width={240}
                     height={240}
                     priority
-                    className={`object-contain ${theme.glowShadow} ${
+                    className={`h-full w-auto object-contain ${theme.glowShadow} ${
                       currentQuestion.stage === 'mob' && !showChibi
-                        ? 'h-32 w-32 sm:h-36 sm:w-36'
-                        : 'h-44 w-44 sm:h-52 sm:w-52'
+                        ? 'max-h-32 sm:max-h-36'
+                        : 'max-h-44 sm:max-h-52'
                     }`}
                   />
                 </div>
@@ -765,7 +783,7 @@ export default function BattleRoomPage() {
           )}
 
           {/* 左上：BATTLE 進行タグ + コンボ */}
-          <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
+          <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap items-center gap-1.5 sm:left-3 sm:top-3 sm:gap-2">
             <div className="hud-skew rounded-md border-2 border-slate-900 bg-rose-500 px-3 py-1 text-xs font-black text-white shadow-arcadeSm">
               <span className="hud-unskew block">
                 BATTLE {qIndex + 1}/{questions.length} •{' '}
@@ -778,7 +796,7 @@ export default function BattleRoomPage() {
           </div>
 
           {/* 右上：表示切替ボタン ＋ コンボバッジ */}
-          <div className="absolute right-3 top-3 flex items-center gap-2">
+          <div className="absolute right-2 top-2 flex flex-col items-end gap-1.5 sm:right-3 sm:top-3 sm:flex-row sm:items-center sm:gap-2">
             <button
               type="button"
               onClick={() => {
@@ -820,9 +838,9 @@ export default function BattleRoomPage() {
           )}
 
           {/* 下部オーバーレイ：敵名 & 2層追従HPゲージ */}
-          <div className="pointer-events-none absolute inset-x-4 bottom-3">
+          <div className="pointer-events-none absolute inset-x-3 bottom-2 sm:inset-x-4">
             <div
-              className="mx-auto max-w-xl rounded-xl border-2 bg-slate-900/85 px-3.5 py-2 text-white"
+              className="mx-auto max-w-xl rounded-xl border-2 bg-slate-900/85 px-3 py-1.5 text-white"
               style={{ borderColor: theme.frameBorder }}
             >
               <div className="mb-1 flex items-center justify-between text-xs font-black">
@@ -856,16 +874,16 @@ export default function BattleRoomPage() {
         {/* ============================= */}
         {/* 中層：濃茶ウッドの4人パーティ枠＋一斉公開＋スタンプ */}
         {/* ============================= */}
-        <div className="border-y-[3px] border-[#d4a64a] bg-gradient-to-b from-[#432815] to-[#2b180b] px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="grid flex-1 grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="shrink-0 border-y-[3px] border-[#d4a64a] bg-gradient-to-b from-[#432815] to-[#2b180b] px-2 py-2 sm:px-4">
+          <div className="flex items-center justify-between gap-2 md:gap-3">
+            <div className="grid flex-1 grid-cols-4 gap-1.5 sm:gap-2.5">
               {players.map((p) => {
                 const hasAnswered = p.answeredIndex !== null;
                 const isCorrect = p.answeredIndex === currentQuestion.correctIndex;
                 return (
                   <div
                     key={p.id}
-                    className={`relative flex items-center gap-2 rounded-xl border-2 p-2 ${
+                    className={`relative flex min-w-0 items-center justify-center gap-1.5 rounded-xl border-2 p-1 sm:justify-start sm:gap-2 sm:p-2 ${
                       p.isSelf
                         ? 'border-[#f0c96d] bg-[#fbf1d8] text-[#2d1807]'
                         : 'border-[#9e7738] bg-[#1f130a] text-amber-50'
@@ -892,24 +910,27 @@ export default function BattleRoomPage() {
                     )}
 
                     <div
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-[#2d1807] text-lg"
+                      className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-[#2d1807] text-sm sm:h-9 sm:w-9 sm:text-lg"
                       style={{ backgroundColor: p.avatarColor }}
+                      title={`${p.name}：${hasAnswered ? '回答済' : '思考中'}`}
                     >
                       {p.avatarEmoji}
+                      {/* スマホ用：名前欄を省く代わりに回答済みドット */}
+                      {hasAnswered && phase === 'answering' && (
+                        <span className="absolute -bottom-1 -right-1 h-3 w-3 rounded-full border-2 border-[#2d1807] bg-emerald-400 sm:hidden" />
+                      )}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-black">
+                    <div className="hidden min-w-0 flex-1 sm:block">
+                      <div className="truncate text-[10px] font-black sm:text-xs">
                         {p.name}
-                        {p.isSelf && ' (自分)'}
+                        {p.isSelf && <span className="hidden sm:inline"> (自分)</span>}
                       </div>
                       <div
-                        className={`text-[10px] font-extrabold ${
+                        className={`truncate text-[10px] font-extrabold ${
                           p.isSelf ? 'text-[#694322]' : 'text-amber-200/80'
                         }`}
                       >
-                        {hasAnswered
-                          ? `回答済 ${p.answerTimeSec?.toFixed(1)}s`
-                          : '思考中...'}
+                        {hasAnswered ? `回答 ${p.answerTimeSec?.toFixed(1)}s` : '思考中…'}
                       </div>
                     </div>
                   </div>
@@ -918,15 +939,17 @@ export default function BattleRoomPage() {
             </div>
 
             {/* クイックスタンプ3種 */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
               {QUICK_STAMPS.map((stamp) => (
                 <button
                   key={stamp}
                   type="button"
                   onClick={() => handleSendStamp(stamp)}
-                  className="rpg-btn-gold px-2.5 py-1.5 text-[11px] font-black"
+                  title={stamp}
+                  className="rpg-btn-gold px-1.5 py-1 text-[11px] font-black sm:px-2.5 sm:py-1.5"
                 >
-                  {stamp}
+                  <span className="sm:hidden">{stamp.split(' ')[0]}</span>
+                  <span className="hidden sm:inline">{stamp}</span>
                 </button>
               ))}
             </div>
@@ -936,7 +959,7 @@ export default function BattleRoomPage() {
         {/* ============================= */}
         {/* 下層：タイムバー・問題板・石板チェック選択肢 */}
         {/* ============================= */}
-        <div className="stone-checker relative">
+        <div className="stone-checker relative shrink-0">
           <BattleTimerBar
             durationSec={room.timeLimitSec}
             resetKey={qIndex}
@@ -961,10 +984,11 @@ export default function BattleRoomPage() {
                   type="button"
                   disabled={disabled}
                   onClick={() => handleUseHelper(item.id)}
-                  className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-100 px-2.5 py-1 text-[11px] font-black text-slate-900 hover:bg-amber-200 disabled:opacity-45"
+                  title={item.name}
+                  className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-100 px-2 py-1 text-[11px] font-black text-slate-900 hover:bg-amber-200 disabled:opacity-45 sm:px-2.5"
                 >
                   <Icon className="h-3.5 w-3.5" />
-                  <span>{item.name}</span>
+                  <span className="hidden sm:inline">{item.name}</span>
                   <span className="rounded bg-slate-900 px-1 text-[10px] text-white">
                     ×{item.owned}
                   </span>
@@ -973,35 +997,37 @@ export default function BattleRoomPage() {
             })}
             {shieldActive && (
               <span className="rounded-lg border-2 border-slate-900 bg-sky-300 px-2 py-0.5 text-[11px] font-black text-slate-900">
-                🛡️ バリア展開中
+                🛡️<span className="hidden sm:inline"> バリア展開中</span>
               </span>
             )}
           </BattleTimerBar>
 
-          <div className="space-y-4 p-4 pt-3 sm:p-5 sm:pt-3">
+          <div className="space-y-2 p-2.5 pt-2 sm:space-y-2.5 sm:p-4 sm:pt-2.5">
 
             {/* ヒント表示 */}
             {activeHint && (
-              <div className="rounded-xl border-2 border-slate-900 bg-amber-200 px-3.5 py-2 text-xs font-black text-slate-900">
+              <div className="rounded-xl border-2 border-slate-900 bg-amber-200 px-3 py-1.5 text-xs font-black text-slate-900">
                 🔍 {activeHint}
               </div>
             )}
 
             {/* 羊皮紙の問題文プレート */}
-            <div className="rpg-parchment p-4">
+            <div className="rpg-parchment px-3 py-2 sm:px-4 sm:py-2.5">
               <div className="mb-1 flex items-center justify-between text-[11px] font-black text-[#78350f]">
                 <span>
                   Q{qIndex + 1} / スライド p.{currentQuestion.pageNumber}
                 </span>
-                <span>キー「1〜{currentQuestion.choices.length}」でも回答可</span>
+                <span className="hidden sm:inline">
+                  キー「1〜{currentQuestion.choices.length}」でも回答可
+                </span>
               </div>
-              <p className="text-base font-black leading-snug text-[#2d1807] sm:text-lg">
+              <p className="text-sm font-black leading-snug text-[#2d1807] sm:text-base lg:text-lg">
                 <HighlightedPrompt text={currentQuestion.prompt} />
               </p>
 
               {/* 公開フェーズ時の根拠解説ミニ表示 */}
               {phase === 'reveal' && (
-                <div className="mt-2.5 rounded-xl border-2 border-[#2d6a36] bg-emerald-100 px-3 py-2 text-xs font-bold text-[#14532d]">
+                <div className="mt-1.5 rounded-xl border-2 border-[#2d6a36] bg-emerald-100 px-3 py-1.5 text-xs font-bold text-[#14532d]">
                   ✅ 正解：{currentQuestion.choices[currentQuestion.correctIndex]}
                   <span className="ml-2 text-[#1e3a24]">
                     （{currentQuestion.evidence}）
@@ -1011,13 +1037,7 @@ export default function BattleRoomPage() {
             </div>
 
             {/* 選択肢グリッド */}
-            <div
-              className={`grid gap-3 ${
-                currentQuestion.choices.length === 2
-                  ? 'sm:grid-cols-2'
-                  : 'sm:grid-cols-2'
-              }`}
-            >
+            <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
               {currentQuestion.choices.map((choice, idx) => {
                 const style = ELEMENT_STYLES[idx % ELEMENT_STYLES.length];
                 const isEliminated = eliminatedChoices.includes(idx);
@@ -1046,9 +1066,9 @@ export default function BattleRoomPage() {
                     type="button"
                     disabled={phase !== 'answering' || selfAnswered || isEliminated}
                     onClick={() => handleSelectChoice(idx)}
-                    className={`arcade-btn flex items-center gap-3 px-4 py-3.5 text-left text-sm font-black ${stateClass}`}
+                    className={`arcade-btn flex items-center gap-1.5 px-2 py-2 text-left text-xs font-black sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm ${stateClass}`}
                   >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 border-slate-900 bg-white text-sm font-black text-slate-900">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 border-slate-900 bg-white text-sm font-black text-slate-900 sm:h-7 sm:w-7">
                       {idx + 1}
                     </span>
                     <span className="flex-1 leading-snug">{choice}</span>
