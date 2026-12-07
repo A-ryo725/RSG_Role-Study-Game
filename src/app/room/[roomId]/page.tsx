@@ -748,7 +748,7 @@ export default function BattleRoomPage() {
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/45 via-transparent to-slate-950/70" />
 
               {/* 中央モンスター表示 */}
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-16 pt-10">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-10 pt-14 sm:pb-4 sm:pt-24">
                 <div
                   className={`relative flex h-full items-center justify-center transition-all duration-200 ${
                     motion === 'hit'
@@ -783,7 +783,7 @@ export default function BattleRoomPage() {
           )}
 
           {/* 左上：BATTLE 進行タグ + コンボ */}
-          <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap items-center gap-1.5 sm:left-3 sm:top-3 sm:gap-2">
+          <div className="pointer-events-none absolute bottom-2 left-2 flex flex-wrap items-center gap-1.5 sm:bottom-auto sm:left-3 sm:top-3 sm:gap-2">
             <div className="hud-skew rounded-md border-2 border-slate-900 bg-rose-500 px-3 py-1 text-xs font-black text-white shadow-arcadeSm">
               <span className="hud-unskew block">
                 BATTLE {qIndex + 1}/{questions.length} •{' '}
@@ -796,7 +796,7 @@ export default function BattleRoomPage() {
           </div>
 
           {/* 右上：表示切替ボタン ＋ コンボバッジ */}
-          <div className="absolute right-2 top-2 flex flex-col items-end gap-1.5 sm:right-3 sm:top-3 sm:flex-row sm:items-center sm:gap-2">
+          <div className="absolute bottom-2 right-2 flex flex-col items-end gap-1.5 sm:bottom-auto sm:right-3 sm:top-3 sm:flex-row sm:items-center sm:gap-2">
             <button
               type="button"
               onClick={() => {
@@ -837,8 +837,8 @@ export default function BattleRoomPage() {
             </div>
           )}
 
-          {/* 下部オーバーレイ：敵名 & 2層追従HPゲージ */}
-          <div className="pointer-events-none absolute inset-x-3 bottom-2 sm:inset-x-4">
+          {/* 上部オーバーレイ：敵名 & 2層追従HPゲージ（PCは左右上のタグの下、スマホはステージ最上部。スマホのタグは下端へ） */}
+          <div className="pointer-events-none absolute inset-x-2 top-2 sm:inset-x-4 sm:top-12">
             <div className="mx-auto max-w-xl rounded-xl border-2 border-slate-700 bg-slate-900/85 px-3 py-1.5 text-white">
               <div className="mb-1 flex items-center justify-between text-xs font-black">
                 <span>
