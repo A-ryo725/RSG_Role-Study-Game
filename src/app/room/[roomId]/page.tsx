@@ -53,6 +53,16 @@ const DEFAULT_NAV_HEIGHT_PX = 58;
 // 味方チームの最大HP
 const TEAM_MAX_HP = 1000;
 
+// 解答解説の表示後、全員が「次へ」を押すまで進まない
+// 解説が出てすぐのキー入力（回答時の押しっぱなし等）は無視する時間
+const REVEAL_READY_GUARD_MS = 800;
+// NPC仲間が「次へ」を押すまでの時間（最短＋人数ごとの間隔＋ランダム幅）
+const NPC_READY_BASE_MS = 1500;
+const NPC_READY_STEP_MS = 600;
+const NPC_READY_JITTER_MS = 1200;
+// ダメージ表示を消すまでの時間
+const DAMAGE_POPUP_MS = 1700;
+
 // 問題文中の否定語・注意語を赤下線で自動強調するコンポーネント
 function HighlightedPrompt({ text }: { text: string }) {
   const parts = text.split(/(正しくないもの|含まれない|誤り|起きない|共有されない|適していない|ないもの|ない)/g);
@@ -172,6 +182,12 @@ export default function BattleRoomPage() {
 
   const [wrongQuestions, setWrongQuestions] = useState<QuizQuestion[]>([]);
   const [correctCount, setCorrectCount] = useState(0);
+
+  // 解答解説後の「次へ」待ち：押した人のID、次の問題へ進む処理、解説を出した時刻
+  const [readyIds, setReadyIds] = useState<string[]>([]);
+  const advanceRef = useRef<(() => void) | null>(null);
+  const revealStartRef = useRef<number>(0);
+  const revealTokenRef = useRef<number>(0);
 
   // お助けアイテム使用状態
   const [eliminatedChoices, setEliminatedChoices] = useState<number[]>([]);
@@ -353,7 +369,26 @@ export default function BattleRoomPage() {
       const isLastQuestion = qIndex >= questions.length - 1;
       const isDefeated = updatedHp <= 0 || isLastQuestion;
 
-      setTimeout(() => {
+      // 解説を出したら自動では進まず、全員が「次へ」を押すのを待つ
+      const token = revealTokenRef.current + 1;
+      revealTokenRef.current = token;
+      revealStartRef.current = Date.now();
+      setReadyIds([]);
+      setTimeout(() => setDamagePopup(null), DAMAGE_POPUP_MS);
+
+      // NPC仲間は少し時間をおいて自動で「次へ」を押す
+      snapshotPlayers
+        .filter((p) => !p.isSelf)
+        .forEach((p, idx) => {
+          const delay =
+            NPC_READY_BASE_MS + idx * NPC_READY_STEP_MS + Math.random() * NPC_READY_JITTER_MS;
+          setTimeout(() => {
+            if (revealTokenRef.current !== token) return;
+            setReadyIds((prev) => (prev.includes(p.id) ? prev : [...prev, p.id]));
+          }, delay);
+        });
+
+      advanceRef.current = () => {
         setDamagePopup(null);
         if (updatedHp <= 0 || (isLastQuestion && updatedHp <= room.boss.maxHp * 0.45)) {
           setMotion('defeat');
@@ -380,7 +415,7 @@ export default function BattleRoomPage() {
           setQIndex(nextIdx);
           setPhase('answering');
         }
-      }, 1700);
+      };
     },
     [
       phase,
@@ -452,9 +487,35 @@ export default function BattleRoomPage() {
     ]
   );
 
-  // キーボード 1〜4 ショートカット
+  // 自分が「次へ」を押す（解説が出た直後の入力は無視）
+  const handleSelfReady = useCallback(() => {
+    if (phase !== 'reveal' || !advanceRef.current) return;
+    if (Date.now() - revealStartRef.current < REVEAL_READY_GUARD_MS) return;
+    const selfId = playersRef.current.find((p) => p.isSelf)?.id;
+    if (!selfId) return;
+    setReadyIds((prev) => {
+      if (prev.includes(selfId)) return prev;
+      playSfx('click', soundEnabled);
+      return [...prev, selfId];
+    });
+  }, [phase, soundEnabled]);
+
+  // 全員が「次へ」を押したら次の問題（またはリザルト）へ
+  useEffect(() => {
+    if (phase !== 'reveal' || !advanceRef.current) return;
+    if (!players.every((p) => readyIds.includes(p.id))) return;
+    const advance = advanceRef.current;
+    advanceRef.current = null;
+    advance();
+  }, [phase, readyIds, players]);
+
+  // キーボード：回答中は 1〜4 で回答、解説中は何かキーで「次へ」
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (phase === 'reveal') {
+        if (!e.repeat) handleSelfReady();
+        return;
+      }
       if (phase !== 'answering') return;
       const num = Number(e.key);
       if (num >= 1 && num <= currentQuestion.choices.length) {
@@ -463,7 +524,7 @@ export default function BattleRoomPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [phase, currentQuestion.choices.length, handleSelectChoice]);
+  }, [phase, currentQuestion.choices.length, handleSelectChoice, handleSelfReady]);
 
   // スタンプ送信
   const handleSendStamp = (stamp: string) => {
@@ -661,6 +722,8 @@ export default function BattleRoomPage() {
                   type="button"
                   onClick={() => {
                     outcomeSavedRef.current = false;
+                    advanceRef.current = null;
+                    setReadyIds([]);
                     setQIndex(0);
                     setPhase('answering');
                     setBossHp(room.boss.maxHp);
@@ -939,7 +1002,8 @@ export default function BattleRoomPage() {
                     >
                       {p.avatarEmoji}
                       {/* スマホ用：名前欄を省く代わりに回答済みドット */}
-                      {hasAnswered && phase === 'answering' && (
+                      {((hasAnswered && phase === 'answering') ||
+                        (phase === 'reveal' && readyIds.includes(p.id))) && (
                         <span className="absolute -bottom-1 -right-1 h-3 w-3 rounded-full border-2 border-[#2d1807] bg-emerald-400 sm:hidden" />
                       )}
                     </div>
@@ -953,7 +1017,13 @@ export default function BattleRoomPage() {
                           p.isSelf ? 'text-[#694322]' : 'text-amber-200/80'
                         }`}
                       >
-                        {hasAnswered ? `回答 ${p.answerTimeSec?.toFixed(1)}s` : '思考中…'}
+                        {phase === 'reveal'
+                          ? readyIds.includes(p.id)
+                            ? '準備OK'
+                            : '解説を確認中…'
+                          : hasAnswered
+                          ? `回答 ${p.answerTimeSec?.toFixed(1)}s`
+                          : '思考中…'}
                       </div>
                     </div>
                   </div>
@@ -1054,6 +1124,26 @@ export default function BattleRoomPage() {
                   <span className="ml-2 text-[#1e3a24]">
                     （{currentQuestion.evidence}）
                   </span>
+                </div>
+              )}
+
+              {/* 全員が「次へ」を押すまで待つ */}
+              {phase === 'reveal' && readyIds.length < players.length && (
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#78350f]">
+                    全員が押すと次へ進みます（準備OK {readyIds.length}/{players.length}人）
+                  </span>
+                  {readyIds.includes(players.find((p) => p.isSelf)?.id ?? '') ? (
+                    <span className="text-xs font-black text-[#2d6a36]">あなたは準備OK</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleSelfReady}
+                      className="rpg-btn-gold px-4 py-1.5 text-xs font-black"
+                    >
+                      次へ<span className="hidden sm:inline">（何かキーを押す）</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
