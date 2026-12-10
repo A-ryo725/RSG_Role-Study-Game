@@ -219,72 +219,98 @@ export default function HomePage() {
       {/* 中央草原エリア：光の魔法陣に並んだ仲間モンスター */}
       {/* ========================================= */}
       <div className="relative z-10 mx-auto my-auto flex w-full max-w-5xl flex-col items-center justify-center px-4 py-8">
-        <div className="mb-3 rounded-full border-2 border-[#f0c96d] bg-[#2a170a]/80 px-4 py-1 text-xs font-black text-amber-200 shadow-[0_3px_0_rgba(0,0,0,0.6)]">
-          ✨ 仲間の牧場モンスターたち（クリックで3D牧場へ）
-        </div>
-
-        <div className="grid w-full grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-6">
-          {monsters.slice(0, 4).map((m, idx) => {
-            const isRampage = m.state === 'rampage';
-            const isGone = m.state === 'gone';
-            return (
+        {monsters.length === 0 ? (
+          <div className="rpg-wood-panel w-full max-w-lg p-4">
+            <div className="rpg-parchment space-y-3 p-6 text-center">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#5c3a21] bg-amber-100 text-3xl shadow-[0_2px_0_#5c3a21]">
+                🌱
+              </div>
+              <h2 className="text-lg font-black text-[#2d1807]">
+                まだ仲間のモンスターがいません
+              </h2>
+              <p className="text-xs font-bold leading-relaxed text-[#5c3a21]">
+                講義資料（PDF / PPTX / PNG）から単位ボスを召喚して討伐・浄化すると、ちびモンスターになってこの草原と牧場に集まります！
+              </p>
               <Link
-                key={m.id}
-                href="/ranch"
+                href="/raid"
                 onClick={() => playSfx('click', soundEnabled)}
-                className="group flex flex-col items-center text-center"
+                className="rpg-btn-crimson inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-black"
               >
-                {/* 浮遊キャラ＋状態バッジ */}
-                <div
-                  className="animate-float-slow relative flex flex-col items-center"
-                  style={{ animationDelay: `${idx * 0.35}s` }}
-                >
-                  <span
-                    className={`mb-1 rounded-full border-2 border-[#2d1807] px-2.5 py-0.5 text-[10px] font-black shadow-[0_2px_0_#1c0f05] ${
-                      isRampage
-                        ? 'bg-rose-500 text-white'
-                        : isGone
-                        ? 'bg-slate-600 text-slate-100'
-                        : m.state === 'happy'
-                        ? 'bg-amber-300 text-[#2d1807]'
-                        : 'bg-emerald-300 text-[#2d1807]'
-                    }`}
-                  >
-                    {isRampage
-                      ? '🔥 暴走中'
-                      : isGone
-                      ? '👻 家出中'
-                      : m.state === 'happy'
-                      ? '✨ ごきげん'
-                      : '🌿 お散歩'}
-                  </span>
-
-                  <div
-                    className={`relative flex h-24 w-24 items-center justify-center transition-transform group-hover:scale-110 ${
-                      isGone ? 'opacity-45 grayscale' : ''
-                    }`}
-                  >
-                    <Image
-                      src={getBossAssetUrls(m.style).chibi}
-                      alt={m.name}
-                      width={96}
-                      height={96}
-                      className="h-24 w-24 object-contain drop-shadow-[0_6px_6px_rgba(15,23,42,0.55)]"
-                    />
-                  </div>
-                </div>
-
-                {/* 足元の黄金魔法陣リング */}
-                <div className="rpg-magic-ring -mt-3 h-6 w-28" />
-
-                {/* 名前木札プレート */}
-                <div className="mt-1.5 rounded-lg border-2 border-[#d4a64a] bg-[#2a170a]/90 px-3 py-0.5 text-xs font-black text-amber-100 shadow-[0_2px_0_#140a04]">
-                  {m.name}
-                </div>
+                <Swords className="h-4 w-4 text-amber-200" />
+                最初のレイドへ出撃する
               </Link>
-            );
-          })}
-        </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="mb-3 rounded-full border-2 border-[#f0c96d] bg-[#2a170a]/80 px-4 py-1 text-xs font-black text-amber-200 shadow-[0_3px_0_rgba(0,0,0,0.6)]">
+              ✨ 仲間の牧場モンスターたち（クリックで3D牧場へ）
+            </div>
+
+            <div className="grid w-full grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-6">
+              {monsters.slice(0, 4).map((m, idx) => {
+                const isRampage = m.state === 'rampage';
+                const isGone = m.state === 'gone';
+                return (
+                  <Link
+                    key={m.id}
+                    href="/ranch"
+                    onClick={() => playSfx('click', soundEnabled)}
+                    className="group flex flex-col items-center text-center"
+                  >
+                    {/* 浮遊キャラ＋状態バッジ */}
+                    <div
+                      className="animate-float-slow relative flex flex-col items-center"
+                      style={{ animationDelay: `${idx * 0.35}s` }}
+                    >
+                      <span
+                        className={`mb-1 rounded-full border-2 border-[#2d1807] px-2.5 py-0.5 text-[10px] font-black shadow-[0_2px_0_#1c0f05] ${
+                          isRampage
+                            ? 'bg-rose-500 text-white'
+                            : isGone
+                            ? 'bg-slate-600 text-slate-100'
+                            : m.state === 'happy'
+                            ? 'bg-amber-300 text-[#2d1807]'
+                            : 'bg-emerald-300 text-[#2d1807]'
+                        }`}
+                      >
+                        {isRampage
+                          ? '🔥 暴走中'
+                          : isGone
+                          ? '👻 家出中'
+                          : m.state === 'happy'
+                          ? '✨ ごきげん'
+                          : '🌿 お散歩'}
+                      </span>
+
+                      <div
+                        className={`relative flex h-24 w-24 items-center justify-center transition-transform group-hover:scale-110 ${
+                          isGone ? 'opacity-45 grayscale' : ''
+                        }`}
+                      >
+                        <Image
+                          src={getBossAssetUrls(m.style).chibi}
+                          alt={m.name}
+                          width={96}
+                          height={96}
+                          className="h-24 w-24 object-contain drop-shadow-[0_6px_6px_rgba(15,23,42,0.55)]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 足元の黄金魔法陣リング */}
+                    <div className="rpg-magic-ring -mt-3 h-6 w-28" />
+
+                    {/* 名前木札プレート */}
+                    <div className="mt-1.5 rounded-lg border-2 border-[#d4a64a] bg-[#2a170a]/90 px-3 py-0.5 text-xs font-black text-amber-100 shadow-[0_2px_0_#140a04]">
+                      {m.name}
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
 
       {/* ========================================= */}
