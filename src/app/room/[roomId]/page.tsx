@@ -22,7 +22,7 @@ import { INITIAL_PARTY_BOTS } from '@/data/mockData';
 import { useAppStore } from '@/lib/appStore';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
-import { BattleMotion, PlayerState, QuizQuestion } from '@/types';
+import { BattleMotion, PlayerState, QuizQuestion, RaidRoom } from '@/types';
 
 const BattleDungeonScene = dynamic(
   () =>
@@ -160,18 +160,63 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
 
 export default function BattleRoomPage() {
   const params = useParams<{ roomId: string }>();
-  const roomId = params?.roomId || 'demo-db01';
+  const roomId = params?.roomId || '';
+  const { getRoomById } = useAppStore();
 
+  const room = useMemo(
+    () => (roomId ? getRoomById(roomId) : null),
+    [getRoomById, roomId]
+  );
+
+  if (!room || room.questions.length === 0) {
+    return (
+      <div className="relative flex min-h-[calc(100vh-58px)] items-center justify-center overflow-hidden px-4 py-10">
+        <Image
+          src="/images/bg-raid-gate.jpg"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          quality={78}
+          className="pointer-events-none select-none object-cover"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-slate-950/65" />
+        <div className="rpg-wood-panel relative z-10 w-full max-w-lg p-5">
+          <div className="rpg-parchment space-y-4 p-6 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#5c3a21] bg-amber-100 text-3xl">
+              📜
+            </div>
+            <h1 className="text-xl font-black text-[#2d1807]">
+              レイドルームが見つかりません
+            </h1>
+            <p className="text-xs font-bold leading-relaxed text-[#5c3a21]">
+              まだクイズが作成されていないか、別タブ／再読み込みでセッションが終了しています。レイド準備画面から資料を添付してボスを召喚してください。
+            </p>
+            <Link
+              href="/raid"
+              className="rpg-btn-crimson inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-black"
+            >
+              <Swords className="h-4 w-4 text-amber-200" />
+              レイド準備へ戻る
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <BattleRoomArena room={room} />;
+}
+
+function BattleRoomArena({ room }: { room: RaidRoom }) {
   const {
     profile,
-    getRoomById,
     helperItems,
     consumeHelperItem,
     recordBattleOutcome,
     soundEnabled,
   } = useAppStore();
 
-  const room = useMemo(() => getRoomById(roomId), [getRoomById, roomId]);
   const questions = room.questions;
 
   const [qIndex, setQIndex] = useState(0);
@@ -375,7 +420,6 @@ export default function BattleRoomPage() {
 
       // 最後の問題、またはボスHPが0になったら撃破演出 → リザルト
       const isLastQuestion = qIndex >= questions.length - 1;
-      const isDefeated = updatedHp <= 0 || isLastQuestion;
 
       // 解説を出したら自動では進まず、全員が「次へ」を押すのを待つ
       const token = revealTokenRef.current + 1;

@@ -1,67 +1,9 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { BattleMotion, BossStyle, RanchMotion } from '@/types';
-
-// GLB ファイルの事前 HEAD チェック付きロード用コンポーネント
-function LoadedGltfMesh({
-  url,
-  scale = 1,
-  position = [0, 0, 0],
-}: {
-  url: string;
-  scale?: number;
-  position?: [number, number, number];
-}) {
-  const gltf = useGLTF(url);
-  const cloned = useMemo(() => gltf.scene.clone(), [gltf.scene]);
-  return <primitive object={cloned} scale={scale} position={position} />;
-}
-
-export function GlbOrFallback({
-  glbPath,
-  scale = 1,
-  position = [0, 0, 0],
-  fallback,
-}: {
-  glbPath?: string;
-  scale?: number;
-  position?: [number, number, number];
-  fallback: React.ReactNode;
-}) {
-  const [hasGlb, setHasGlb] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    if (!glbPath) {
-      setHasGlb(false);
-      return;
-    }
-    fetch(glbPath, { method: 'HEAD' })
-      .then((res) => {
-        if (active) setHasGlb(res.ok);
-      })
-      .catch(() => {
-        if (active) setHasGlb(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [glbPath]);
-
-  if (!hasGlb || !glbPath) {
-    return <>{fallback}</>;
-  }
-
-  return (
-    <Suspense fallback={fallback}>
-      <LoadedGltfMesh url={glbPath} scale={scale} position={position} />
-    </Suspense>
-  );
-}
 
 // ==========================================
 // 1. ダンジョン用：雑魚ボクセルモンスター
@@ -162,13 +104,11 @@ export function ProceduralVoxelBoss({
   color = '#dc2626',
   accentColor = '#facc15',
   motion = 'idle',
-  glbPath,
 }: {
   style?: BossStyle;
   color?: string;
   accentColor?: string;
   motion?: BattleMotion;
-  glbPath?: string;
 }) {
   const rootRef = useRef<THREE.Group>(null);
   const leftWingRef = useRef<THREE.Group>(null);
@@ -240,7 +180,6 @@ export function ProceduralVoxelBoss({
           color={color}
           accentColor={accentColor}
           state="happy"
-          glbPath={style === 'dragon' ? '/models/ranch_dragon.glb' : undefined}
         />
       </group>
     );
@@ -427,14 +366,7 @@ export function ProceduralVoxelBoss({
     </group>
   );
 
-  return (
-    <GlbOrFallback
-      glbPath={glbPath}
-      scale={1.45}
-      position={[0, 0.2, 0]}
-      fallback={voxelContent}
-    />
-  );
+  return voxelContent;
 }
 
 // ==========================================
@@ -445,14 +377,12 @@ export function ProceduralChibiMonster({
   color = '#e11d48',
   accentColor = '#facc15',
   state = 'walk',
-  glbPath,
   selected = false,
 }: {
   style?: BossStyle;
   color?: string;
   accentColor?: string;
   state?: RanchMotion;
-  glbPath?: string;
   selected?: boolean;
 }) {
   const groupRef = useRef<THREE.Group>(null);
@@ -733,12 +663,7 @@ export function ProceduralChibiMonster({
         </mesh>
       )}
 
-      <GlbOrFallback
-        glbPath={glbPath}
-        scale={0.95}
-        position={[0, 0.4, 0]}
-        fallback={chibiMesh}
-      />
+      {chibiMesh}
     </group>
   );
 }
