@@ -1,0 +1,22 @@
+{
+  "id": "golem",
+  "bossName": "暴走計算量・鉄壁ゴーレム",
+  "bossTitle": "O(N²) の守護者",
+  "chibiName": "あるごくん",
+  "attribute": "💎 岩・結晶属性",
+  "lectureSample": "アルゴリズムとデータ構造：ソートと計算量",
+  "maxHp": 4200,
+  "colors": {
+    "primary": "#475569",
+    "secondary": "#22d3ee",
+    "frame": "#0284c7",
+    "hpStart": "#0284c7",
+    "hpEnd": "#22d3ee",
+    "badgeBg": "#1e293b"
+  },
+  "assets": {
+    "boss": "golem/boss.jpg",
+    "chibi": "golem/chibi.jpg",
+    "bgDungeon": "golem/bg-dungeon.jpg"
+  }
+}

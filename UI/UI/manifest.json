@@ -1,0 +1,67 @@
+{
+  "version": "1.0.0",
+  "project": "SlideRaid",
+  "basePathRule": "相対パス（例: dragon/boss.jpg）。Google Cloud Storage配信時は ${BASE_URL}/${assetPath} で参照可能。",
+  "bosses": [
+    {
+      "id": "dragon",
+      "label": "ドラゴン",
+      "bossName": "第三正規化ドラゴン",
+      "bossTitle": "落単の魔神",
+      "chibiName": "せいきたん",
+      "attribute": "🔥 炎属性（データベース）",
+      "preview": "dragon/ui-preview.html",
+      "theme": "dragon/theme.json",
+      "assets": {
+        "boss": "dragon/boss.jpg",
+        "chibi": "dragon/chibi.jpg",
+        "bgDungeon": "dragon/bg-dungeon.jpg"
+      }
+    },
+    {
+      "id": "golem",
+      "label": "ゴーレム",
+      "bossName": "暴走計算量・鉄壁ゴーレム",
+      "bossTitle": "O(N²) の守護者",
+      "chibiName": "あるごくん",
+      "attribute": "💎 岩・結晶属性（アルゴリズム）",
+      "preview": "golem/ui-preview.html",
+      "theme": "golem/theme.json",
+      "assets": {
+        "boss": "golem/boss.jpg",
+        "chibi": "golem/chibi.jpg",
+        "bgDungeon": "golem/bg-dungeon.jpg"
+      }
+    },
+    {
+      "id": "ghost",
+      "label": "おばけ",
+      "bossName": "虚無割り込み・ファントム",
+      "bossTitle": "タイマ暴走の亡霊",
+      "chibiName": "わりこみん",
+      "attribute": "👻 闇・幻影属性（組込みシステム）",
+      "preview": "ghost/ui-preview.html",
+      "theme": "ghost/theme.json",
+      "assets": {
+        "boss": "ghost/boss.jpg",
+        "chibi": "ghost/chibi.jpg",
+        "bgDungeon": "ghost/bg-dungeon.jpg"
+      }
+    },
+    {
+      "id": "slime",
+      "label": "スライム",
+      "bossName": "仮想記憶・大魔導スライム",
+      "bossTitle": "スラッシングの魔物",
+      "chibiName": "かそうちゃん",
+      "attribute": "💧 水・魔導属性（オペレーティングシステム）",
+      "preview": "slime/ui-preview.html",
+      "theme": "slime/theme.json",
+      "assets": {
+        "boss": "slime/boss.jpg",
+        "chibi": "slime/chibi.jpg",
+        "bgDungeon": "slime/bg-dungeon.jpg"
+      }
+    }
+  ]
+}

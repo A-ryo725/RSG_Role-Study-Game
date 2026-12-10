@@ -1,0 +1,22 @@
+{
+  "id": "ghost",
+  "bossName": "虚無割り込み・ファントム",
+  "bossTitle": "タイマ暴走の亡霊",
+  "chibiName": "わりこみん",
+  "attribute": "👻 闇・幻影属性",
+  "lectureSample": "組込みシステム工学：割り込み処理とGPIO",
+  "maxHp": 3400,
+  "colors": {
+    "primary": "#7c3aed",
+    "secondary": "#f472b6",
+    "frame": "#6d28d9",
+    "hpStart": "#7c3aed",
+    "hpEnd": "#ec4899",
+    "badgeBg": "#4c1d95"
+  },
+  "assets": {
+    "boss": "ghost/boss.jpg",
+    "chibi": "ghost/chibi.jpg",
+    "bgDungeon": "ghost/bg-dungeon.jpg"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "dragon",
+  "bossName": "第三正規化ドラゴン",
+  "bossTitle": "落単の魔神",
+  "chibiName": "せいきたん",
+  "attribute": "🔥 炎属性",
+  "lectureSample": "データベース論：第3正規形とACID特性",
+  "maxHp": 3600,
+  "colors": {
+    "primary": "#dc2626",
+    "secondary": "#facc15",
+    "frame": "#b45309",
+    "hpStart": "#ef4444",
+    "hpEnd": "#fb923c",
+    "badgeBg": "#991b1b"
+  },
+  "assets": {
+    "boss": "dragon/boss.jpg",
+    "chibi": "dragon/chibi.jpg",
+    "bgDungeon": "dragon/bg-dungeon.jpg"
+  }
+}

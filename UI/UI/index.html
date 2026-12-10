@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>単位防衛スライド・レイド ── ボス別 UI ギャラリー</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Meiryo', sans-serif;
+      background: #1a1109;
+      color: #fef3c7;
+      min-height: 100vh;
+    }
+    .header {
+      background: linear-gradient(180deg, #5c3a21 0%, #3a2211 60%, #2a170a 100%);
+      border-bottom: 3px solid #d4a64a;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.65);
+    }
+    .header h1 { font-size: 19px; font-weight: 900; color: #fff7ed; }
+    .header p { font-size: 11px; font-weight: 700; color: #fde68a; margin-top: 2px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tab-btn {
+      cursor: pointer;
+      border: 2px solid #9e7738;
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 900;
+      background: #4b2d16;
+      color: #fef3c7;
+      box-shadow: 0 3px 0 #1c0f05;
+      transition: transform 0.08s ease;
+    }
+    .tab-btn:hover { transform: translateY(-1px); }
+    .tab-btn.active {
+      border-color: #fff2c2;
+      background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 100%);
+      color: #2d1807;
+    }
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 18px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    @media (min-width: 1024px) {
+      .container { grid-template-columns: 7fr 5fr; }
+    }
+    .wood-panel {
+      background: linear-gradient(180deg, #3a2211 0%, #241408 100%);
+      border: 3px solid #d4a64a;
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 6px 0 #120903;
+    }
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .panel-title { font-size: 15px; font-weight: 900; color: #fde68a; }
+    .open-link {
+      text-decoration: none;
+      background: #f59e0b;
+      color: #2d1807;
+      border: 2px solid #2d1807;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 900;
+    }
+    iframe {
+      width: 100%;
+      height: 670px;
+      border: 2px solid #9e7738;
+      border-radius: 12px;
+      background: #0f172a;
+    }
+    .parchment {
+      background: linear-gradient(180deg, #fbf1d8 0%, #f1dfb5 65%, #e6ce99 100%);
+      border: 3px solid #4a2c14;
+      border-radius: 14px;
+      padding: 14px;
+      color: #2d1807;
+      box-shadow: inset 0 0 0 2px #d7b36a;
+    }
+    .meta-title { font-size: 18px; font-weight: 900; margin-top: 2px; }
+    .meta-sub { font-size: 12px; font-weight: 800; color: #78350f; }
+    .asset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .asset-card {
+      background: #fffaf0;
+      border: 2px solid #694322;
+      border-radius: 12px;
+      padding: 8px;
+      text-align: center;
+    }
+    .asset-card.wide { grid-column: span 2; }
+    .asset-card img {
+      width: 100%;
+      height: 155px;
+      object-fit: contain;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 1px solid #d6c39b;
+    }
+    .asset-card.wide img { object-fit: cover; height: 150px; }
+    .asset-label { font-size: 11px; font-weight: 900; margin-top: 6px; color: #3a210d; }
+    .asset-path {
+      font-family: monospace;
+      font-size: 10px;
+      color: #694322;
+      margin-top: 2px;
+    }
+    .palette {
+      display: flex;
+      gap: 6px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+    .swatch {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: #fffaf0;
+      border: 1.5px solid #694322;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 10px;
+      font-weight: 900;
+    }
+    .dot {
+      width: 13px; height: 13px;
+      border-radius: 999px;
+      border: 1.5px solid #0f172a;
+    }
+    .gcs-note {
+      margin-top: 12px;
+      background: #fef3c7;
+      border: 2px dashed #78350f;
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div>
+      <h1>🐉 単位防衛スライド・レイド ── ボス別 UI＆アセット管理ギャラリー</h1>
+      <p>保存先: 技育ハッカソン\UI\&lt;ボス名&gt;\ ── Google Cloud Storage へそのまま移行可能な統一構造</p>
+    </div>
+    <div class="tabs" id="tabs"></div>
+  </header>
+
+  <main class="container">
+    <section class="wood-panel">
+      <div class="panel-head">
+        <span class="panel-title" id="previewTitle">⚔️ バトル＆浄化後 UI プレビュー</span>
+        <a class="open-link" id="openLink" href="./dragon/ui-preview.html" target="_blank">単体UIを別タブで開く ↗</a>
+      </div>
+      <iframe id="previewFrame" src="./dragon/ui-preview.html"></iframe>
+    </section>
+
+    <aside class="wood-panel">
+      <div class="parchment">
+        <div class="meta-sub" id="bossAttr">🔥 炎属性（DB論）</div>
+        <div class="meta-title" id="bossName">第三正規化ドラゴン</div>
+        <div class="meta-sub" id="chibiInfo">浄化後ゆるキャラ：せいきたん</div>
+
+        <div class="asset-grid">
+          <div class="asset-card">
+            <img id="imgBoss" src="./dragon/boss.jpg" alt="ボス立ち絵" />
+            <div class="asset-label">ボクセルボス姿</div>
+            <div class="asset-path" id="pathBoss">dragon/boss.jpg</div>
+          </div>
+          <div class="asset-card">
+            <img id="imgChibi" src="./dragon/chibi.jpg" alt="ゆるキャラ立ち絵" />
+            <div class="asset-label">牧場ゆるキャラ姿</div>
+            <div class="asset-path" id="pathChibi">dragon/chibi.jpg</div>
+          </div>
+          <div class="asset-card wide">
+            <img id="imgBg" src="./dragon/bg-dungeon.jpg" alt="ダンジョン背景" />
+            <div class="asset-label">専用ダンジョン背景</div>
+            <div class="asset-path" id="pathBg">dragon/bg-dungeon.jpg</div>
+          </div>
+        </div>
+
+        <div class="palette" id="palette"></div>
+
+        <div class="gcs-note">
+          ☁️ <b>Google Cloud 移行ポイント：</b><br />
+          各フォルダ内はすべて <code>boss.jpg</code> / <code>chibi.jpg</code> / <code>bg-dungeon.jpg</code> / <code>theme.json</code> で統一されています。Cloud Storage バケットにそのままアップロードしてベースURLを切り替えるだけで即配信できます。
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const BOSSES = [
+      {
+        id: 'dragon',
+        tab: '🐉 ドラゴン',
+        attr: '🔥 炎属性（データベース論）',
+        name: '落単の魔神：第三正規化ドラゴン',
+        chibi: '浄化後ゆるキャラ：せいきたん',
+        colors: [
+          { label: '主色', hex: '#dc2626' },
+          { label: '金アクセント', hex: '#facc15' },
+          { label: '枠色', hex: '#b45309' },
+        ],
+      },
+      {
+        id: 'golem',
+        tab: '💎 ゴーレム',
+        attr: '💎 岩・結晶属性（アルゴリズム）',
+        name: 'O(N²) の守護者：暴走計算量・鉄壁ゴーレム',
+        chibi: '浄化後ゆるキャラ：あるごくん',
+        colors: [
+          { label: '主色', hex: '#475569' },
+          { label: 'シアン光', hex: '#22d3ee' },
+          { label: '枠色', hex: '#0284c7' },
+        ],
+      },
+      {
+        id: 'ghost',
+        tab: '👻 おばけ',
+        attr: '👻 闇・幻影属性（組込みシステム）',
+        name: 'タイマ暴走の亡霊：虚無割り込み・ファントム',
+        chibi: '浄化後ゆるキャラ：わりこみん',
+        colors: [
+          { label: '主色', hex: '#7c3aed' },
+          { label: 'ピンク目', hex: '#f472b6' },
+          { label: '枠色', hex: '#6d28d9' },
+        ],
+      },
+      {
+        id: 'slime',
+        tab: '💧 スライム',
+        attr: '💧 水・魔導属性（オペレーティングシステム）',
+        name: 'スラッシングの魔物：仮想記憶・大魔導スライム',
+        chibi: '浄化後ゆるキャラ：かそうちゃん',
+        colors: [
+          { label: '主色', hex: '#0ea5e9' },
+          { label: '王冠黄', hex: '#fde047' },
+          { label: '枠色', hex: '#0369a1' },
+        ],
+      },
+    ];
+
+    function selectBoss(id) {
+      const b = BOSSES.find((x) => x.id === id) || BOSSES[0];
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.id === b.id);
+      });
+
+      const previewPath = `./${b.id}/ui-preview.html`;
+      document.getElementById('previewFrame').src = previewPath;
+      document.getElementById('openLink').href = previewPath;
+      document.getElementById('previewTitle').textContent = `⚔️ ${b.tab} ── バトル＆浄化後 UI プレビュー`;
+      document.getElementById('bossAttr').textContent = b.attr;
+      document.getElementById('bossName').textContent = b.name;
+      document.getElementById('chibiInfo').textContent = b.chibi;
+
+      document.getElementById('imgBoss').src = `./${b.id}/boss.jpg`;
+      document.getElementById('pathBoss').textContent = `${b.id}/boss.jpg`;
+      document.getElementById('imgChibi').src = `./${b.id}/chibi.jpg`;
+      document.getElementById('pathChibi').textContent = `${b.id}/chibi.jpg`;
+      document.getElementById('imgBg').src = `./${b.id}/bg-dungeon.jpg`;
+      document.getElementById('pathBg').textContent = `${b.id}/bg-dungeon.jpg`;
+
+      const pal = document.getElementById('palette');
+      pal.innerHTML = '';
+      b.colors.forEach((c) => {
+        const div = document.createElement('div');
+        div.className = 'swatch';
+        div.innerHTML = `<span class="dot" style="background:${c.hex}"></span><span>${c.label} ${c.hex}</span>`;
+        pal.appendChild(div);
+      });
+    }
+
+    const tabsEl = document.getElementById('tabs');
+    BOSSES.forEach((b) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tab-btn';
+      btn.dataset.id = b.id;
+      btn.textContent = b.tab;
+      btn.onclick = () => selectBoss(b.id);
+      tabsEl.appendChild(btn);
+    });
+
+    selectBoss('dragon');
+  </script>
+</body>
+</html>
