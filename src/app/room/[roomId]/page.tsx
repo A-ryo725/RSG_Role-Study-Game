@@ -63,6 +63,10 @@ const NPC_READY_STEP_MS = 600;
 const NPC_READY_JITTER_MS = 1200;
 // ダメージ表示を消すまでの時間
 const DAMAGE_POPUP_MS = 1700;
+// ボス撃破からリザルトへ移るまでの時間
+// 3D表示はボクセル崩壊→ゆるキャラ登場の演出（約3.5秒）を見せるため長めに待つ
+const DEFEAT_TO_RESULT_MS = 1900;
+const DEFEAT_TO_RESULT_3D_MS = 3800;
 
 // 問題文中の否定語・注意語を赤下線で自動強調するコンポーネント
 function HighlightedPrompt({ text }: { text: string }) {
@@ -446,11 +450,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           setMotion('defeat');
           setCutInText('✨ 単位ボス撃破・浄化成功！！');
           playSfx('defeat', soundEnabled);
-          // 3D表示はボクセル崩壊→ゆるキャラ登場の演出を見せるため長めに待つ
           setTimeout(() => {
             setCutInText(null);
             setPhase('result');
-          }, renderMode === '3d' ? 3800 : 1900);
+          }, renderMode === '3d' ? DEFEAT_TO_RESULT_3D_MS : DEFEAT_TO_RESULT_MS);
         } else if (isLastQuestion) {
           setMotion('idle');
           setPhase('result');
