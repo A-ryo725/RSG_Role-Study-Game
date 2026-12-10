@@ -2,6 +2,9 @@
 
 作業ブランチ: `feature/room-sync-foundation`
 
+このメモは基盤追加時点の記録。後続の `feature/firebase-auth` では認証画面との接続を実装済み。
+現在の認証の状態・確認手順は [Firebase認証](firebase-auth.md) を参照する。
+
 ## 今回の要件と完成条件
 
 目的は、既存の画面を維持しながら、今後のオンライン認証・同期で共用できる接続口を作ること。

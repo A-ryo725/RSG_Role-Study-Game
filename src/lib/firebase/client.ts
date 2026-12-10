@@ -20,6 +20,11 @@ export const isFirebaseConfigured = Object.values(config).every(
   (value) => typeof value === 'string' && value.trim().length > 0
 );
 
+// 一部だけ設定された場合に、誤ってデモ認証へ切り替えないために区別する。
+export const hasFirebaseConfiguration = Object.values(config).some(
+  (value) => typeof value === 'string' && value.trim().length > 0
+);
+
 interface FirebaseClient {
   auth: Auth;
   db: Firestore;
@@ -37,8 +42,12 @@ export function getFirebaseClient(): FirebaseClient {
   }
   if (client) return client;
 
-  const useEmulators = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
-  if (useEmulators && !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) {
+  const useEmulators =
+    process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
+  if (
+    useEmulators &&
+    !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+  ) {
     throw new Error('Firebase Emulatorはlocalhostで使用してください。');
   }
 
@@ -48,7 +57,9 @@ export function getFirebaseClient(): FirebaseClient {
   const db = getFirestore(app);
 
   // SDKインスタンスに接続済み状態を持たせ、Fast Refresh時の再接続を避ける。
-  const emulatorState = app as typeof app & { slideRaidEmulatorsConnected?: boolean };
+  const emulatorState = app as typeof app & {
+    slideRaidEmulatorsConnected?: boolean;
+  };
   if (useEmulators && !emulatorState.slideRaidEmulatorsConnected) {
     connectAuthEmulator(auth, 'http://127.0.0.1:9099');
     connectFirestoreEmulator(db, '127.0.0.1', 8080);

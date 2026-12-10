@@ -9,7 +9,6 @@ import {
   Check,
   Edit3,
   Flame,
-  KeyRound,
   Save,
   ShieldAlert,
   Sparkles,
@@ -20,12 +19,14 @@ import {
 import { useAppStore } from '@/lib/appStore';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
+import { AuthForm } from '@/components/AuthForm';
 
 export default function HomePage() {
   const {
     authMode,
     profile,
-    upgradeGuestToAccount,
+    firebaseEnabled,
+    authBusy,
     updateNickname,
     helperItems,
     buyHelperItem,
@@ -38,17 +39,20 @@ export default function HomePage() {
   const [activeModal, setActiveModal] = useState<'shop' | 'safety' | 'save' | null>(null);
   const [purchaseToast, setPurchaseToast] = useState<string | null>(null);
 
-  const [upgradeName, setUpgradeName] = useState('');
-  const [upgradePass, setUpgradePass] = useState('');
-  const [upgradeMsg, setUpgradeMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
 
   const rampageMonsters = monsters.filter((m) => m.state === 'rampage');
   const goneMonsters = monsters.filter((m) => m.state === 'gone');
   const hasAlert = rampageMonsters.length > 0 || goneMonsters.length > 0;
 
-  const handleSaveName = (e: React.FormEvent) => {
+  const handleSaveName = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateNickname(draftName);
+    const result = await updateNickname(draftName);
+    if (!result.ok) {
+      setNameError(result.error || '名前を変更できませんでした。');
+      return;
+    }
+    setNameError(null);
     setEditing(false);
     playSfx('correct', soundEnabled);
   };
@@ -63,21 +67,6 @@ export default function HomePage() {
       setPurchaseToast('単位Ptが足りません！レイドや復習で稼ごう！');
     }
     setTimeout(() => setPurchaseToast(null), 2600);
-  };
-
-  const handleUpgradeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = upgradeGuestToAccount(upgradeName, upgradePass);
-    if (!res.ok) {
-      playSfx('wrong', soundEnabled);
-      setUpgradeMsg({ ok: false, text: res.error || '登録に失敗しました。' });
-      return;
-    }
-    playSfx('heal', soundEnabled);
-    setUpgradeMsg({
-      ok: true,
-      text: '牧場モンスター＆単位Ptをアカウントに保存しました！',
-    });
   };
 
   return (
@@ -135,6 +124,7 @@ export default function HomePage() {
                   />
                   <button
                     type="submit"
+                    disabled={authBusy}
                     className="rpg-btn-gold flex items-center gap-0.5 px-2 py-0.5 text-[11px] font-black"
                   >
                     <Check className="h-3 w-3" />
@@ -159,6 +149,7 @@ export default function HomePage() {
                   </button>
                 </div>
               )}
+              {nameError && <p role="alert" className="mt-1 text-xs font-bold text-rose-200">{nameError}</p>}
             </div>
           </div>
 
@@ -509,13 +500,13 @@ export default function HomePage() {
       {/* モーダル3：ゲスト→アカウント保存昇格 */}
       {/* ========================================= */}
       {activeModal === 'save' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+        <div role="dialog" aria-modal="true" aria-label="ゲストから正式アカウントへの登録" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
           <div className="rpg-wood-panel w-full max-w-md p-3">
-            <div className="rpg-parchment space-y-4 p-5">
+            <div className="rpg-parchment max-h-[85dvh] space-y-4 overflow-y-auto p-5">
               <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-2">
                 <h2 className="flex items-center gap-1.5 text-lg font-black">
                   <Save className="h-5 w-5 text-emerald-700" />
-                  牧場データをアカウント保存
+                  ゲストから正式アカウントへ
                 </h2>
                 <button
                   type="button"
@@ -526,44 +517,11 @@ export default function HomePage() {
                 </button>
               </div>
               <p className="text-xs font-bold text-[#4a2c14]">
-                ニックネームと合言葉（4文字以上）を決めることで、今の牧場モンスターや単位Ptを引き継いだまま保存アカウントへ切り替えられます。
+                {firebaseEnabled
+                  ? 'メールで新規登録するか、未登録のGoogleアカウントと連携すると、ユーザーIDとこのブラウザの牧場・ポイントを引き継げます。既存アカウントとのデータ統合には対応していません。'
+                  : 'ニックネームと合言葉を決めると、現在の牧場・ポイントをこのブラウザ内に保存できます。'}
               </p>
-              <form onSubmit={handleUpgradeSubmit} className="space-y-3">
-                <input
-                  type="text"
-                  value={upgradeName}
-                  onChange={(e) => setUpgradeName(e.target.value)}
-                  maxLength={16}
-                  placeholder="ニックネーム（本名NG）"
-                  className="w-full rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-3 py-2 text-sm font-black outline-none"
-                />
-                <div className="flex items-center rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-3 py-2">
-                  <KeyRound className="mr-2 h-4 w-4 text-[#694322]" />
-                  <input
-                    type="password"
-                    value={upgradePass}
-                    onChange={(e) => setUpgradePass(e.target.value)}
-                    maxLength={24}
-                    placeholder="合言葉（4文字以上）"
-                    className="w-full bg-transparent text-sm font-black outline-none"
-                  />
-                </div>
-                {upgradeMsg && (
-                  <p
-                    className={`text-xs font-black ${
-                      upgradeMsg.ok ? 'text-emerald-800' : 'text-rose-700'
-                    }`}
-                  >
-                    {upgradeMsg.text}
-                  </p>
-                )}
-                <button
-                  type="submit"
-                  className="rpg-btn-crimson w-full py-3 text-sm font-black"
-                >
-                  この内容で牧場を保存する
-                </button>
-              </form>
+              <AuthForm upgrade onSuccess={() => setActiveModal(null)} />
             </div>
           </div>
         </div>
