@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   FileText,
@@ -17,27 +19,61 @@ import {
   Swords,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import {
   DIFFICULTY_META,
   INITIAL_PARTY_BOTS,
-  SAMPLE_LECTURE_PRESETS,
   inferBossTemplate,
 } from '@/data/mockData';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { useAppStore } from '@/lib/appStore';
 import { playSfx } from '@/lib/sound';
-import { AnswerFormat, BossStyle, Difficulty, RaidRoom } from '@/types';
+import { AnswerFormat, BossStyle, Difficulty, QuizQuestion, RaidRoom } from '@/types';
 
 type SubjectChoice = BossStyle | 'other';
 
-const SUBJECT_OPTIONS: { id: SubjectChoice; label: string; sub: string }[] = [
-  { id: 'dragon', label: '🐉 データベース', sub: '炎遺跡ドラゴン' },
-  { id: 'golem', label: '💎 アルゴリズム', sub: '結晶要塞ゴーレム' },
-  { id: 'ghost', label: '👻 組込みシステム', sub: '幽霊図書館ゴースト' },
-  { id: 'slime', label: '💧 OS', sub: '魔導泉スライム' },
-  { id: 'other', label: '📝 その他', sub: '基本ドラゴン統一' },
+const SUBJECT_OPTIONS: {
+  id: SubjectChoice;
+  label: string;
+  sub: string;
+  subjectName: string;
+}[] = [
+  { id: 'dragon', label: '🐉 データベース', sub: '炎遺跡ドラゴン', subjectName: 'データベース' },
+  { id: 'golem', label: '💎 アルゴリズム', sub: '結晶要塞ゴーレム', subjectName: 'アルゴリズム' },
+  { id: 'ghost', label: '👻 組込みシステム', sub: '幽霊図書館ゴースト', subjectName: '組込みシステム' },
+  { id: 'slime', label: '💧 OS', sub: '魔導泉スライム', subjectName: 'オペレーティングシステム' },
+  { id: 'other', label: '📝 その他', sub: '基本ドラゴン統一', subjectName: '' },
 ];
+
+const MAX_FILE_BYTES = 25 * 1024 * 1024; // 1ファイルあたり 25MB
+const MAX_FILES_COUNT = 10; // 最大 10 ファイル
+const ACCEPTED_EXTENSIONS = ['.pdf', '.pptx', '.png'];
+
+interface AttachedMaterial {
+  id: string;
+  file: File;
+  name: string;
+  sizeBytes: number;
+  pageCount: number;
+  needsVision: boolean;
+  extractedText: string;
+  extractedChars: number;
+}
+
+function formatBytesLabel(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = Math.round(bytes / 1024);
+  if (kb < 1024) return `${kb} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function joinMaterialTexts(items: AttachedMaterial[]): string {
+  return items
+    .map((item) => item.extractedText.trim())
+    .filter(Boolean)
+    .join('\n\n');
+}
 
 export default function RaidCreatePage() {
   const router = useRouter();
@@ -45,98 +81,388 @@ export default function RaidCreatePage() {
     profile,
     rooms,
     createRoomFromRaidSetup,
-    getRoomById,
     soundEnabled,
   } = useAppStore();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<'create' | 'join'>('create');
   const [dragging, setDragging] = useState(false);
-  const [pdfName, setPdfName] = useState<string>('');
-  const [pdfSizeLabel, setPdfSizeLabel] = useState<string>('');
+  const [attachedMaterials, setAttachedMaterials] = useState<AttachedMaterial[]>([]);
+  const [materialText, setMaterialText] = useState<string>('');
+  const [showNoteEditor, setShowNoteEditor] = useState(false);
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [summarizedInfo, setSummarizedInfo] = useState<{ model: string; bytes: number } | null>(
+    null
+  );
   const [selectedSubject, setSelectedSubject] = useState<SubjectChoice>('dragon');
   const [customTitle, setCustomTitle] = useState<string>('');
   const [difficulty, setDifficulty] = useState<Difficulty>('normal');
   const [format, setFormat] = useState<AnswerFormat>('4choice');
   const [timeLimitSec, setTimeLimitSec] = useState<10 | 15 | 20>(15);
   const [isGenerating, setIsGenerating] = useState(false);
-
+  const [generationNotice, setGenerationNotice] = useState<{
+    source: 'gemini' | 'error' | 'info';
+    message: string;
+  } | null>(null);
   const [joinCode, setJoinCode] = useState<string>('');
   const [joinNotice, setJoinNotice] = useState<string | null>(null);
 
   const [createdRoom, setCreatedRoom] = useState<RaidRoom | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const activePreset =
-    selectedSubject !== 'other'
-      ? SAMPLE_LECTURE_PRESETS.find((p) => p.style === selectedSubject)
-      : undefined;
-
-  const previewBossInfo = inferBossTemplate(
+  const currentSubjectOption =
+    SUBJECT_OPTIONS.find((opt) => opt.id === selectedSubject) || SUBJECT_OPTIONS[0];
+  const resolvedLectureTitle =
     selectedSubject === 'other'
       ? customTitle.trim() || '自由選択講義'
-      : activePreset?.lectureTitle || 'データベース'
-  );
+      : currentSubjectOption.subjectName || 'データベース';
+
+  const previewBossInfo = inferBossTemplate(resolvedLectureTitle);
   const previewAssets = getBossAssetUrls(previewBossInfo.style);
   const previewTheme = BOSS_THEMES[previewBossInfo.style];
 
-  const handleFileSelected = (file: File | null) => {
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      alert('PDFファイル（.pdf）を選択してください。');
-      return;
-    }
-    setPdfName(file.name);
-    const kb = Math.max(1, Math.round(file.size / 1024));
-    setPdfSizeLabel(kb > 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`);
+  const visionMaterials = attachedMaterials.filter((m) => m.needsVision);
+  const totalOriginalBytes = attachedMaterials.reduce((sum, m) => sum + m.sizeBytes, 0);
+  const currentTextBytes = materialText.trim()
+    ? new Blob([materialText]).size
+    : 0;
+  const canSubmit = Boolean(materialText.trim() || visionMaterials.length > 0);
+  const isBusy = isExtracting || isSummarizing || isGenerating;
 
-    const lower = file.name.toLowerCase();
-    if (lower.includes('アルゴ') || lower.includes('algo')) {
+  const autoDetectSubjectFromName = (fileName: string) => {
+    const lowerName = fileName.toLowerCase();
+    if (lowerName.includes('アルゴ') || lowerName.includes('algo')) {
       setSelectedSubject('golem');
-    } else if (lower.includes('組込') || lower.includes('組み込') || lower.includes('embed')) {
+    } else if (
+      lowerName.includes('組込') ||
+      lowerName.includes('組み込') ||
+      lowerName.includes('embed')
+    ) {
       setSelectedSubject('ghost');
-    } else if (lower.includes('os') || lower.includes('オペレー')) {
+    } else if (lowerName.includes('os') || lowerName.includes('オペレー')) {
       setSelectedSubject('slime');
-    } else if (lower.includes('db') || lower.includes('データ') || lower.includes('sql')) {
+    } else if (
+      lowerName.includes('db') ||
+      lowerName.includes('データ') ||
+      lowerName.includes('sql')
+    ) {
       setSelectedSubject('dragon');
     } else {
       setSelectedSubject('other');
-      setCustomTitle(file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' '));
+      setCustomTitle((prev) =>
+        prev.trim()
+          ? prev
+          : fileName.replace(/\.(pdf|pptx|png)$/i, '').replace(/[_-]+/g, ' ')
+      );
+    }
+  };
+
+  const handleFilesSelected = async (incomingList: FileList | File[] | null) => {
+    if (!incomingList || incomingList.length === 0 || isBusy) return;
+    const incoming = Array.from(incomingList);
+
+    const remainingSlots = MAX_FILES_COUNT - attachedMaterials.length;
+    if (remainingSlots <= 0) {
+      alert(`一度に追加できる資料は最大 ${MAX_FILES_COUNT} 件までです。`);
+      return;
+    }
+
+    const accepted: File[] = [];
+    for (const file of incoming) {
+      const lowerName = file.name.toLowerCase();
+      if (!ACCEPTED_EXTENSIONS.some((ext) => lowerName.endsWith(ext))) {
+        alert(`未対応の形式です（${file.name}）。PDF・PPTX・PNG のみ追加できます。`);
+        continue;
+      }
+      if (file.size === 0) {
+        alert(`空のファイルは使用できません（${file.name}）。`);
+        continue;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        alert(`「${file.name}」は 25MB を超えているため追加できません。`);
+        continue;
+      }
+      const duplicated =
+        attachedMaterials.some((m) => m.name === file.name && m.sizeBytes === file.size) ||
+        accepted.some((a) => a.name === file.name && a.size === file.size);
+      if (duplicated) continue;
+
+      if (accepted.length < remainingSlots) {
+        accepted.push(file);
+      }
+    }
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    if (accepted.length === 0) return;
+
+    if (attachedMaterials.length === 0) {
+      autoDetectSubjectFromName(accepted[0].name);
+    }
+
+    setGenerationNotice(null);
+    setIsExtracting(true);
+    playSfx('click', soundEnabled);
+
+    try {
+      const formData = new FormData();
+      for (const f of accepted) {
+        formData.append('files', f);
+      }
+
+      const res = await fetch('/api/extract-materials', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok || !data || !Array.isArray(data.items)) {
+        setGenerationNotice({
+          source: 'error',
+          message: `⚠️ 資料の読み込みに失敗しました（${data?.error || `HTTP ${res.status}`}）`,
+        });
+        return;
+      }
+
+      const newItems: AttachedMaterial[] = data.items.map(
+        (
+          item: {
+            fileName: string;
+            originalBytes: number;
+            pageCount: number;
+            needsVision: boolean;
+            extractedText?: string;
+            extractedChars: number;
+          },
+          idx: number
+        ) => ({
+          id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          file: accepted[idx],
+          name: item.fileName,
+          sizeBytes: item.originalBytes,
+          pageCount: item.pageCount,
+          needsVision: item.needsVision,
+          extractedText: item.extractedText || '',
+          extractedChars: item.extractedChars || 0,
+        })
+      );
+
+      const nextList = [...attachedMaterials, ...newItems];
+      setAttachedMaterials(nextList);
+
+      const newExtractedOnly = joinMaterialTexts(newItems);
+      if (newExtractedOnly) {
+        setMaterialText((prev) =>
+          summarizedInfo && prev.trim()
+            ? `${prev.trim()}\n\n${newExtractedOnly}`
+            : joinMaterialTexts(nextList)
+        );
+        setSummarizedInfo(null);
+      }
+    } catch {
+      setGenerationNotice({
+        source: 'error',
+        message: '⚠️ 資料のローカル抽出中に通信エラーが発生しました。',
+      });
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
+  const handleRemoveMaterial = (id: string) => {
+    const nextList = attachedMaterials.filter((m) => m.id !== id);
+    setAttachedMaterials(nextList);
+    if (!summarizedInfo) {
+      setMaterialText(joinMaterialTexts(nextList));
+    }
+    setGenerationNotice(null);
+    playSfx('click', soundEnabled);
+  };
+
+  const handleClearAllMaterials = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setAttachedMaterials([]);
+    setMaterialText('');
+    setSummarizedInfo(null);
+    setGenerationNotice(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
     playSfx('click', soundEnabled);
   };
 
-  const handleCreateRoom = () => {
+  const handleSummarizeMaterials = async () => {
+    if (isBusy || !canSubmit) return;
+
+    playSfx('click', soundEnabled);
+    setGenerationNotice(null);
+    setIsSummarizing(true);
+
+    const finalTitle = resolvedLectureTitle;
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 75_000);
+
+    try {
+      const formData = new FormData();
+      formData.append('materialText', materialText);
+      formData.append('lectureTitle', finalTitle);
+      for (const m of visionMaterials) {
+        formData.append('files', m.file);
+      }
+
+      const res = await fetch('/api/summarize-materials', {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      });
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok || !data?.summaryText) {
+        const msg =
+          (res.status === 503 || res.status === 429 || res.status === 504) && data?.error
+            ? data.error
+            : data?.error || `HTTP ${res.status}`;
+        setGenerationNotice({
+          source: 'error',
+          message: `⚠️ AI要点まとめに失敗しました（${msg}）`,
+        });
+        return;
+      }
+
+      setMaterialText(data.summaryText);
+      setSummarizedInfo({
+        model: data.model || 'AI',
+        bytes: data.summaryBytes || new Blob([data.summaryText]).size,
+      });
+      // 画像・PDFとも要点ノートへ統合済みになったため重いファイル添付は解除し省トークン化
+      setAttachedMaterials([]);
+      setShowNoteEditor(true);
+      setGenerationNotice({
+        source: 'info',
+        message: `✨ AI（${data.model || 'AI'}）が重要ポイントだけを軽量ノートへ凝縮しました！このまま下のボタンで何度でも省トークン出題できます`,
+      });
+      playSfx('correct', soundEnabled);
+    } catch (err) {
+      setGenerationNotice({
+        source: 'error',
+        message:
+          err instanceof DOMException && err.name === 'AbortError'
+            ? '⚠️ 要点まとめがタイムアウトしました。少し時間をおいて再度お試しください。'
+            : '⚠️ 通信エラーにより要点まとめを実行できませんでした。',
+      });
+    } finally {
+      window.clearTimeout(timeoutId);
+      setIsSummarizing(false);
+    }
+  };
+
+  const handleCreateRoom = async () => {
+    if (isBusy) return;
+    if (!canSubmit) {
+      setGenerationNotice({
+        source: 'error',
+        message: '⚠️ 先に講義資料（PDF / PPTX / PNG）を添付するか、まとめテキストを入力してください。',
+      });
+      return;
+    }
+
     playSfx('click', soundEnabled);
     setTab('create');
     setJoinNotice(null);
+    setGenerationNotice(null);
     setIsGenerating(true);
 
-    const finalPdf =
-      pdfName || activePreset?.pdfFileName || 'custom_lecture_slides.pdf';
-    const finalTitle =
-      selectedSubject === 'other'
-        ? customTitle.trim() || '自由選択講義'
-        : activePreset?.lectureTitle || 'データベース論 第5回：正規化とACID特性';
+    const finalTitle = resolvedLectureTitle;
 
-    setTimeout(() => {
+    const roomSourceLabel =
+      attachedMaterials.length === 1
+        ? attachedMaterials[0].name
+        : attachedMaterials.length > 1
+        ? `${attachedMaterials[0].name} ほか${attachedMaterials.length - 1}件`
+        : `${finalTitle}_要約ノート`;
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 75_000);
+
+    try {
+      const formData = new FormData();
+      formData.append('materialText', materialText);
+      formData.append('lectureTitle', finalTitle);
+      formData.append('difficulty', difficulty);
+      formData.append('format', format);
+      for (const m of visionMaterials) {
+        formData.append('files', m.file);
+      }
+
+      const res = await fetch('/api/generate-quiz', {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !Array.isArray(data.questions) || data.questions.length === 0) {
+        if ((res.status === 503 || res.status === 429 || res.status === 504) && data?.error) {
+          setGenerationNotice({
+            source: 'error',
+            message: `⚠️ ${data.error}`,
+          });
+        } else {
+          const reason = data?.error || `HTTP ${res.status}`;
+          setGenerationNotice({
+            source: 'error',
+            message: `⚠️ クイズ生成に失敗しました（${reason}）。内容やAPI設定を確認して再度お試しください。`,
+          });
+        }
+        return;
+      }
+
       const room = createRoomFromRaidSetup({
         lectureTitle: finalTitle,
-        pdfFileName: finalPdf,
+        pdfFileName: roomSourceLabel,
         difficulty,
         format,
         timeLimitSec,
+        customQuestions: data.questions as QuizQuestion[],
+        customKeyPoints: Array.isArray(data.keyPoints) ? data.keyPoints : undefined,
       });
       setCreatedRoom(room);
-      setIsGenerating(false);
+      setGenerationNotice({
+        source: 'gemini',
+        message: `🤖 Gemini（${data.model || 'AI'}）が資料から${data.questions.length}問（雑魚${DIFFICULTY_META[difficulty].mobCount}・ボス${DIFFICULTY_META[difficulty].bossCount}）を生成しました`,
+      });
       playSfx('correct', soundEnabled);
-    }, 350);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setGenerationNotice({
+          source: 'error',
+          message: '⚠️ 応答がタイムアウトしました。少し時間をおいて再度お試しください。',
+        });
+      } else {
+        setGenerationNotice({
+          source: 'error',
+          message: '⚠️ 通信エラーによりクイズを生成できませんでした。サーバーの起動状態を確認してください。',
+        });
+      }
+    } finally {
+      window.clearTimeout(timeoutId);
+      setIsGenerating(false);
+    }
   };
 
   const handleJoinByCode = (e: React.FormEvent) => {
     e.preventDefault();
     playSfx('click', soundEnabled);
+    setGenerationNotice(null);
     const normalized = joinCode.trim().toUpperCase();
+    if (!normalized) {
+      setJoinNotice('ルームコードを入力してください。');
+      playSfx('wrong', soundEnabled);
+      return;
+    }
     const matched = Object.values(rooms).find(
       (r) => r.roomCode.toUpperCase() === normalized || r.roomId.toUpperCase() === normalized
     );
@@ -145,14 +471,11 @@ export default function RaidCreatePage() {
       setJoinNotice(`ルームコード「${matched.roomCode}」のグループに合流しました！`);
       playSfx('correct', soundEnabled);
     } else {
-      const demo = getRoomById('demo-db01');
-      setCreatedRoom(demo);
+      setCreatedRoom(null);
       setJoinNotice(
-        normalized
-          ? `「${normalized}」はデモ環境のためサンプルグループ（${demo.roomCode}）へ接続しました`
-          : `サンプルグループ（${demo.roomCode}）へ接続しました`
+        `コード「${normalized}」のグループが見つかりませんでした。先に「グループを作成」から資料を使って作成してください。`
       );
-      playSfx('correct', soundEnabled);
+      playSfx('wrong', soundEnabled);
     }
   };
 
@@ -198,22 +521,13 @@ export default function RaidCreatePage() {
             </div>
             <div>
               <h1 className="text-xl font-black text-amber-100 sm:text-2xl">
-                レイド出撃準備（PDF・グループ編成）
+                レイド出撃準備（PDF / PPTX / PNG・グループ編成）
               </h1>
               <p className="text-xs font-bold text-amber-200/80">
-                魔導書（講義PDF）をセットして仲間と合流し、ダンジョンの単位ボスへ突入しよう！
+                魔導書（講義PDF・PowerPoint・画像）をセットして仲間と合流し、ダンジョンの単位ボスへ突入しよう！
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={handleCreateRoom}
-            className="rpg-btn-gold flex items-center gap-1.5 px-4 py-2 text-xs font-black"
-          >
-            <Sparkles className="h-4 w-4" />
-            選択中の科目で即セット
-          </button>
         </div>
 
         {/* メインの濃茶木枠クエストボード */}
@@ -257,11 +571,23 @@ export default function RaidCreatePage() {
 
               {tab === 'create' ? (
                 <div className="space-y-4">
-                  {/* PDF魔導書ドロップ枠 */}
-                  <div>
-                    <label className="mb-1.5 block text-xs font-black text-[#3a210d]">
-                      1. 講義スライドPDF（魔導書）をのっける
-                    </label>
+                  {/* 資料ドロップ枠（複数 PDF / PPTX / PNG ＋ ローカル軽量化） */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-xs font-black text-[#3a210d]">
+                        1. 講義資料（PDF / PPTX / PNG・最大{MAX_FILES_COUNT}件）をのっける
+                      </label>
+                      {attachedMaterials.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearAllMaterials}
+                          className="text-[11px] font-black text-rose-700 underline hover:text-rose-900"
+                        >
+                          すべてクリア
+                        </button>
+                      )}
+                    </div>
+
                     <div
                       onDragOver={(e) => {
                         e.preventDefault();
@@ -271,14 +597,13 @@ export default function RaidCreatePage() {
                       onDrop={(e) => {
                         e.preventDefault();
                         setDragging(false);
-                        const file = e.dataTransfer.files?.[0] || null;
-                        handleFileSelected(file);
+                        void handleFilesSelected(e.dataTransfer.files);
                       }}
-                      onClick={() => fileInputRef.current?.click()}
-                      className={`cursor-pointer rounded-2xl border-[3px] border-dashed p-5 text-center transition-colors ${
+                      onClick={() => !isBusy && fileInputRef.current?.click()}
+                      className={`cursor-pointer rounded-2xl border-[3px] border-dashed p-4 text-center transition-colors ${
                         dragging
                           ? 'border-rose-600 bg-rose-50'
-                          : pdfName
+                          : attachedMaterials.length > 0 || materialText.trim()
                           ? 'border-emerald-700 bg-emerald-50/90'
                           : 'border-[#694322] bg-[#fffaf0]/85 hover:bg-amber-50'
                       }`}
@@ -286,63 +611,160 @@ export default function RaidCreatePage() {
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept="application/pdf,.pdf"
+                        multiple
+                        accept=".pdf,.pptx,.png,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png"
                         className="hidden"
-                        onChange={(e) => handleFileSelected(e.target.files?.[0] || null)}
+                        onChange={(e) => void handleFilesSelected(e.target.files)}
                       />
-                      {pdfName ? (
-                        <div className="space-y-1">
-                          <FileText className="mx-auto h-9 w-9 text-emerald-700" />
-                          <p className="text-sm font-black text-[#2d1807]">{pdfName}</p>
-                          <p className="text-xs font-bold text-emerald-800">
-                            装填OK（{pdfSizeLabel}）── クリックで変更
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="space-y-1">
-                          <FileUp className="mx-auto h-9 w-9 text-[#5c3a21]" />
-                          <p className="text-sm font-black text-[#2d1807]">
-                            ここに講義PDFをドラッグ＆ドロップ
-                          </p>
-                          <p className="text-[11px] font-bold text-[#694322]">
-                            またはクリックして選択（未選択でもデモ問題で出撃できます）
-                          </p>
-                        </div>
-                      )}
+                      <div className="space-y-1">
+                        <FileUp className="mx-auto h-7 w-7 text-[#5c3a21]" />
+                        <p className="text-sm font-black text-[#2d1807]">
+                          {isExtracting
+                            ? '⚡ 資料から軽量テキストを抽出中（API消費0）...'
+                            : attachedMaterials.length > 0
+                            ? `さらに資料を追加する（現在 ${attachedMaterials.length}/${MAX_FILES_COUNT}件）`
+                            : 'ここに PDF / PPTX / PNG を複数ドラッグ＆ドロップ'}
+                        </p>
+                        <p className="text-[11px] font-bold text-[#694322]">
+                          PDF・PPTXはAPI消費0回で即テキスト圧縮 / 各25MB・最大{MAX_FILES_COUNT}件まで追加OK
+                        </p>
+                      </div>
                     </div>
+
+                    {/* 追加済みファイル一覧 */}
+                    {attachedMaterials.length > 0 && (
+                      <div className="space-y-1.5 rounded-xl border-2 border-[#7c5c2d] bg-[#fffaf0]/95 p-2.5">
+                        {attachedMaterials.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-[#d6be96] bg-white px-2.5 py-1.5 text-xs"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <FileText className="h-4 w-4 shrink-0 text-emerald-700" />
+                              <span className="truncate font-black text-[#2d1807]">
+                                {item.name}
+                              </span>
+                              <span className="shrink-0 text-[10px] font-bold text-[#694322]">
+                                ({formatBytesLabel(item.sizeBytes)})
+                              </span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {item.needsVision ? (
+                                <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-900">
+                                  🖼️ 視覚解析
+                                </span>
+                              ) : (
+                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-black text-emerald-900">
+                                  ⚡ 抽出済 {item.pageCount}p
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveMaterial(item.id)}
+                                aria-label={`${item.name}を削除`}
+                                className="rounded p-0.5 text-[#694322] hover:bg-rose-100 hover:text-rose-800"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* ハイブリッド軽量まとめテキスト＆任意のAI要点凝縮 */}
+                    {(materialText.trim() || attachedMaterials.length > 0) && (
+                      <div className="space-y-2 rounded-xl border-2 border-[#5c3a21] bg-[#fff6df] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs font-black text-[#2d1807]">
+                            📝 軽量まとめテキスト
+                            {materialText.trim() && (
+                              <span className="ml-1.5 text-[11px] font-bold text-emerald-800">
+                                （{materialText.length.toLocaleString()}文字 / 約
+                                {formatBytesLabel(currentTextBytes)}
+                                {totalOriginalBytes > 0 &&
+                                  ` ← 元${formatBytesLabel(totalOriginalBytes)}`}
+                                ）
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setShowNoteEditor((prev) => !prev)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#7c5c2d] bg-white px-2 py-1 text-[11px] font-black text-[#3a210d] hover:bg-amber-50"
+                            >
+                              {showNoteEditor ? (
+                                <>
+                                  <ChevronUp className="h-3 w-3" />
+                                  閉じる
+                                </>
+                              ) : (
+                                <>
+                                  <ChevronDown className="h-3 w-3" />
+                                  確認・編集
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy || !canSubmit}
+                              onClick={() => void handleSummarizeMaterials()}
+                              className="inline-flex items-center gap-1 rounded-lg border border-amber-700 bg-gradient-to-b from-amber-200 to-amber-400 px-2.5 py-1 text-[11px] font-black text-[#2d1807] shadow-[0_1px_0_#5c3a21] hover:brightness-105 disabled:opacity-50"
+                            >
+                              <Sparkles className="h-3 w-3" />
+                              {isSummarizing
+                                ? '凝縮中...'
+                                : 'AIで重要箇所だけ凝縮（1回）'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {summarizedInfo && (
+                          <p className="text-[11px] font-bold text-emerald-800">
+                            ✅ {summarizedInfo.model} で要点凝縮済み（約
+                            {formatBytesLabel(summarizedInfo.bytes)}）── この軽量ノートから何度でも省トークン出題できます
+                          </p>
+                        )}
+
+                        {showNoteEditor && (
+                          <textarea
+                            value={materialText}
+                            onChange={(e) => setMaterialText(e.target.value)}
+                            rows={6}
+                            placeholder="PDF・PPTXから抽出したテキストや、自分で追記したい試験範囲メモをここに入力・編集できます。"
+                            className="w-full rounded-xl border-2 border-[#7c5c2d] bg-white p-2.5 text-xs font-medium leading-relaxed text-[#2d1807] outline-none focus:border-[#b45309]"
+                          />
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  {/* 2. 講義科目（4科目選択＋その他自由入力） */}
+                  {/* 2. 講義タイトル（プルダウン選択＋その他自由入力） */}
                   <div className="space-y-2.5">
-                    <label className="block text-xs font-black text-[#3a210d]">
+                    <label
+                      htmlFor="lecture-subject-select"
+                      className="block text-xs font-black text-[#3a210d]"
+                    >
                       2. 講義タイトルを選択（選んだ科目で出現ボスが変わります）
                     </label>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {SUBJECT_OPTIONS.map((opt) => {
-                        const selected = selectedSubject === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedSubject(opt.id);
-                              playSfx('click', soundEnabled);
-                            }}
-                            className={`rounded-xl border-2 p-2.5 text-left transition-all ${
-                              selected
-                                ? 'border-[#3a210d] bg-gradient-to-b from-amber-300 to-amber-400 shadow-[0_3px_0_#3a210d] -translate-y-0.5'
-                                : 'border-[#8f6a3b] bg-[#fffaf0] hover:bg-amber-50'
-                            }`}
-                          >
-                            <div className="text-xs font-black text-[#2d1807]">
-                              {opt.label}
-                            </div>
-                            <div className="mt-0.5 text-[10px] font-bold text-[#694322]">
-                              {opt.sub}
-                            </div>
-                          </button>
-                        );
-                      })}
+                    <div className="relative">
+                      <select
+                        id="lecture-subject-select"
+                        value={selectedSubject}
+                        onChange={(e) => {
+                          setSelectedSubject(e.target.value as SubjectChoice);
+                          playSfx('click', soundEnabled);
+                        }}
+                        className="w-full appearance-none rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-3.5 py-2.5 pr-10 text-sm font-black text-[#2d1807] shadow-[0_2px_0_#5c3a21] outline-none focus:border-[#b45309]"
+                      >
+                        {SUBJECT_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label}（{opt.sub}）
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5c3a21]" />
                     </div>
 
                     {/* その他選択時のみ自由入力欄を展開 */}
@@ -414,7 +836,10 @@ export default function RaidCreatePage() {
                               {key === 'hard' && <Flame className="h-4 w-4 text-rose-600" />}
                             </div>
                             <p className="mt-0.5 text-[11px] font-bold text-[#5c3a21]">
-                              {meta.questionCount}問 / HP×{meta.hpMultiplier}
+                              {meta.questionCount}問（雑魚{meta.mobCount}・ボス{meta.bossCount}）
+                            </p>
+                            <p className="text-[10px] font-bold text-[#7c4d21]">
+                              ボスHP ×{meta.hpMultiplier}
                             </p>
                           </button>
                         );
@@ -481,11 +906,11 @@ export default function RaidCreatePage() {
                     </div>
                   </div>
 
-                  {/* PDF即時削除・個人情報禁止の注意 */}
+                  {/* 資料即時削除・個人情報禁止の注意 */}
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="flex items-start gap-1.5 rounded-xl border border-[#7c4d21] bg-emerald-50/85 p-2 text-[10px] font-bold text-[#14532d]">
                       <Trash2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <span>PDFは問題生成後に即削除され保存されません</span>
+                      <span>アップロード資料は問題生成後に即削除され保存されません</span>
                     </div>
                     <div className="flex items-start gap-1.5 rounded-xl border border-[#7c4d21] bg-amber-50/90 p-2 text-[10px] font-bold text-[#78350f]">
                       <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -493,16 +918,34 @@ export default function RaidCreatePage() {
                     </div>
                   </div>
 
+                  {generationNotice && generationNotice.source === 'error' && (
+                    <div className="rounded-xl border-2 border-rose-700 bg-rose-50 px-3 py-2 text-xs font-black text-rose-900">
+                      {generationNotice.message}
+                    </div>
+                  )}
+
+                  {generationNotice && generationNotice.source === 'info' && (
+                    <div className="rounded-xl border-2 border-emerald-700 bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-900">
+                      {generationNotice.message}
+                    </div>
+                  )}
+
                   <button
                     type="button"
-                    disabled={isGenerating}
-                    onClick={() => handleCreateRoom()}
-                    className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-3.5 text-base font-black disabled:opacity-60"
+                    disabled={isBusy || !canSubmit}
+                    onClick={() => void handleCreateRoom()}
+                    className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-3.5 text-base font-black disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Users className="h-5 w-5 text-amber-200" />
                     {isGenerating
-                      ? '魔導書解析・ボス召喚中...'
-                      : 'グループを作成してボスを召喚！'}
+                      ? '🤖 Geminiが資料を解析・クイズ生成中...'
+                      : isExtracting
+                      ? '⚡ 資料からテキスト抽出中...'
+                      : isSummarizing
+                      ? '✨ 要点ノートへ凝縮中...'
+                      : canSubmit
+                      ? 'グループを作成してボスを召喚！'
+                      : '先にファイル（PDF / PPTX / PNG）を添付してください'}
                   </button>
                 </div>
               ) : (
@@ -515,7 +958,7 @@ export default function RaidCreatePage() {
                       type="text"
                       value={joinCode}
                       onChange={(e) => setJoinCode(e.target.value)}
-                      placeholder="例: O-DB01（空欄でサンプルグループへ）"
+                      placeholder="例: 作成済みルームの6文字コード"
                       className="w-full rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-4 py-3 font-mono text-base font-black uppercase tracking-widest text-[#2d1807] outline-none"
                     />
                   </div>
@@ -546,9 +989,15 @@ export default function RaidCreatePage() {
                       パーティ編成完了（4/4 OK）
                     </span>
                     <span className="text-[11px] font-bold text-amber-200/75">
-                      元PDF破棄済み
+                      元資料破棄済み
                     </span>
                   </div>
+
+                  {generationNotice && generationNotice.source === 'gemini' && (
+                    <div className="rounded-xl border border-emerald-400/60 bg-emerald-950/70 px-3 py-2 text-xs font-black text-emerald-200">
+                      {generationNotice.message}
+                    </div>
+                  )}
 
                   {/* ボス手配書カード（専用ダンジョン背景＋透過ボス立ち絵） */}
                   <div className="rpg-ribbon-crimson relative overflow-hidden rounded-xl p-3.5">
@@ -680,7 +1129,7 @@ export default function RaidCreatePage() {
                     ダンジョン門前で待機中...
                   </h2>
                   <p className="mt-2 max-w-xs text-xs font-bold leading-relaxed text-amber-200/80">
-                    左の羊皮紙ボードでPDFをセットしてグループを作成するか、「サンプル講義で即セット」を押すと、ここに討伐手配書と「レイドにGO！」が出現します。
+                    左の羊皮紙ボードで資料（PDF / PPTX / PNG）をセットして「グループを作成してボスを召喚！」を押すと、ここに討伐手配書と「レイドにGO！」が出現します。
                   </p>
                 </div>
               )}

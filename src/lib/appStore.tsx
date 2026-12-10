@@ -29,10 +29,8 @@ import {
   type AuthResult,
 } from '@/lib/firebase/auth';
 import {
-  DEFAULT_DEMO_ROOM,
   INITIAL_HELPER_ITEMS,
   INITIAL_PROFILE,
-  INITIAL_RANCH_MONSTERS,
   buildRoomFromSetup,
 } from '@/data/mockData';
 import {
@@ -100,6 +98,8 @@ interface AppContextValue {
   consumeHelperItem: (itemId: string) => boolean;
   rooms: Record<string, RaidRoom>;
   createRoomFromRaidSetup: (params: {
+    customQuestions: QuizQuestion[];
+    customKeyPoints?: string[];
     lectureTitle: string;
     pdfFileName: string;
     difficulty: Difficulty;
@@ -107,7 +107,7 @@ interface AppContextValue {
     timeLimitSec: 10 | 15 | 20;
     overrideBossStyle?: BossStyle;
   }) => RaidRoom;
-  getRoomById: (roomId: string) => RaidRoom;
+  getRoomById: (roomId: string) => RaidRoom | null;
   monsters: RanchMonster[];
   updateMonsterState: (monsterId: string, state: RanchMotion) => void;
   recordBattleOutcome: (params: {
@@ -123,10 +123,10 @@ interface AppContextValue {
 
 const AppStoreContext = createContext<AppContextValue | null>(null);
 
-const ACCOUNTS_INDEX_KEY = 'slide_raid_accounts_index_v2';
-const ACCOUNT_DATA_PREFIX = 'slide_raid_account_v2_';
-const SESSION_KEY = 'slide_raid_session_v2';
-const GUEST_DATA_KEY = 'slide_raid_guest_data_v2';
+const ACCOUNTS_INDEX_KEY = 'slide_raid_accounts_index_v3';
+const ACCOUNT_DATA_PREFIX = 'slide_raid_account_v3_';
+const SESSION_KEY = 'slide_raid_session_v3';
+const GUEST_DATA_KEY = 'slide_raid_guest_data_v3';
 const SOUND_KEY = 'slide_raid_sound_v2';
 const FIREBASE_DATA_PREFIX = `slide_raid_firebase_v1_${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}_`;
 
@@ -175,15 +175,8 @@ function createInitialPayload(
       authMode,
     },
     helperItems: INITIAL_HELPER_ITEMS.map((item) => ({ ...item })),
-    rooms: { [DEFAULT_DEMO_ROOM.roomId]: DEFAULT_DEMO_ROOM },
-    monsters: INITIAL_RANCH_MONSTERS.map((m) => ({
-      ...m,
-      keyPoints: [...m.keyPoints],
-      weakQuestions: m.weakQuestions.map((wq) => ({
-        ...wq,
-        choices: [...wq.choices],
-      })),
-    })),
+    rooms: {},
+    monsters: [],
   };
 }
 
@@ -199,24 +192,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [accountKey, setAccountKey] = useState<string>('');
 
   const [profile, setProfile] = useState<UserProfile>(INITIAL_PROFILE);
-  const [helperItems, setHelperItems] =
-    useState<HelperItem[]>(INITIAL_HELPER_ITEMS);
-  const [rooms, setRooms] = useState<Record<string, RaidRoom>>({
-    [DEFAULT_DEMO_ROOM.roomId]: DEFAULT_DEMO_ROOM,
-  });
-  const [monsters, setMonsters] = useState<RanchMonster[]>(
-    INITIAL_RANCH_MONSTERS
-  );
+  const [helperItems, setHelperItems] = useState<HelperItem[]>(INITIAL_HELPER_ITEMS);
+  const [rooms, setRooms] = useState<Record<string, RaidRoom>>({});
+  const [monsters, setMonsters] = useState<RanchMonster[]>([]);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
 
   const applyPayload = (payload: StoredAccountPayload) => {
     setProfile(payload.profile);
     setHelperItems(payload.helperItems);
-    setRooms({
-      [DEFAULT_DEMO_ROOM.roomId]: DEFAULT_DEMO_ROOM,
-      ...payload.rooms,
-    });
-    setMonsters(payload.monsters);
+    setRooms(payload.rooms || {});
+    setMonsters(payload.monsters || []);
   };
 
   const applyFirebaseUser = (user: User | null) => {
@@ -715,6 +700,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const createRoomFromRaidSetup = (params: {
     lectureTitle: string;
+    customQuestions: QuizQuestion[];
+    customKeyPoints?: string[];
     pdfFileName: string;
     difficulty: Difficulty;
     format: AnswerFormat;
@@ -731,8 +718,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return newRoom;
   };
 
-  const getRoomById = (roomId: string): RaidRoom => {
-    return rooms[roomId] || DEFAULT_DEMO_ROOM;
+  const getRoomById = (roomId: string): RaidRoom | null => {
+    return rooms[roomId] || null;
   };
 
   const updateMonsterState = (monsterId: string, state: RanchMotion) => {

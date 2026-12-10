@@ -106,7 +106,7 @@ Vercelでは同じ4項目を対象環境に登録し、Emulator設定をfalseに
 
 ## ローカルテストの再現
 
-Node.js 22、npm、Java 21を用意する。Firebase CLIはスクリプトが固定版14.17.0を一時取得する。
+Node.js 24.12以上の24系、npm、Java 21を用意する。`.nvmrc`は検証に使った24.24.0。Firebase CLIはスクリプトが固定版15.39.0を一時取得する。
 
 ```powershell
 npm ci
@@ -121,6 +121,8 @@ npm run build
 エミュレーターでの再設定メール受付は、実際のメール到達を証明しない。Googleポップアップとブラウザの永続化も目視確認の対象。
 
 ## 検証記録と限界
+
+最新mainとの統合後、Node 24.24.0 / Firebase 13.5.0 / Firebase CLI 15.39.0で型検査・本番ビルド・Auth Emulatorテスト8件が成功。npm auditは0件。初期データはmainの空のルーム・牧場を維持し、UID別の保存を残した。下記は更新前の実装時の記録。実Google・メール到達・ブラウザでの引き継ぎは引き続き未確認。詳細は[統合検証](integration-validation.md)。
 
 2026-12-10、Windows、Node.js 22.21.0 / npm 10.9.4 / Next.js 15.5.29 / Firebase 12.19.0 / Firebase CLI 14.17.0 / tsx 4.20.6。
 
