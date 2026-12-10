@@ -211,14 +211,12 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   bossColor,
   accentColor,
   motion,
-  useCustomGlb = true,
 }: {
   stage: 'mob' | 'boss';
   bossStyle: BossStyle;
   bossColor: string;
   accentColor: string;
   motion: BattleMotion;
-  useCustomGlb?: boolean;
 }) {
   return (
     <div
@@ -254,11 +252,6 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
             color={bossColor}
             accentColor={accentColor}
             motion={motion}
-            glbPath={
-              useCustomGlb && bossStyle === 'dragon'
-                ? '/models/boss_dragon.glb'
-                : undefined
-            }
           />
         )}
 
