@@ -446,10 +446,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           setMotion('defeat');
           setCutInText('✨ 単位ボス撃破・浄化成功！！');
           playSfx('defeat', soundEnabled);
+          // 3D表示はボクセル崩壊→ゆるキャラ登場の演出を見せるため長めに待つ
           setTimeout(() => {
             setCutInText(null);
             setPhase('result');
-          }, 1900);
+          }, renderMode === '3d' ? 3800 : 1900);
         } else if (isLastQuestion) {
           setMotion('idle');
           setPhase('result');
@@ -480,6 +481,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       soundEnabled,
       shieldActive,
       qIndex,
+      renderMode,
     ]
   );
 
