@@ -527,11 +527,11 @@ export const RanchDioramaScene = React.memo(function RanchDioramaScene({
     <Canvas
       shadows
       dpr={[1, 1.25]}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
+      gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
+      style={{ background: 'transparent' }}
       camera={{ position: [0, 4.9, 8.2], fov: 42 }}
     >
-      <color attach="background" args={['#8fd3fe']} />
-      <fog attach="fog" args={['#8fd3fe', 13, 26]} />
+      <fog attach="fog" args={['#bae6fd', 16, 30]} />
 
       <hemisphereLight args={['#e0f2fe', '#22c55e', 0.65]} />
       <ambientLight intensity={0.65} />

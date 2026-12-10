@@ -176,7 +176,7 @@ export default function RaidCreatePage() {
   };
 
   return (
-    <div className="relative min-h-[calc(100vh-58px)] overflow-hidden px-4 py-6">
+    <div className="relative flex min-h-[calc(100vh-58px)] flex-col justify-center overflow-hidden px-4 py-2.5 lg:h-[calc(100vh-58px)] lg:overflow-hidden">
       <Image
         src="/images/bg-raid-gate.jpg"
         alt=""
@@ -189,18 +189,18 @@ export default function RaidCreatePage() {
       {/* ダンジョン門背景を引き立てつつボードを読みやすくするダークビネット */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/60 via-slate-950/45 to-slate-950/75" />
 
-      <div className="relative z-10 mx-auto max-w-6xl space-y-5">
-        {/* 上部クエストヘッダー */}
-        <div className="rpg-wood-panel flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-amber-50">
-          <div className="flex items-center gap-3">
-            <div className="rpg-ribbon-crimson rounded-xl px-3 py-1.5 text-xs font-black text-amber-100">
+      <div className="relative z-10 mx-auto w-full max-w-6xl space-y-2.5">
+        {/* 上部クエストヘッダー（1行コンパクト） */}
+        <div className="rpg-wood-panel flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-amber-50">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="rpg-ribbon-crimson shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-black text-amber-100">
               ⚔️ QUEST BOARD
             </div>
-            <div>
-              <h1 className="text-xl font-black text-amber-100 sm:text-2xl">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5 lg:flex-nowrap">
+              <h1 className="shrink-0 text-base font-black text-amber-100 sm:text-lg">
                 レイド出撃準備（PDF・グループ編成）
               </h1>
-              <p className="text-xs font-bold text-amber-200/80">
+              <p className="truncate text-[11px] font-bold text-amber-200/80">
                 魔導書（講義PDF）をセットして仲間と合流し、ダンジョンの単位ボスへ突入しよう！
               </p>
             </div>
@@ -209,33 +209,33 @@ export default function RaidCreatePage() {
           <button
             type="button"
             onClick={handleCreateRoom}
-            className="rpg-btn-gold flex items-center gap-1.5 px-4 py-2 text-xs font-black"
+            className="rpg-btn-gold flex shrink-0 items-center gap-1.5 px-3.5 py-1.5 text-xs font-black"
           >
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="h-3.5 w-3.5" />
             選択中の科目で即セット
           </button>
         </div>
 
         {/* メインの濃茶木枠クエストボード */}
-        <div className="rpg-wood-panel p-4 sm:p-5">
-          <div className="grid gap-5 lg:grid-cols-12">
+        <div className="rpg-wood-panel p-3 sm:p-3.5">
+          <div className="grid gap-3.5 lg:grid-cols-12">
             {/* 左カラム：羊皮紙の作成／参加パネル */}
-            <section className="rpg-parchment space-y-4 p-5 lg:col-span-7">
+            <section className="rpg-parchment space-y-2.5 p-3.5 lg:col-span-7">
               {/* タブ切り替え */}
-              <div className="grid grid-cols-2 gap-2 rounded-xl border-2 border-[#5c3a21] bg-[#3a2211] p-1.5">
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl border-2 border-[#5c3a21] bg-[#3a2211] p-1">
                 <button
                   type="button"
                   onClick={() => {
                     setTab('create');
                     playSfx('click', soundEnabled);
                   }}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-black transition-all ${
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-black transition-all ${
                     tab === 'create'
                       ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d1807] shadow-[0_2px_0_#1c0f05]'
                       : 'text-amber-100/80 hover:text-white'
                   }`}
                 >
-                  <FileUp className="h-4 w-4" />
+                  <FileUp className="h-3.5 w-3.5" />
                   グループを作成
                 </button>
                 <button
@@ -244,22 +244,22 @@ export default function RaidCreatePage() {
                     setTab('join');
                     playSfx('click', soundEnabled);
                   }}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-black transition-all ${
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-black transition-all ${
                     tab === 'join'
                       ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d1807] shadow-[0_2px_0_#1c0f05]'
                       : 'text-amber-100/80 hover:text-white'
                   }`}
                 >
-                  <KeyRound className="h-4 w-4" />
+                  <KeyRound className="h-3.5 w-3.5" />
                   コードで参加
                 </button>
               </div>
 
               {tab === 'create' ? (
-                <div className="space-y-4">
-                  {/* PDF魔導書ドロップ枠 */}
+                <div className="space-y-2.5">
+                  {/* 1. PDF魔導書ドロップ枠（スリム横長バー） */}
                   <div>
-                    <label className="mb-1.5 block text-xs font-black text-[#3a210d]">
+                    <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
                       1. 講義スライドPDF（魔導書）をのっける
                     </label>
                     <div
@@ -275,7 +275,7 @@ export default function RaidCreatePage() {
                         handleFileSelected(file);
                       }}
                       onClick={() => fileInputRef.current?.click()}
-                      className={`cursor-pointer rounded-2xl border-[3px] border-dashed p-5 text-center transition-colors ${
+                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border-2 border-dashed px-3.5 py-2 transition-colors ${
                         dragging
                           ? 'border-rose-600 bg-rose-50'
                           : pdfName
@@ -291,33 +291,39 @@ export default function RaidCreatePage() {
                         onChange={(e) => handleFileSelected(e.target.files?.[0] || null)}
                       />
                       {pdfName ? (
-                        <div className="space-y-1">
-                          <FileText className="mx-auto h-9 w-9 text-emerald-700" />
-                          <p className="text-sm font-black text-[#2d1807]">{pdfName}</p>
-                          <p className="text-xs font-bold text-emerald-800">
-                            装填OK（{pdfSizeLabel}）── クリックで変更
-                          </p>
-                        </div>
+                        <>
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <FileText className="h-5 w-5 shrink-0 text-emerald-700" />
+                            <span className="truncate text-xs font-black text-[#2d1807]">
+                              {pdfName}
+                            </span>
+                          </div>
+                          <span className="shrink-0 rounded-lg border border-emerald-700/40 bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
+                            装填OK（{pdfSizeLabel}）変更可
+                          </span>
+                        </>
                       ) : (
-                        <div className="space-y-1">
-                          <FileUp className="mx-auto h-9 w-9 text-[#5c3a21]" />
-                          <p className="text-sm font-black text-[#2d1807]">
-                            ここに講義PDFをドラッグ＆ドロップ
-                          </p>
-                          <p className="text-[11px] font-bold text-[#694322]">
-                            またはクリックして選択（未選択でもデモ問題で出撃できます）
-                          </p>
-                        </div>
+                        <>
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <FileUp className="h-5 w-5 shrink-0 text-[#5c3a21]" />
+                            <span className="truncate text-xs font-black text-[#2d1807]">
+                              ここに講義PDFをドラッグ＆ドロップ / クリックで選択
+                            </span>
+                          </div>
+                          <span className="hidden shrink-0 rounded-lg border border-[#8f6a3b]/50 bg-amber-100/80 px-2 py-0.5 text-[10px] font-bold text-[#694322] sm:inline-block">
+                            未選択でも出撃可
+                          </span>
+                        </>
                       )}
                     </div>
                   </div>
 
-                  {/* 2. 講義科目（4科目選択＋その他自由入力） */}
-                  <div className="space-y-2.5">
-                    <label className="block text-xs font-black text-[#3a210d]">
+                  {/* 2. 講義科目（PCでは5列×1行＋その他自由入力＋ボスプレビュー） */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-black text-[#3a210d]">
                       2. 講義タイトルを選択（選んだ科目で出現ボスが変わります）
                     </label>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
                       {SUBJECT_OPTIONS.map((opt) => {
                         const selected = selectedSubject === opt.id;
                         return (
@@ -328,16 +334,16 @@ export default function RaidCreatePage() {
                               setSelectedSubject(opt.id);
                               playSfx('click', soundEnabled);
                             }}
-                            className={`rounded-xl border-2 p-2.5 text-left transition-all ${
+                            className={`rounded-xl border-2 px-2 py-1.5 text-left transition-all ${
                               selected
-                                ? 'border-[#3a210d] bg-gradient-to-b from-amber-300 to-amber-400 shadow-[0_3px_0_#3a210d] -translate-y-0.5'
+                                ? 'border-[#3a210d] bg-gradient-to-b from-amber-300 to-amber-400 shadow-[0_2px_0_#3a210d] -translate-y-0.5'
                                 : 'border-[#8f6a3b] bg-[#fffaf0] hover:bg-amber-50'
                             }`}
                           >
-                            <div className="text-xs font-black text-[#2d1807]">
+                            <div className="truncate text-[11px] font-black leading-tight text-[#2d1807]">
                               {opt.label}
                             </div>
-                            <div className="mt-0.5 text-[10px] font-bold text-[#694322]">
+                            <div className="mt-0.5 truncate text-[10px] font-bold leading-tight text-[#694322]">
                               {opt.sub}
                             </div>
                           </button>
@@ -352,12 +358,12 @@ export default function RaidCreatePage() {
                         value={customTitle}
                         onChange={(e) => setCustomTitle(e.target.value)}
                         placeholder="科目名を入力（例: 線形代数、統計学、英語など）"
-                        className="w-full rounded-xl border-2 border-[#5c3a21] bg-white px-3.5 py-2 text-sm font-bold text-[#2d1807] outline-none focus:border-[#b45309]"
+                        className="w-full rounded-xl border-2 border-[#5c3a21] bg-white px-3 py-1.5 text-xs font-bold text-[#2d1807] outline-none focus:border-[#b45309]"
                       />
                     )}
 
-                    {/* 出現ボス リアルタイムプレビュー帯 */}
-                    <div className="relative flex items-center justify-between gap-3 overflow-hidden rounded-xl border-2 border-[#5c3a21] bg-[#1f130a] px-3.5 py-2 text-amber-50">
+                    {/* 出現ボス リアルタイムプレビュー帯（スリム横長バー） */}
+                    <div className="relative flex items-center justify-between gap-3 overflow-hidden rounded-xl border-2 border-[#5c3a21] bg-[#1f130a] px-3 py-1.5 text-amber-50">
                       <Image
                         src={previewAssets.bgDungeon}
                         alt=""
@@ -366,27 +372,27 @@ export default function RaidCreatePage() {
                         quality={65}
                         className="pointer-events-none select-none object-cover opacity-40"
                       />
-                      <div className="relative z-10 min-w-0">
-                        <div className="text-[10px] font-black text-amber-300">
+                      <div className="relative z-10 flex min-w-0 flex-wrap items-baseline gap-x-2">
+                        <span className="shrink-0 text-[10px] font-black text-amber-300">
                           出現予定ボス（{previewTheme.attributeLabel}）
-                        </div>
-                        <div className="truncate text-sm font-black text-white">
+                        </span>
+                        <span className="truncate text-sm font-black text-white">
                           {previewBossInfo.name}
-                        </div>
+                        </span>
                       </div>
                       <Image
                         src={previewAssets.boss}
                         alt={previewBossInfo.name}
-                        width={56}
-                        height={56}
-                        className="relative z-10 h-14 w-14 shrink-0 object-contain drop-shadow-[0_3px_4px_rgba(0,0,0,0.75)]"
+                        width={40}
+                        height={40}
+                        className="relative z-10 h-10 w-10 shrink-0 object-contain drop-shadow-[0_3px_4px_rgba(0,0,0,0.75)]"
                       />
                     </div>
                   </div>
 
-                  {/* 難易度カード */}
+                  {/* 3. 難易度カード */}
                   <div>
-                    <label className="mb-1.5 block text-xs font-black text-[#3a210d]">
+                    <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
                       3. 難易度（問題数・ボスHP倍率）
                     </label>
                     <div className="grid grid-cols-3 gap-2">
@@ -401,19 +407,19 @@ export default function RaidCreatePage() {
                               setDifficulty(key);
                               playSfx('click', soundEnabled);
                             }}
-                            className={`rounded-xl border-2 p-2.5 text-left transition-all ${
+                            className={`rounded-xl border-2 px-2.5 py-1.5 text-left transition-all ${
                               selected
-                                ? 'border-[#3a210d] bg-gradient-to-b from-amber-300 to-amber-400 shadow-[0_3px_0_#3a210d] -translate-y-0.5'
+                                ? 'border-[#3a210d] bg-gradient-to-b from-amber-300 to-amber-400 shadow-[0_2px_0_#3a210d] -translate-y-0.5'
                                 : 'border-[#8f6a3b] bg-[#fffaf0] hover:bg-amber-50'
                             }`}
                           >
                             <div className="flex items-center justify-between">
-                              <span className="text-sm font-black text-[#2d1807]">
+                              <span className="text-xs font-black text-[#2d1807]">
                                 {meta.label}
                               </span>
-                              {key === 'hard' && <Flame className="h-4 w-4 text-rose-600" />}
+                              {key === 'hard' && <Flame className="h-3.5 w-3.5 text-rose-600" />}
                             </div>
-                            <p className="mt-0.5 text-[11px] font-bold text-[#5c3a21]">
+                            <p className="mt-0.5 text-[10px] font-bold text-[#5c3a21]">
                               {meta.questionCount}問 / HP×{meta.hpMultiplier}
                             </p>
                           </button>
@@ -422,13 +428,13 @@ export default function RaidCreatePage() {
                     </div>
                   </div>
 
-                  {/* 形式＆制限時間 */}
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  {/* 4. 回答形式＆5. 制限時間 */}
+                  <div className="grid gap-2.5 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1.5 block text-xs font-black text-[#3a210d]">
+                      <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
                         4. 回答形式
                       </label>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-2 gap-1.5">
                         {(
                           [
                             { id: '4choice', label: '4択' },
@@ -442,7 +448,7 @@ export default function RaidCreatePage() {
                               setFormat(item.id);
                               playSfx('click', soundEnabled);
                             }}
-                            className={`rounded-xl border-2 py-2 text-xs font-black ${
+                            className={`rounded-xl border-2 py-1.5 text-xs font-black ${
                               format === item.id
                                 ? 'border-[#3a210d] bg-sky-300 text-[#1e293b] shadow-[0_2px_0_#3a210d]'
                                 : 'border-[#8f6a3b] bg-[#fffaf0] text-[#4a2c14]'
@@ -455,7 +461,7 @@ export default function RaidCreatePage() {
                     </div>
 
                     <div>
-                      <label className="mb-1.5 block text-xs font-black text-[#3a210d]">
+                      <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
                         5. 制限時間
                       </label>
                       <div className="grid grid-cols-3 gap-1.5">
@@ -467,7 +473,7 @@ export default function RaidCreatePage() {
                               setTimeLimitSec(sec);
                               playSfx('click', soundEnabled);
                             }}
-                            className={`rounded-xl border-2 py-2 text-xs font-black ${
+                            className={`rounded-xl border-2 py-1.5 text-xs font-black ${
                               timeLimitSec === sec
                                 ? 'border-[#3a210d] bg-emerald-300 text-[#14532d] shadow-[0_2px_0_#3a210d]'
                                 : 'border-[#8f6a3b] bg-[#fffaf0] text-[#4a2c14]'
@@ -481,34 +487,34 @@ export default function RaidCreatePage() {
                     </div>
                   </div>
 
-                  {/* PDF即時削除・個人情報禁止の注意 */}
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="flex items-start gap-1.5 rounded-xl border border-[#7c4d21] bg-emerald-50/85 p-2 text-[10px] font-bold text-[#14532d]">
-                      <Trash2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <span>PDFは問題生成後に即削除され保存されません</span>
-                    </div>
-                    <div className="flex items-start gap-1.5 rounded-xl border border-[#7c4d21] bg-amber-50/90 p-2 text-[10px] font-bold text-[#78350f]">
-                      <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <span>個人情報・機密資料は入れないでください</span>
-                    </div>
+                  {/* PDF即時削除・個人情報禁止の注意（1行コンパクト） */}
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-lg border border-[#7c4d21]/60 bg-amber-50/80 px-2.5 py-1 text-[10px] font-bold text-[#5c3a21]">
+                    <span className="inline-flex items-center gap-1 text-[#14532d]">
+                      <Trash2 className="h-3 w-3 shrink-0" />
+                      PDFは問題生成後に即削除され保存されません
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[#78350f]">
+                      <ShieldAlert className="h-3 w-3 shrink-0" />
+                      個人情報・機密資料は入力禁止
+                    </span>
                   </div>
 
                   <button
                     type="button"
                     disabled={isGenerating}
                     onClick={() => handleCreateRoom()}
-                    className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-3.5 text-base font-black disabled:opacity-60"
+                    className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-2.5 text-sm font-black disabled:opacity-60"
                   >
-                    <Users className="h-5 w-5 text-amber-200" />
+                    <Users className="h-4 w-4 text-amber-200" />
                     {isGenerating
                       ? '魔導書解析・ボス召喚中...'
                       : 'グループを作成してボスを召喚！'}
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleJoinByCode} className="space-y-4 py-3">
+                <form onSubmit={handleJoinByCode} className="space-y-3 py-2">
                   <div>
-                    <label className="mb-1.5 block text-sm font-black text-[#3a210d]">
+                    <label className="mb-1.5 block text-xs font-black text-[#3a210d]">
                       仲間のルームコードを入力して合流
                     </label>
                     <input
@@ -516,21 +522,21 @@ export default function RaidCreatePage() {
                       value={joinCode}
                       onChange={(e) => setJoinCode(e.target.value)}
                       placeholder="例: O-DB01（空欄でサンプルグループへ）"
-                      className="w-full rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-4 py-3 font-mono text-base font-black uppercase tracking-widest text-[#2d1807] outline-none"
+                      className="w-full rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-3.5 py-2.5 font-mono text-sm font-black uppercase tracking-widest text-[#2d1807] outline-none"
                     />
                   </div>
 
                   {joinNotice && (
-                    <div className="rounded-xl border-2 border-[#5c3a21] bg-sky-100 p-3 text-xs font-black text-[#1e293b]">
+                    <div className="rounded-xl border-2 border-[#5c3a21] bg-sky-100 p-2.5 text-xs font-black text-[#1e293b]">
                       {joinNotice}
                     </div>
                   )}
 
                   <button
                     type="submit"
-                    className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-3.5 text-base font-black"
+                    className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2.5 text-sm font-black"
                   >
-                    <KeyRound className="h-5 w-5" />
+                    <KeyRound className="h-4 w-4" />
                     このグループに参加する
                   </button>
                 </form>
@@ -538,123 +544,125 @@ export default function RaidCreatePage() {
             </section>
 
             {/* 右カラム：ダークウッドの討伐手配書＆パーティ待機ロビー */}
-            <section className="flex flex-col justify-between rounded-2xl border-2 border-[#a88240] bg-[#1f130a]/90 p-5 text-amber-50 lg:col-span-5">
+            <section className="flex flex-col justify-between rounded-2xl border-2 border-[#a88240] bg-[#1f130a]/90 p-3.5 text-amber-50 lg:col-span-5">
               {createdRoom ? (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="rounded-lg border border-[#f0c96d] bg-emerald-700 px-2.5 py-1 text-xs font-black text-amber-50">
-                      パーティ編成完了（4/4 OK）
-                    </span>
-                    <span className="text-[11px] font-bold text-amber-200/75">
-                      元PDF破棄済み
-                    </span>
-                  </div>
+                <div className="flex h-full flex-col justify-between space-y-2.5">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-lg border border-[#f0c96d] bg-emerald-700 px-2.5 py-0.5 text-[11px] font-black text-amber-50">
+                        パーティ編成完了（4/4 OK）
+                      </span>
+                      <span className="text-[10px] font-bold text-amber-200/75">
+                        元PDF破棄済み
+                      </span>
+                    </div>
 
-                  {/* ボス手配書カード（専用ダンジョン背景＋透過ボス立ち絵） */}
-                  <div className="rpg-ribbon-crimson relative overflow-hidden rounded-xl p-3.5">
-                    <Image
-                      src={getBossAssetUrls(createdRoom.boss.style).bgDungeon}
-                      alt=""
-                      fill
-                      sizes="420px"
-                      quality={70}
-                      className="pointer-events-none select-none object-cover opacity-35"
-                    />
-                    <div className="relative z-10 flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-black text-amber-200">
-                          討伐対象 ── {createdRoom.boss.title}
-                        </p>
-                        <h2 className="truncate text-lg font-black text-white">
-                          {createdRoom.boss.name}
-                        </h2>
-                        <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-black">
-                          <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-2 py-0.5 text-amber-200">
-                            HP {createdRoom.boss.maxHp.toLocaleString()}
-                          </span>
-                          <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-2 py-0.5 text-sky-200">
-                            {DIFFICULTY_META[createdRoom.difficulty].label}（
-                            {createdRoom.questions.length}問）
-                          </span>
-                          <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-2 py-0.5 text-emerald-200">
-                            {createdRoom.format === '4choice' ? '4択' : '〇×'}・
-                            {createdRoom.timeLimitSec}秒
-                          </span>
-                        </div>
-                      </div>
+                    {/* ボス手配書カード（専用ダンジョン背景＋透過ボス立ち絵） */}
+                    <div className="rpg-ribbon-crimson relative overflow-hidden rounded-xl p-2.5">
                       <Image
-                        src={getBossAssetUrls(createdRoom.boss.style).boss}
-                        alt={createdRoom.boss.name}
-                        width={84}
-                        height={84}
-                        className="h-20 w-20 shrink-0 object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.7)]"
+                        src={getBossAssetUrls(createdRoom.boss.style).bgDungeon}
+                        alt=""
+                        fill
+                        sizes="420px"
+                        quality={70}
+                        className="pointer-events-none select-none object-cover opacity-35"
                       />
-                    </div>
-                  </div>
-
-                  {/* パーティ待機メンバー */}
-                  <div className="rounded-xl border-2 border-[#7c5c2d] bg-[#2c1a0d] p-3">
-                    <div className="mb-2 flex items-center gap-1.5 text-xs font-black text-amber-200">
-                      <Users className="h-3.5 w-3.5" />
-                      出撃パーティ
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="flex items-center justify-between rounded-lg border border-[#f0c96d] bg-[#f8edd4] px-2.5 py-1.5 text-xs font-black text-[#2d1807]">
-                        <span className="truncate">🧑‍🎓 {profile.nickname}</span>
-                        <span className="ml-1 shrink-0 rounded bg-[#781a1a] px-1.5 py-0.5 text-[10px] text-amber-100">
-                          ホスト
-                        </span>
+                      <div className="relative z-10 flex items-center justify-between gap-2.5">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[10px] font-black text-amber-200">
+                            討伐対象 ── {createdRoom.boss.title}
+                          </p>
+                          <h2 className="truncate text-base font-black text-white">
+                            {createdRoom.boss.name}
+                          </h2>
+                          <div className="mt-1.5 flex flex-wrap gap-1 text-[10px] font-black">
+                            <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-1.5 py-0.5 text-amber-200">
+                              HP {createdRoom.boss.maxHp.toLocaleString()}
+                            </span>
+                            <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-1.5 py-0.5 text-sky-200">
+                              {DIFFICULTY_META[createdRoom.difficulty].label}（
+                              {createdRoom.questions.length}問）
+                            </span>
+                            <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-1.5 py-0.5 text-emerald-200">
+                              {createdRoom.format === '4choice' ? '4択' : '〇×'}・
+                              {createdRoom.timeLimitSec}秒
+                            </span>
+                          </div>
+                        </div>
+                        <Image
+                          src={getBossAssetUrls(createdRoom.boss.style).boss}
+                          alt={createdRoom.boss.name}
+                          width={68}
+                          height={68}
+                          className="h-16 w-16 shrink-0 object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.7)]"
+                        />
                       </div>
-                      {INITIAL_PARTY_BOTS.map((bot) => (
-                        <div
-                          key={bot.id}
-                          className="flex items-center justify-between rounded-lg border border-[#694322] bg-[#3d2513] px-2.5 py-1.5 text-xs font-bold text-amber-50"
+                    </div>
+
+                    {/* パーティ待機メンバー */}
+                    <div className="rounded-xl border-2 border-[#7c5c2d] bg-[#2c1a0d] p-2.5">
+                      <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-black text-amber-200">
+                        <Users className="h-3.5 w-3.5" />
+                        出撃パーティ
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div className="flex items-center justify-between rounded-lg border border-[#f0c96d] bg-[#f8edd4] px-2 py-1 text-[11px] font-black text-[#2d1807]">
+                          <span className="truncate">🧑‍🎓 {profile.nickname}</span>
+                          <span className="ml-1 shrink-0 rounded bg-[#781a1a] px-1.5 py-0.5 text-[9px] text-amber-100">
+                            ホスト
+                          </span>
+                        </div>
+                        {INITIAL_PARTY_BOTS.map((bot) => (
+                          <div
+                            key={bot.id}
+                            className="flex items-center justify-between rounded-lg border border-[#694322] bg-[#3d2513] px-2 py-1 text-[11px] font-bold text-amber-50"
+                          >
+                            <span className="truncate">
+                              {bot.avatarEmoji} {bot.name}
+                            </span>
+                            <span className="ml-1 shrink-0 rounded bg-emerald-600 px-1.5 py-0.5 text-[9px] font-black text-white">
+                              OK
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* QRコード＆ルームコード（羊皮紙ミニプレート） */}
+                    <div className="rpg-parchment flex flex-col items-center gap-2.5 p-2.5 sm:flex-row">
+                      <div className="shrink-0 rounded-xl border-2 border-[#4a2c14] bg-white p-1.5">
+                        <QRCodeSVG
+                          value={inviteUrl || 'https://slideraid.local'}
+                          size={76}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1.5 text-center sm:text-left">
+                        <div>
+                          <div className="text-[10px] font-black text-[#694322]">
+                            ルームコード
+                          </div>
+                          <div className="font-mono text-xl font-black tracking-widest text-[#2d1807]">
+                            {createdRoom.roomCode}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCopyUrl}
+                          className="rpg-btn-gold flex w-full items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-black"
                         >
-                          <span className="truncate">
-                            {bot.avatarEmoji} {bot.name}
-                          </span>
-                          <span className="ml-1 shrink-0 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white">
-                            OK
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* QRコード＆ルームコード（羊皮紙ミニプレート） */}
-                  <div className="rpg-parchment flex flex-col items-center gap-3 p-3.5 sm:flex-row">
-                    <div className="shrink-0 rounded-xl border-2 border-[#4a2c14] bg-white p-1.5">
-                      <QRCodeSVG
-                        value={inviteUrl || 'https://slideraid.local'}
-                        size={92}
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
-                      <div>
-                        <div className="text-[10px] font-black text-[#694322]">
-                          ルームコード
-                        </div>
-                        <div className="font-mono text-2xl font-black tracking-widest text-[#2d1807]">
-                          {createdRoom.roomCode}
-                        </div>
+                          {copied ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              URLコピー完了
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              招待URLをコピー
+                            </>
+                          )}
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleCopyUrl}
-                        className="rpg-btn-gold flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-black"
-                      >
-                        {copied ? (
-                          <>
-                            <Check className="h-3.5 w-3.5" />
-                            URLコピー完了
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            招待URLをコピー
-                          </>
-                        )}
-                      </button>
                     </div>
                   </div>
 
@@ -665,22 +673,22 @@ export default function RaidCreatePage() {
                       playSfx('click', soundEnabled);
                       router.push(`/room/${createdRoom.roomId}`);
                     }}
-                    className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-4 text-lg font-black"
+                    className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-3 text-base font-black"
                   >
-                    <Swords className="h-6 w-6 text-amber-200" />
+                    <Swords className="h-5 w-5 text-amber-200" />
                     レイドにGO！
                   </button>
                 </div>
               ) : (
-                <div className="flex h-full flex-col items-center justify-center py-10 text-center">
-                  <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-[#f0c96d] bg-[#3a2211] text-4xl shadow-[0_4px_0_#140a04]">
+                <div className="flex h-full flex-col items-center justify-center py-6 text-center">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#f0c96d] bg-[#3a2211] text-3xl shadow-[0_4px_0_#140a04]">
                     🐉
                   </div>
-                  <h2 className="mt-4 text-lg font-black text-amber-100">
+                  <h2 className="mt-3 text-base font-black text-amber-100">
                     ダンジョン門前で待機中...
                   </h2>
-                  <p className="mt-2 max-w-xs text-xs font-bold leading-relaxed text-amber-200/80">
-                    左の羊皮紙ボードでPDFをセットしてグループを作成するか、「サンプル講義で即セット」を押すと、ここに討伐手配書と「レイドにGO！」が出現します。
+                  <p className="mt-1.5 max-w-xs text-xs font-bold leading-relaxed text-amber-200/80">
+                    左の羊皮紙ボードでPDFをセットしてグループを作成するか、「選択中の科目で即セット」を押すと、ここに討伐手配書と「レイドにGO！」が出現します。
                   </p>
                 </div>
               )}

@@ -3,7 +3,15 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Volume2, VolumeX, Swords, Sparkles, Home, LogOut } from 'lucide-react';
+import {
+  Volume2,
+  VolumeX,
+  Swords,
+  Sparkles,
+  Home,
+  LogOut,
+  BookOpen,
+} from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
 import { playSfx } from '@/lib/sound';
 
@@ -27,7 +35,7 @@ export function Navbar() {
     { href: '/', label: 'ホーム', icon: Home, match: (p: string) => p === '/' },
     {
       href: '/raid',
-      label: 'レイド準備',
+      label: 'レイド出撃',
       icon: Swords,
       match: (p: string) => p.startsWith('/raid') || p.startsWith('/room'),
     },
@@ -37,6 +45,12 @@ export function Navbar() {
       icon: Sparkles,
       badge: alertCount > 0 ? alertCount : undefined,
       match: (p: string) => p.startsWith('/ranch'),
+    },
+    {
+      href: '/dex',
+      label: 'ボス図鑑',
+      icon: BookOpen,
+      match: (p: string) => p.startsWith('/dex'),
     },
   ];
 
@@ -106,12 +120,17 @@ export function Navbar() {
             {authMode === 'account' ? '💾 保存アカウント' : '👤 ゲスト'}
           </span>
 
-          <div className="hidden sm:flex items-center gap-1.5 rounded-full border-2 border-[#f0c96d] bg-[#1e1209]/90 px-3 py-1 text-xs font-black text-amber-300 shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)]">
+          <Link
+            href="/?modal=shop"
+            onClick={() => playSfx('click', soundEnabled)}
+            title="単位Pt 交換所を開く"
+            className="hidden sm:flex items-center gap-1.5 rounded-full border-2 border-[#f0c96d] bg-[#1e1209]/90 px-3 py-1 text-xs font-black text-amber-300 shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)] transition-all hover:-translate-y-0.5 hover:brightness-110"
+          >
             <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[10px] text-[#2d1807]">
               G
             </span>
             <span>{profile.unitPoints.toLocaleString()} 単位Pt</span>
-          </div>
+          </Link>
 
           <button
             type="button"
