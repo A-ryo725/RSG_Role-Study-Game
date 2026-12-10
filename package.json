@@ -13,6 +13,7 @@
     "@react-three/drei": "^10.0.7",
     "@react-three/fiber": "^9.1.2",
     "fflate": "^0.8.4",
+    "firebase": "13.5.0",
     "lucide-react": "^0.511.0",
     "next": "^15.3.2",
     "qrcode.react": "^4.2.0",
@@ -33,5 +34,8 @@
   },
   "overrides": {
     "postcss": "$postcss"
+  },
+  "engines": {
+    "node": ">=24.12.0 <25"
   }
 }
