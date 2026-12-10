@@ -24,6 +24,7 @@ import {
 import { useAppStore } from '@/lib/appStore';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
+import { AuthForm } from '@/components/AuthForm';
 import { RanchMonster } from '@/types';
 
 interface ExamSchedule {
@@ -112,7 +113,8 @@ function HomePageContent() {
   const {
     authMode,
     profile,
-    upgradeGuestToAccount,
+    firebaseEnabled,
+    authBusy,
     updateNickname,
     helperItems,
     buyHelperItem,
@@ -222,16 +224,20 @@ function HomePageContent() {
     }
   };
 
-  const [upgradeName, setUpgradeName] = useState('');
-  const [upgradeMsg, setUpgradeMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
 
   const rampageMonsters = monsters.filter((m) => m.state === 'rampage');
   const goneMonsters = monsters.filter((m) => m.state === 'gone');
   const hasAlert = rampageMonsters.length > 0 || goneMonsters.length > 0;
 
-  const handleSaveName = (e: React.FormEvent) => {
+  const handleSaveName = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateNickname(draftName);
+    const result = await updateNickname(draftName);
+    if (!result.ok) {
+      setNameError(result.error || '名前を変更できませんでした。');
+      return;
+    }
+    setNameError(null);
     setEditing(false);
     playSfx('correct', soundEnabled);
   };
@@ -246,21 +252,6 @@ function HomePageContent() {
       setPurchaseToast('単位Ptが足りません！レイドや復習で稼ごう！');
     }
     setTimeout(() => setPurchaseToast(null), 2600);
-  };
-
-  const handleUpgradeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = upgradeGuestToAccount(upgradeName, 'default-pass');
-    if (!res.ok) {
-      playSfx('wrong', soundEnabled);
-      setUpgradeMsg({ ok: false, text: res.error || '登録に失敗しました。' });
-      return;
-    }
-    playSfx('heal', soundEnabled);
-    setUpgradeMsg({
-      ok: true,
-      text: '牧場モンスター＆単位Ptをアカウントに保存しました！',
-    });
   };
 
   const handleAddExam = (e: React.FormEvent) => {
@@ -285,7 +276,6 @@ function HomePageContent() {
     setExams((prev) => prev.filter((item) => item.id !== examId));
     playSfx('click', soundEnabled);
   };
-
   return (
     <div className="relative flex min-h-[calc(100vh-58px)] flex-col justify-between overflow-hidden lg:h-[calc(100vh-58px)] lg:overflow-hidden">
       <Image
@@ -341,6 +331,7 @@ function HomePageContent() {
                   />
                   <button
                     type="submit"
+                    disabled={authBusy}
                     className="rpg-btn-gold flex items-center gap-0.5 px-2 py-0.5 text-[11px] font-black"
                   >
                     <Check className="h-3 w-3" />
@@ -365,6 +356,7 @@ function HomePageContent() {
                   </button>
                 </div>
               )}
+              {nameError && <p role="alert" className="mt-1 text-xs font-bold text-rose-200">{nameError}</p>}
             </div>
           </div>
 
@@ -598,63 +590,84 @@ function HomePageContent() {
                   <span className="text-xs font-black text-[#2d1807]">
                     📊 科目別・記憶定着度（弱点克服率）
                   </span>
-                  <span className="text-[10px] font-bold text-[#694322]">
-                    クリックで牧場復習へ →
-                  </span>
+                  {monsters.length > 0 && (
+                    <span className="text-[10px] font-bold text-[#694322]">
+                      クリックで牧場復習へ →
+                    </span>
+                  )}
                 </div>
 
-                <div className="max-h-[152px] space-y-1.5 overflow-y-auto pr-0.5">
-                  {monsters.map((m) => {
-                    const { percent, stars, barClass } = calcRetention(m);
-                    return (
-                      <Link
-                        key={m.id}
-                        href={`/ranch?monster=${m.id}`}
-                        onClick={() => playSfx('click', soundEnabled)}
-                        className="group block rounded-lg border border-[#c5a467] bg-white/85 px-2.5 py-1.5 transition-colors hover:border-[#8f1d1d] hover:bg-amber-50"
-                      >
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <Image
-                              src={getBossAssetUrls(m.style).chibi}
-                              alt={m.name}
-                              width={20}
-                              height={20}
-                              className={`h-5 w-5 shrink-0 object-contain ${
-                                m.state === 'gone' ? 'opacity-45 grayscale' : ''
-                              }`}
-                            />
-                            <span className="truncate font-black text-[#2d1807]">
-                              {m.lectureTitle || m.name}
+                {monsters.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#c5a467] bg-white/80 px-3 py-4 text-center">
+                    <p className="text-xs font-black text-[#3a210d]">
+                      🌱 まだ討伐・浄化した科目モンスターがいません
+                    </p>
+                    <p className="text-[11px] font-bold text-[#694322]">
+                      講義資料（PDF / PPTX / PNG）から単位ボスを倒すと、科目ごとの記憶定着度がここに記録されます！
+                    </p>
+                    <Link
+                      href="/raid"
+                      onClick={() => playSfx('click', soundEnabled)}
+                      className="rpg-btn-crimson inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-black"
+                    >
+                      <Swords className="h-3.5 w-3.5 text-amber-200" />
+                      最初のレイドへ出撃する
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="max-h-[152px] space-y-1.5 overflow-y-auto pr-0.5">
+                    {monsters.map((m) => {
+                      const { percent, stars, barClass } = calcRetention(m);
+                      return (
+                        <Link
+                          key={m.id}
+                          href={`/ranch?monster=${m.id}`}
+                          onClick={() => playSfx('click', soundEnabled)}
+                          className="group block rounded-lg border border-[#c5a467] bg-white/85 px-2.5 py-1.5 transition-colors hover:border-[#8f1d1d] hover:bg-amber-50"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <Image
+                                src={getBossAssetUrls(m.style).chibi}
+                                alt={m.name}
+                                width={20}
+                                height={20}
+                                className={`h-5 w-5 shrink-0 object-contain ${
+                                  m.state === 'gone' ? 'opacity-45 grayscale' : ''
+                                }`}
+                              />
+                              <span className="truncate font-black text-[#2d1807]">
+                                {m.lectureTitle || m.name}
+                              </span>
+                              {m.state === 'rampage' && (
+                                <span className="shrink-0 rounded bg-rose-600 px-1 py-0.5 text-[9px] font-black text-white">
+                                  🔥暴走
+                                </span>
+                              )}
+                              {m.state === 'gone' && (
+                                <span className="shrink-0 rounded bg-slate-600 px-1 py-0.5 text-[9px] font-black text-white">
+                                  👻脱走
+                                </span>
+                              )}
+                            </div>
+                            <span className="shrink-0 font-mono text-[11px] font-black text-[#5c3a21]">
+                              {percent}%{' '}
+                              <span className="tracking-tight text-amber-600">
+                                [{stars}]
+                              </span>
                             </span>
-                            {m.state === 'rampage' && (
-                              <span className="shrink-0 rounded bg-rose-600 px-1 py-0.5 text-[9px] font-black text-white">
-                                🔥暴走
-                              </span>
-                            )}
-                            {m.state === 'gone' && (
-                              <span className="shrink-0 rounded bg-slate-600 px-1 py-0.5 text-[9px] font-black text-white">
-                                👻脱走
-                              </span>
-                            )}
                           </div>
-                          <span className="shrink-0 font-mono text-[11px] font-black text-[#5c3a21]">
-                            {percent}%{' '}
-                            <span className="tracking-tight text-amber-600">
-                              [{stars}]
-                            </span>
-                          </span>
-                        </div>
-                        <div className="mt-1 h-2 w-full overflow-hidden rounded-full border border-[#7c4d21]/60 bg-[#e6ce99]">
-                          <div
-                            className={`h-full rounded-full bg-gradient-to-r transition-all duration-300 ${barClass}`}
-                            style={{ width: `${percent}%` }}
-                          />
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
+                          <div className="mt-1 h-2 w-full overflow-hidden rounded-full border border-[#7c4d21]/60 bg-[#e6ce99]">
+                            <div
+                              className={`h-full rounded-full bg-gradient-to-r transition-all duration-300 ${barClass}`}
+                              style={{ width: `${percent}%` }}
+                            />
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -808,13 +821,13 @@ function HomePageContent() {
       {/* モーダル2：ゲスト→アカウント保存昇格 */}
       {/* ========================================= */}
       {activeModal === 'save' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+        <div role="dialog" aria-modal="true" aria-label="ゲストから正式アカウントへの登録" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
           <div className="rpg-wood-panel w-full max-w-md p-3">
-            <div className="rpg-parchment space-y-4 p-5">
+            <div className="rpg-parchment max-h-[85dvh] space-y-4 overflow-y-auto p-5">
               <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-2">
                 <h2 className="flex items-center gap-1.5 text-lg font-black">
                   <Save className="h-5 w-5 text-emerald-700" />
-                  牧場データをアカウント保存
+                  ゲストから正式アカウントへ
                 </h2>
                 <button
                   type="button"
@@ -825,33 +838,11 @@ function HomePageContent() {
                 </button>
               </div>
               <p className="text-xs font-bold text-[#4a2c14]">
-                ニックネームを決めることで、今の牧場モンスターや単位Ptを引き継いだまま保存アカウントへ切り替えられます。
+                {firebaseEnabled
+                  ? 'メールで新規登録するか、未登録のGoogleアカウントと連携すると、ユーザーIDとこのブラウザの牧場・ポイントを引き継げます。既存アカウントとのデータ統合には対応していません。'
+                  : 'ニックネームと合言葉を決めると、現在の牧場・ポイントをこのブラウザ内に保存できます。'}
               </p>
-              <form onSubmit={handleUpgradeSubmit} className="space-y-3">
-                <input
-                  type="text"
-                  value={upgradeName}
-                  onChange={(e) => setUpgradeName(e.target.value)}
-                  maxLength={16}
-                  placeholder="ニックネーム（本名NG）"
-                  className="w-full rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-3 py-2 text-sm font-black outline-none"
-                />
-                {upgradeMsg && (
-                  <p
-                    className={`text-xs font-black ${
-                      upgradeMsg.ok ? 'text-emerald-800' : 'text-rose-700'
-                    }`}
-                  >
-                    {upgradeMsg.text}
-                  </p>
-                )}
-                <button
-                  type="submit"
-                  className="rpg-btn-crimson w-full py-3 text-sm font-black"
-                >
-                  この内容で牧場を保存する
-                </button>
-              </form>
+              <AuthForm upgrade onSuccess={() => setActiveModal(null)} />
             </div>
           </div>
         </div>

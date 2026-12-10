@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
@@ -14,6 +15,7 @@ import {
   MessageCircle,
   RotateCcw,
   Sparkles,
+  Swords,
   X,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
@@ -296,8 +298,38 @@ function RanchPageContent() {
 
   if (!selectedMonster) {
     return (
-      <div className="mx-auto max-w-4xl p-6 text-center font-black">
-        まだ牧場にモンスターがいません。レイドでボスを倒そう！
+      <div className="relative flex min-h-[calc(100vh-58px)] items-center justify-center overflow-hidden px-4 py-10">
+        <Image
+          src="/images/bg-home-fantasy.jpg"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          quality={78}
+          className="pointer-events-none select-none object-cover"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-slate-950/45" />
+        <div className="rpg-wood-panel relative z-10 w-full max-w-lg p-5">
+          <div className="rpg-parchment space-y-4 p-6 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#5c3a21] bg-emerald-100 text-3xl shadow-[0_2px_0_#5c3a21]">
+              🌿
+            </div>
+            <h1 className="text-xl font-black text-[#2d1807]">
+              ボス牧場（まだ仲間がいません）
+            </h1>
+            <p className="text-xs font-bold leading-relaxed text-[#5c3a21]">
+              講義資料（PDF / PPTX / PNG）からレイドバトルに勝利して単位ボスを浄化すると、ちびモンスターになってこの3D牧場で暮らし始めます！
+            </p>
+            <Link
+              href="/raid"
+              onClick={() => playSfx('click', soundEnabled)}
+              className="rpg-btn-crimson inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-black"
+            >
+              <Swords className="h-4 w-4 text-amber-200" />
+              レイド準備へ出撃する
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }

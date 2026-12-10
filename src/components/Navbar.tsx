@@ -21,6 +21,8 @@ export function Navbar() {
   const {
     profile,
     authMode,
+    firebaseEnabled,
+    authBusy,
     logout,
     monsters,
     soundEnabled,
@@ -113,11 +115,15 @@ export function Navbar() {
             }`}
             title={
               authMode === 'account'
-                ? 'アカウントに牧場データを保存中'
+                ? '認証済み。牧場データはこのブラウザ内に保存'
                 : 'ゲスト利用中（ログアウトでリセット）'
             }
           >
-            {authMode === 'account' ? '💾 保存アカウント' : '👤 ゲスト'}
+            {authMode === 'account'
+              ? firebaseEnabled
+                ? '✓ 認証済み'
+                : '💾 デモ保存'
+              : '👤 ゲスト'}
           </span>
 
           <Link
@@ -157,10 +163,11 @@ export function Navbar() {
 
           <button
             type="button"
-            onClick={() => {
+            disabled={authBusy}
+            onClick={async () => {
               playSfx('click', soundEnabled);
-              logout();
-              router.push('/');
+              const result = await logout();
+              if (result.ok) router.push('/');
             }}
             className="flex items-center gap-1 rounded-xl border-2 border-[#f0c96d] bg-gradient-to-b from-[#b4302b] to-[#7c1919] px-2.5 py-1.5 text-xs font-black text-amber-50 hover:brightness-110"
             title="ログアウトしてログイン画面に戻る"
