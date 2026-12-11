@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
 import {
   ChevronDown,
   ChevronUp,
@@ -30,6 +29,7 @@ import { getFirebaseClient } from '@/lib/firebase/client';
 import { getSessionIdToken, resetDemoSession } from '@/lib/firebase/auth';
 import { createOnlineRoom } from '@/lib/firebase/rooms';
 import { parseRoomInvite } from '@/lib/roomInvite';
+import { OnlineRoomPanel } from '@/components/OnlineRoomPanel';
 
 type SubjectChoice = BossStyle | 'other';
 
@@ -76,7 +76,6 @@ function joinMaterialTexts(items: AttachedMaterial[]): string {
 }
 
 export default function RaidCreatePage() {
-  const router = useRouter();
   const {
     profile,
     firebaseEnabled,
@@ -84,6 +83,7 @@ export default function RaidCreatePage() {
   } = useAppStore();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [activeRoom, setActiveRoom] = useState<{ roomId: string; inviteToken?: string } | null>(null);
   const [tab, setTab] = useState<'create' | 'join'>('create');
   const [dragging, setDragging] = useState(false);
   const [attachedMaterials, setAttachedMaterials] = useState<AttachedMaterial[]>([]);
@@ -108,6 +108,24 @@ export default function RaidCreatePage() {
   const [joinNotice, setJoinNotice] = useState<string | null>(null);
 
 
+
+  function showRoom(roomId: string, inviteToken?: string) {
+    setActiveRoom({ roomId, inviteToken });
+    window.history.replaceState(null, '', '/raid#room=' + roomId + (inviteToken ? '&invite=' + inviteToken : ''));
+  }
+
+  useEffect(() => {
+    const restore = () => {
+      const hash = new URLSearchParams(window.location.hash.slice(1));
+      const roomId = hash.get('room'), inviteToken = hash.get('invite') ?? undefined;
+      if (roomId && /^[a-f0-9]{32}$/.test(roomId) && (!inviteToken || /^[\w-]{43}$/.test(inviteToken))) setActiveRoom({ roomId, inviteToken });
+      else setActiveRoom(null);
+    };
+    restore();
+    window.addEventListener('hashchange', restore);
+    window.addEventListener('popstate', restore);
+    return () => { window.removeEventListener('hashchange', restore); window.removeEventListener('popstate', restore); };
+  }, []);
 
   const currentSubjectOption =
     SUBJECT_OPTIONS.find((opt) => opt.id === selectedSubject) || SUBJECT_OPTIONS[0];
@@ -426,7 +444,7 @@ export default function RaidCreatePage() {
         return;
       }
 
-      router.push(`/lobby/${data.roomId}#invite=${data.inviteToken}`);
+      showRoom(data.roomId, data.inviteToken);
       playSfx('correct', soundEnabled);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
@@ -450,7 +468,7 @@ export default function RaidCreatePage() {
     e.preventDefault();
     playSfx('click', soundEnabled);
     setGenerationNotice(null);
-    try { router.push(parseRoomInvite(joinCode, window.location.origin)); }
+    try { const path = parseRoomInvite(joinCode, window.location.origin); const url = new URL(path, window.location.origin); showRoom(url.pathname.split('/')[2], new URLSearchParams(url.hash.slice(1)).get('invite') ?? undefined); }
     catch { setJoinNotice('有効な招待リンク、または参加コードを入力してください。'); }
   };
 
@@ -459,7 +477,7 @@ export default function RaidCreatePage() {
     setIsGenerating(true); setGenerationNotice(null);
     try {
       const room = await createOnlineRoom(resolvedLectureTitle, profile.nickname);
-      router.push(`/lobby/${room.roomId}#invite=${room.inviteToken}`);
+      showRoom(room.roomId, room.inviteToken);
     } catch (error) {
       setGenerationNotice({ source: 'error', message: error instanceof Error ? error.message : 'ルームを作成できませんでした。' });
     } finally { setIsGenerating(false); }
@@ -536,7 +554,10 @@ export default function RaidCreatePage() {
                 </button>
               </div>
 
-              {tab === 'create' ? (
+              {activeRoom ? <div className="space-y-3">
+                <button type="button" className="text-sm font-bold text-[#694322] underline" onClick={() => { setActiveRoom(null); window.history.replaceState(null, '', '/raid'); }}>資料・グループ設定へ戻る</button>
+                <OnlineRoomPanel key={activeRoom.roomId} roomId={activeRoom.roomId} inviteToken={activeRoom.inviteToken} />
+              </div> : tab === 'create' ? (
                 <div className="space-y-4">
                   {/* 資料ドロップ枠（複数 PDF / PPTX / PNG ＋ ローカル軽量化） */}
                   <div className="space-y-2.5">
@@ -952,13 +973,13 @@ export default function RaidCreatePage() {
               <div className="space-y-4 py-8 text-center">
                 <Users className="mx-auto h-14 w-14 text-amber-300" />
                 <h2 className="text-xl font-black">仲間と集合してレイドへ</h2>
-                <p className="text-sm leading-relaxed text-amber-100">資料から問題を生成すると、最大4人の集合画面へ移動します。招待リンク・参加コード・QRで仲間を招き、全員が揃ったらホストが開始します。</p>
+                <p className="text-sm leading-relaxed text-amber-100">グループを作成すると、この画面の左側にメンバー表・QR・招待リンクが表示されます。最大4人で集合し、全員が揃ったらホストが開始します。</p>
                 <p className="text-sm text-amber-200">招待は24時間有効です。開始後の途中参加はできません。</p>
                 <p className="text-sm text-amber-200">画像を含む送信内容は合計4MB未満にしてください。大きな資料はテキストへまとめてから作成してください。</p>
                 {!firebaseEnabled && <p role="alert">グループの作成・参加にはFirebase認証の設定が必要です。</p>}
                 {process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true' && <div className="space-y-3 rounded-xl border border-sky-400 p-4">
                   <p className="text-sm">ローカル確認環境です。AIを使わず、サンプル問題で集合・同期を確認できます。</p>
-                  <button type="button" disabled={isBusy || !firebaseEnabled} onClick={() => void openDemoRoom()} className="rpg-btn-gold px-4 py-3 disabled:opacity-50">サンプル確認用グループを作成</button>
+                  <button type="button" disabled={isBusy || !firebaseEnabled || !!activeRoom} onClick={() => void openDemoRoom()} className="rpg-btn-gold px-4 py-3 disabled:opacity-50">サンプル確認用グループを作成</button>
                 </div>}
               </div>
             </section>
