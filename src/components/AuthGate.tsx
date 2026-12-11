@@ -64,6 +64,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
             </p>
           </div>
           <div className="rpg-parchment space-y-4 p-6">
+            {process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true' && <p role="status" className="rounded-lg border border-sky-600 bg-sky-50 p-3 text-xs font-bold text-sky-950">
+              ローカル確認用です。Emulator再起動後はゲストで入り直し、新しいルームを作成してください。
+            </p>}
             <AuthForm />
             <div className="flex items-center gap-3">
               <div className="h-0.5 flex-1 bg-[#c5a467]" />

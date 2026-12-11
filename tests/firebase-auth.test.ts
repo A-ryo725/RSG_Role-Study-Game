@@ -5,7 +5,7 @@ import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signOut } from 'firebase/auth';
 import {
   getAuthErrorMessage, linkGuestEmail, registerEmail, resetEmailPassword,
-  signInEmail, signInGuest, validateNickname,
+  getSessionIdToken, resetDemoSession, signInEmail, signInGuest, validateNickname,
 } from '../src/lib/firebase/auth';
 
 // 接続先を固定する。実プロジェクトの設定や.env.localは読み込まない。
@@ -110,4 +110,54 @@ test('公開するエラー文にFirebaseの内部エラー本文を含めない
   assert.match(getAuthErrorMessage({ code: 'auth/popup-closed-by-user' }), /キャンセル/);
   assert.match(getAuthErrorMessage({ code: 'auth/credential-already-in-use' }), /維持/);
   assert.equal(getAuthErrorMessage({ code: 'auth/unknown', message: 'internal details' }).includes('internal details'), false);
+  assert.match(getAuthErrorMessage({ code: 'auth/invalid-refresh-token', message: 'internal token details' }), /ログインし直し/);
+});
+
+async function removeEmulatorUser(auth: ReturnType<typeof getAuth>) {
+  const token = await auth.currentUser!.getIdToken();
+  const response = await fetch(`${emulatorUrl}/identitytoolkit.googleapis.com/v1/accounts:delete?key=fake-api-key`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: token }),
+  });
+  assert.equal(response.status, 200);
+}
+
+test('消失したEmulatorゲストを再利用せず、新しいゲストで入り直せる', async () => {
+  const auth = createTestAuth();
+  const previous = await signInGuest(auth);
+  await removeEmulatorUser(auth);
+  assert.equal(auth.currentUser?.uid, previous.uid);
+  const fresh = await signInGuest(auth);
+  assert.notEqual(fresh.uid, previous.uid);
+  assert.equal(fresh.isAnonymous, true);
+});
+
+test('有効なEmulatorゲストの再ログインではUIDを維持する', async () => {
+  const auth = createTestAuth();
+  const first = await signInGuest(auth);
+  assert.equal((await signInGuest(auth)).uid, first.uid);
+});
+
+test('無効な更新トークンではログイン解除と日本語の再ログイン案内に戻る', async () => {
+  const auth = createTestAuth();
+  await signInGuest(auth);
+  await removeEmulatorUser(auth);
+  await assert.rejects(() => getSessionIdToken(auth, true), /ログインし直し/);
+  assert.equal(auth.currentUser, null);
+});
+
+test('通信失敗だけでは有効なゲストのログインを解除しない', async () => {
+  const auth = createTestAuth();
+  const user = await signInGuest(auth);
+  const original = user.getIdToken.bind(user);
+  user.getIdToken = async () => { throw Object.assign(new Error('network unavailable'), { code: 'auth/network-request-failed' }); };
+  try {
+    await assert.rejects(() => signInGuest(auth));
+    assert.equal(auth.currentUser?.uid, user.uid);
+  } finally { user.getIdToken = original; }
+});
+
+test('本番相当のAuthには確認用ログイン解除を適用しない', async () => {
+  const app = initializeApp({ projectId: 'production-like-project', apiKey: 'fake-api-key' }, randomUUID());
+  apps.push(app);
+  assert.equal(await resetDemoSession(getAuth(app)), false);
 });

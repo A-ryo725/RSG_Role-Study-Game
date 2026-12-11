@@ -1,7 +1,8 @@
 import 'server-only';
 import { getAdminServices } from './firebaseAdmin';
 import { consumeRoomQuota, createLobby, joinLobby } from './roomService';
-import { RoomError, validateRoomId } from '../roomContracts';
+import { RoomError, type RoomAction, validateRoomId } from '../roomContracts';
+import { answerTurn, advanceGame, assertDemoPreparationAllowed, prepareDemoQuiz, startGame } from './turnService';
 
 async function readSmallJson(request: Request): Promise<unknown> {
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
@@ -27,7 +28,7 @@ async function readSmallJson(request: Request): Promise<unknown> {
   } finally { reader.releaseLock(); }
 }
 
-export async function handleRoomRequest(request: Request, action: 'create' | 'join', roomId?: string) {
+export async function handleRoomRequest(request: Request, action: RoomAction, roomId?: string) {
   const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
   try {
     const origin = request.headers.get('origin');
@@ -38,10 +39,15 @@ export async function handleRoomRequest(request: Request, action: 'create' | 'jo
     let uid: string;
     try { uid = (await auth.verifyIdToken(token, true)).uid; }
     catch { throw new RoomError(401, 'ログイン状態を確認して再試行してください。'); }
-    if (action === 'join') validateRoomId(roomId ?? '');
+    if (action !== 'create') validateRoomId(roomId ?? '');
+    if (action === 'prepare-demo') assertDemoPreparationAllowed();
     const body = await readSmallJson(request);
     await consumeRoomQuota(uid, action);
-    const result = action === 'create' ? await createLobby(uid, body) : await joinLobby(uid, roomId!, body);
+    const result = await ({
+      create: () => createLobby(uid, body), join: () => joinLobby(uid, roomId!, body),
+      'prepare-demo': () => prepareDemoQuiz(uid, roomId!, body), start: () => startGame(uid, roomId!, body),
+      answer: () => answerTurn(uid, roomId!, body), advance: () => advanceGame(uid, roomId!, body),
+    }[action])();
     return Response.json(result, { status: action === 'create' ? 201 : 200, headers });
   } catch (error) {
     if (error instanceof RoomError) {

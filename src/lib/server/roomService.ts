@@ -2,16 +2,16 @@ import 'server-only';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Timestamp } from 'firebase-admin/firestore';
 import { getAdminServices } from './firebaseAdmin';
-import { ROOM_CAPACITY, ROOM_LIFETIME_MS, RoomError, validateFields, validateRoomId, validateRoomText } from '../roomContracts';
+import { ROOM_CAPACITY, ROOM_LIFETIME_MS, RoomAction, RoomError, validateFields, validateRoomId, validateRoomText } from '../roomContracts';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
 // 別インスタンスからのリクエストも同じカウンターを使う。失敗した参加試行も数える。
-export async function consumeRoomQuota(uid: string, action: 'create' | 'join') {
+export async function consumeRoomQuota(uid: string, action: RoomAction) {
   const { db } = getAdminServices();
   const ref = db.doc(`roomApiLimits/${hash(uid)}_${action}`);
-  const windowMs = action === 'create' ? 3_600_000 : 60_000;
-  const max = action === 'create' ? 5 : 30;
+  const windowMs = action === 'create' || action === 'prepare-demo' ? 3_600_000 : 60_000;
+  const max = { create: 5, join: 30, 'prepare-demo': 5, start: 10, answer: 30, advance: 60 }[action];
   await db.runTransaction(async (tx) => {
     const now = Date.now();
     const saved = (await tx.get(ref)).data();
@@ -37,6 +37,7 @@ export async function createLobby(uid: string, raw: unknown) {
   batch.create(db.doc(`rooms/${roomId}`), {
     lectureTitle, hostUid: uid, status: 'waiting', memberCount: 1,
     capacity: ROOM_CAPACITY, createdAt: now, expiresAt,
+    quizReady: false, questionCount: 0, currentTurn: -1,
   });
   batch.create(db.doc(`rooms/${roomId}/members/${uid}`), { nickname, joinedAt: now });
   // 公開するroomドキュメントには招待トークンや将来の正解を入れない。
