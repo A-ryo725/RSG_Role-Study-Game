@@ -31,10 +31,11 @@ export interface YZ {
   z: number;
 }
 
-/** 敵の見た目の上端・下端（ゆれ・ジャンプの一番上／下を含む） */
+/** 敵の見た目の上端・下端（ゆれ・ジャンプの一番上／下を含む）と、左右にいちばん張り出す点（x は中心からの距離） */
 export interface EnemyExtent {
   top: YZ;
   bottom: YZ;
+  side: YZ & { x: number };
 }
 
 /**
@@ -47,17 +48,44 @@ export const ENEMY_EXTENTS_3D: {
   chibi: EnemyExtent;
 } = {
   // 本体 0.55±ゆれ0.32、アンテナの上端 +1.095、胴の下端 -0.45（手前 z=0.625）
-  mob: { top: { y: 1.97, z: -0.15 }, bottom: { y: 0.1, z: 0.625 } },
-  boss: {
-    // 角の先 ≒3.33、ゆれ ±0.14
-    dragon: { top: { y: 3.45, z: -0.05 }, bottom: { y: -0.14, z: 0.45 } },
-    // 頭の上端 2.625
-    golem: { top: { y: 2.77, z: -0.35 }, bottom: { y: -0.14, z: 0.55 } },
-    slime: { top: { y: 2.63, z: -0.4 }, bottom: { y: 0.06, z: 0.9 } },
-    ghost: { top: { y: 2.37, z: -0.65 }, bottom: { y: 0.33, z: 0.65 } },
+  // 横幅：胴 1.35 を左右に ±0.25rad 振る → 約 0.85
+  mob: {
+    top: { y: 1.97, z: -0.15 },
+    bottom: { y: 0.1, z: 0.625 },
+    side: { x: 0.85, y: 0.7, z: 0.6 },
   },
-  // ゆるキャラ（×1.35、ジャンプ 0.72）。頭の上端 ≒ 0.1 + 1.35 × (1.55 + 0.72)
-  chibi: { top: { y: 3.2, z: 0 }, bottom: { y: 0.05, z: 0.6 } },
+  boss: {
+    // 角の先 ≒3.33、ゆれ ±0.14。横は翼の先 ≒2.4
+    dragon: {
+      top: { y: 3.45, z: -0.05 },
+      bottom: { y: -0.14, z: 0.45 },
+      side: { x: 2.4, y: 1.6, z: -0.25 },
+    },
+    // 頭の上端 2.625。横は腕の外側 1.65（＋左右に振る分）
+    golem: {
+      top: { y: 2.77, z: -0.35 },
+      bottom: { y: -0.14, z: 0.55 },
+      side: { x: 1.72, y: 1.55, z: 0.3 },
+    },
+    // 横は胴 2.1 の半分（＋左右に振る分）
+    slime: {
+      top: { y: 2.63, z: -0.4 },
+      bottom: { y: 0.06, z: 0.9 },
+      side: { x: 1.2, y: 0.95, z: 0.5 },
+    },
+    // 横は腕の外側 1.43（＋左右に振る分）
+    ghost: {
+      top: { y: 2.37, z: -0.65 },
+      bottom: { y: 0.33, z: 0.65 },
+      side: { x: 1.5, y: 1.45, z: 0.3 },
+    },
+  },
+  // ゆるキャラ（×1.35、ジャンプ 0.72）。頭の上端 ≒ 0.1 + 1.35 × (1.55 + 0.72)。横は胴 ≒0.67 × 1.35
+  chibi: {
+    top: { y: 3.2, z: 0 },
+    bottom: { y: 0.05, z: 0.6 },
+    side: { x: 1.0, y: 1.2, z: 0.4 },
+  },
 };
 
 /**
@@ -97,4 +125,25 @@ export function enemyStageFrame3D(
   const top = projectToStageY(extent.top, pose, fovDeg);
   const bottom = projectToStageY(extent.bottom, pose, fovDeg);
   return { top, bottom, center: (top + bottom) / 2 };
+}
+
+/**
+ * 敵が中心から左右にどこまで映るか（ステージの高さに対する割合）。
+ * 縦の画角が決まっているので、横の px も「ステージの高さ × この値」になり、ステージの横幅によらない。
+ */
+export function enemyHalfWidthRatio3D(
+  extent: EnemyExtent,
+  pose: BattleCameraPose,
+  fovDeg: number = BATTLE_CAMERA_FOV
+): number {
+  const [, cy, cz] = pose.position;
+  const [, ty, tz] = pose.target;
+  let fy = ty - cy;
+  let fz = tz - cz;
+  const fl = Math.hypot(fy, fz);
+  fy /= fl;
+  fz /= fl;
+  const depth = (extent.side.y - cy) * fy + (extent.side.z - cz) * fz;
+  // NDC の 1 は画面の高さの半分（縦横の px の比は同じ）
+  return extent.side.x / (depth * Math.tan((fovDeg * Math.PI) / 360)) / 2;
 }

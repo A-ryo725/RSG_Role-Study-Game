@@ -236,19 +236,6 @@ body {
   animation-fill-mode: forwards;
 }
 
-/* 階層表示（B2F など）：中央にふわっと出て消える */
-@keyframes floorReveal {
-  0% { opacity: 0; transform: scale(1.25); }
-  15% { opacity: 1; transform: scale(1); }
-  75% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(0.96); }
-}
-.animate-floor-reveal {
-  animation-name: floorReveal;
-  animation-timing-function: ease-out;
-  animation-fill-mode: forwards;
-}
-
 /* ボス出現の WARNING 帯：同じ文字を2周分並べ、半分ずらすと切れ目なく右から左へ流れる */
 @keyframes warningMarquee {
   0% { transform: translateX(0); }
