@@ -2,18 +2,33 @@
 import type { Difficulty } from '../../types/index.ts';
 
 export interface BattlePlan {
-  mobCount: number;
+  mobCount: number; // 雑魚の数(本体問題数から自動計算)
   mobHp: number;
+  lastMobHp: number; // 最後の雑魚の体力(割り切れない分を減らす)
   bossHp: number;
-  mobStageQuestions: number;
-  bossStageQuestions: number;
+  mobStageQuestions: number; // 本体問題数
+  bossStageQuestions: number; // 予備問題数
+}
+
+type PlanBase = Pick<BattlePlan, 'mobHp' | 'bossHp' | 'mobStageQuestions' | 'bossStageQuestions'>;
+
+// 全問攻撃成功でちょうど本体問題数で終わるように雑魚の数を決める
+export function buildBattlePlan(base: PlanBase): BattlePlan {
+  const mobTotalHp = Math.max(1, base.mobStageQuestions - base.bossHp);
+  const mobCount = Math.ceil(mobTotalHp / base.mobHp);
+  const lastMobHp = mobTotalHp - (mobCount - 1) * base.mobHp;
+  return { ...base, mobCount, lastMobHp };
 }
 
 export const BATTLE_PLANS: Record<Difficulty, BattlePlan> = {
-  easy: { mobCount: 7, mobHp: 1, bossHp: 3, mobStageQuestions: 10, bossStageQuestions: 5 },
-  normal: { mobCount: 8, mobHp: 2, bossHp: 4, mobStageQuestions: 20, bossStageQuestions: 7 },
-  hard: { mobCount: 8, mobHp: 3, bossHp: 5, mobStageQuestions: 30, bossStageQuestions: 10 },
+  easy: buildBattlePlan({ mobHp: 1, bossHp: 3, mobStageQuestions: 10, bossStageQuestions: 5 }),
+  normal: buildBattlePlan({ mobHp: 2, bossHp: 4, mobStageQuestions: 20, bossStageQuestions: 7 }),
+  hard: buildBattlePlan({ mobHp: 3, bossHp: 5, mobStageQuestions: 30, bossStageQuestions: 10 }),
 };
+
+export function mobHpForFloor(plan: BattlePlan, floor: number): number {
+  return floor >= plan.mobCount ? plan.lastMobHp : plan.mobHp;
+}
 
 export const GENERATION_BATCH_SIZE = 10; // 問題生成の1回あたりの問題数
 
@@ -25,7 +40,8 @@ export interface EnemyState {
 }
 
 export function createInitialEnemy(plan: BattlePlan): EnemyState {
-  return { kind: 'mob', floor: 1, hp: plan.mobHp, maxHp: plan.mobHp };
+  const hp = mobHpForFloor(plan, 1);
+  return { kind: 'mob', floor: 1, hp, maxHp: hp };
 }
 
 export function applyHitToEnemy(
@@ -40,12 +56,17 @@ export function applyHitToEnemy(
   const next: EnemyState =
     enemy.floor >= plan.mobCount
       ? { kind: 'boss', floor: plan.mobCount + 1, hp: plan.bossHp, maxHp: plan.bossHp }
-      : { kind: 'mob', floor: enemy.floor + 1, hp: plan.mobHp, maxHp: plan.mobHp };
+      : {
+          kind: 'mob',
+          floor: enemy.floor + 1,
+          hp: mobHpForFloor(plan, enemy.floor + 1),
+          maxHp: mobHpForFloor(plan, enemy.floor + 1),
+        };
   return { enemy: next, mobDefeated: true, bossDefeated: false };
 }
 
 export function minimumHitsToClear(plan: BattlePlan): number {
-  return plan.mobCount * plan.mobHp + plan.bossHp;
+  return (plan.mobCount - 1) * plan.mobHp + plan.lastMobHp + plan.bossHp;
 }
 
 export function planGenerationBatches(

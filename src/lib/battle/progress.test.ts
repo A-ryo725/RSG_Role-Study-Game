@@ -6,6 +6,8 @@ import {
   applyHitToEnemy,
   minimumHitsToClear,
   planGenerationBatches,
+  buildBattlePlan,
+  mobHpForFloor,
 } from './progress.ts';
 
 const normal = BATTLE_PLANS.normal;
@@ -45,7 +47,7 @@ test('defeating boss', () => {
 test('minimumHitsToClear', () => {
   assert.equal(minimumHitsToClear(BATTLE_PLANS.easy), 10);
   assert.equal(minimumHitsToClear(BATTLE_PLANS.normal), 20);
-  assert.equal(minimumHitsToClear(BATTLE_PLANS.hard), 29);
+  assert.equal(minimumHitsToClear(BATTLE_PLANS.hard), 30);
 });
 
 test('planGenerationBatches', () => {
@@ -57,4 +59,34 @@ test('planGenerationBatches', () => {
 
 test('first 10 questions can always be mob questions', () => {
   for (const p of Object.values(BATTLE_PLANS)) assert.ok(p.mobStageQuestions >= 10);
+});
+
+test('mob count is derived from main question count', () => {
+  assert.equal(BATTLE_PLANS.easy.mobCount, 7);
+  assert.equal(BATTLE_PLANS.normal.mobCount, 8);
+  assert.equal(BATTLE_PLANS.hard.mobCount, 9);
+  assert.equal(BATTLE_PLANS.hard.lastMobHp, 1);
+  assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 8), 3);
+  assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 9), 1);
+});
+
+test('all-hit run ends exactly at main question count', () => {
+  for (const plan of Object.values(BATTLE_PLANS)) {
+    let enemy = createInitialEnemy(plan);
+    let hits = 0;
+    for (;;) {
+      hits++;
+      const r = applyHitToEnemy(enemy, plan);
+      enemy = r.enemy;
+      if (r.bossDefeated) break;
+    }
+    assert.equal(hits, plan.mobStageQuestions);
+  }
+});
+
+test('buildBattlePlan reduces last mob hp for remainder', () => {
+  const p = buildBattlePlan({ mobHp: 3, bossHp: 4, mobStageQuestions: 15, bossStageQuestions: 5 });
+  assert.equal(p.mobCount, 4);
+  assert.equal(p.lastMobHp, 2);
+  assert.equal(minimumHitsToClear(p), 15);
 });
