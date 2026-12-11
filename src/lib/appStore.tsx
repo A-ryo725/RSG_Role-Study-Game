@@ -69,6 +69,7 @@ interface AppContextValue {
     overrideBossStyle?: BossStyle;
   }) => RaidRoom;
   getRoomById: (roomId: string) => RaidRoom | null;
+  appendRoomQuestions: (roomId: string, questions: QuizQuestion[]) => void;
   monsters: RanchMonster[];
   updateMonsterState: (monsterId: string, state: RanchMotion) => void;
   recordBattleOutcome: (params: {
@@ -440,6 +441,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return rooms[roomId] || null;
   };
 
+  // 裏で生成した問題をルームへ追加する（画面を離れた後でも使えるよう関数形式で更新）
+  const appendRoomQuestions = (roomId: string, questions: QuizQuestion[]) => {
+    setRooms((prev) => {
+      const room = prev[roomId];
+      if (!room) return prev;
+      const seen = new Set(room.questions.map((q) => q.prompt.trim()));
+      const added: QuizQuestion[] = [];
+      for (const q of questions) {
+        const key = q.prompt.trim();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        added.push({ ...q, id: `${roomId}-q${room.questions.length + added.length + 1}` });
+      }
+      if (added.length === 0) return prev;
+      return { ...prev, [roomId]: { ...room, questions: [...room.questions, ...added] } };
+    });
+  };
+
   const updateMonsterState = (monsterId: string, state: RanchMotion) => {
     setMonsters((prev) =>
       prev.map((m) =>
@@ -576,6 +595,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         rooms,
         createRoomFromRaidSetup,
         getRoomById,
+        appendRoomQuestions,
         monsters,
         updateMonsterState,
         recordBattleOutcome,

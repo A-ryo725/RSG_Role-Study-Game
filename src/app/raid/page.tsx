@@ -29,6 +29,8 @@ import {
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { useAppStore } from '@/lib/appStore';
 import { playSfx } from '@/lib/sound';
+import { BATTLE_PLANS, planGenerationBatches } from '@/lib/battle/progress';
+import { fillRemainingQuestions } from '@/lib/quizBackgroundFill';
 import { AnswerFormat, BossStyle, Difficulty, QuizQuestion, RaidRoom } from '@/types';
 
 type SubjectChoice = BossStyle | 'other';
@@ -81,6 +83,7 @@ export default function RaidCreatePage() {
     profile,
     rooms,
     createRoomFromRaidSetup,
+    appendRoomQuestions,
     soundEnabled,
   } = useAppStore();
 
@@ -387,15 +390,29 @@ export default function RaidCreatePage() {
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 75_000);
 
-    try {
-      const formData = new FormData();
-      formData.append('materialText', materialText);
-      formData.append('lectureTitle', finalTitle);
-      formData.append('difficulty', difficulty);
-      formData.append('format', format);
-      for (const m of visionMaterials) {
-        formData.append('files', m.file);
+    // 最初は雑魚用の1バッチだけ作ってバトルを始め、残りは裏で作る
+    const [firstBatch, ...restBatches] = planGenerationBatches(BATTLE_PLANS[difficulty]);
+    const visionFiles = visionMaterials.map((m) => m.file);
+    const buildFormData = (
+      batch: { stage: 'mob' | 'boss'; count: number },
+      excludePrompts: string[]
+    ): FormData => {
+      const fd = new FormData();
+      fd.append('materialText', materialText);
+      fd.append('lectureTitle', finalTitle);
+      fd.append('difficulty', difficulty);
+      fd.append('format', format);
+      fd.append('stage', batch.stage);
+      fd.append('count', String(batch.count));
+      fd.append('excludePrompts', JSON.stringify(excludePrompts));
+      for (const file of visionFiles) {
+        fd.append('files', file);
       }
+      return fd;
+    };
+
+    try {
+      const formData = buildFormData(firstBatch, []);
 
       const res = await fetch('/api/generate-quiz', {
         method: 'POST',
@@ -430,9 +447,18 @@ export default function RaidCreatePage() {
         customKeyPoints: Array.isArray(data.keyPoints) ? data.keyPoints : undefined,
       });
       setCreatedRoom(room);
+      const remainingCount = restBatches.reduce((sum, b) => sum + b.count, 0);
+      // 待たずに開始：画面を離れても続くよう、ファイル等はクロージャに保持したまま裏で生成する
+      void fillRemainingQuestions({
+        roomId: room.roomId,
+        batches: restBatches,
+        buildFormData,
+        initialPrompts: room.questions.map((q) => q.prompt),
+        append: appendRoomQuestions,
+      });
       setGenerationNotice({
         source: 'gemini',
-        message: `🤖 Gemini（${data.model || 'AI'}）が資料から${data.questions.length}問（雑魚${DIFFICULTY_META[difficulty].mobCount}・ボス${DIFFICULTY_META[difficulty].bossCount}）を生成しました`,
+        message: `🤖 Gemini（${data.model || 'AI'}）が${room.questions.length}問を作成しました。残り${remainingCount}問はバトル中に作成します`,
       });
       playSfx('correct', soundEnabled);
     } catch (err) {
@@ -809,7 +835,7 @@ export default function RaidCreatePage() {
                   {/* 難易度カード */}
                   <div>
                     <label className="mb-1.5 block text-xs font-black text-[#3a210d]">
-                      3. 難易度（問題数・ボスHP倍率）
+                      3. 難易度（問題数・ボス体力）
                     </label>
                     <div className="grid grid-cols-3 gap-2">
                       {(['easy', 'normal', 'hard'] as Difficulty[]).map((key) => {
@@ -836,10 +862,7 @@ export default function RaidCreatePage() {
                               {key === 'hard' && <Flame className="h-4 w-4 text-rose-600" />}
                             </div>
                             <p className="mt-0.5 text-[11px] font-bold text-[#5c3a21]">
-                              {meta.questionCount}問（雑魚{meta.mobCount}・ボス{meta.bossCount}）
-                            </p>
-                            <p className="text-[10px] font-bold text-[#7c4d21]">
-                              ボスHP ×{meta.hpMultiplier}
+                              {meta.desc}
                             </p>
                           </button>
                         );
