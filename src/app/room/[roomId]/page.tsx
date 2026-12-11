@@ -93,10 +93,11 @@ const NPC_READY_STEP_MS = 600;
 const NPC_READY_JITTER_MS = 1200;
 // ダメージ表示を消すまでの時間
 const DAMAGE_POPUP_MS = 1700;
-// カットイン（ボス出現）を出しておく時間
-const CUT_IN_MS = 1600;
-// ボス出現の WARNING 帯：文字が右から左へ1周流れる時間と、1周分に並べる文字の数
-const WARNING_MARQUEE_LOOP_MS = 1100;
+// ボス出現の WARNING 帯：はっきり見せる時間と、そのあとフェードで消える時間
+const WARNING_SHOW_MS = 1600;
+const WARNING_FADE_MS = 500;
+// ボス出現の WARNING 帯：文字が右から左へ1周流れる時間（長いほどゆっくり）と、1周分に並べる文字の数
+const WARNING_MARQUEE_LOOP_MS = 3300;
 const WARNING_MARQUEE_REPEAT = 6;
 // ボス撃破から最後の問題の解説を出すまでの時間
 // 3D表示はボクセル崩壊→ゆるキャラ登場の演出（約3.5秒）を見せるため長めに待つ
@@ -324,6 +325,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [cutInText, setCutInText] = useState<string | null>('⚔️ レイドバトル開始！');
   // ボス出現時の赤い WARNING 帯（値は再生のたびに変わるキー。null で非表示）
   const [bossWarningKey, setBossWarningKey] = useState<number | null>(null);
+  const [bossWarningFading, setBossWarningFading] = useState(false);
   // 攻撃が当たった（白い斬撃）・味方の被ダメージ（中央に赤い -N）・回復（緑の +N）
   const [damagePopup, setDamagePopup] = useState<{
     enemyHit: boolean;
@@ -699,7 +701,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           // ボス階は WARNING バナーを出す（雑魚の階は左上のタグの B{n}F が変わるだけ）
           if (nextEnemy.kind === 'boss') {
             setBossWarningKey(nextTurn);
-            timersRef.current.push(setTimeout(() => setBossWarningKey(null), CUT_IN_MS));
+            setBossWarningFading(false);
+            timersRef.current.push(
+              setTimeout(() => setBossWarningFading(true), WARNING_SHOW_MS),
+              setTimeout(() => setBossWarningKey(null), WARNING_SHOW_MS + WARNING_FADE_MS)
+            );
           }
         }
 
@@ -1175,17 +1181,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       <button
         type="button"
         onClick={handleFinishBattle}
-        title="何かキー（タップ）でリザルトへ"
-        className="rpg-btn-gold px-3 py-1 text-xs font-black sm:py-1.5"
+        title="何かキーを押してもリザルトへ進めます"
+        className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5"
       >
-        {/* スマホは短い文言にする */}
-        <span className="sm:hidden">タップでリザルトへ</span>
-        {/* PC は「次へ」の列の幅に収まるよう2行にする */}
-        <span className="hidden sm:inline">
-          何かキーで
-          <br />
-          リザルトへ
-        </span>
+        次へ
       </button>
     ) : readyIds.length < players.length ? (
       <div className="flex items-center gap-2 sm:flex-col sm:gap-0.5">
@@ -1422,7 +1421,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           {bossWarningKey !== null && (
             <div
               key={bossWarningKey}
-              className="pointer-events-none absolute inset-x-0 top-1/2 z-30 -translate-y-1/2 overflow-hidden border-y-[3px] border-slate-900 bg-red-600/95 py-2 shadow-arcade"
+              className={`pointer-events-none absolute inset-x-0 top-1/2 z-30 -translate-y-1/2 overflow-hidden border-y-[3px] border-slate-900 bg-red-600/95 py-2 shadow-arcade transition-opacity ease-out ${
+                bossWarningFading ? 'opacity-0' : 'opacity-100'
+              }`}
+              style={{ transitionDuration: `${WARNING_FADE_MS}ms` }}
               role="alert"
               aria-label="WARNING"
             >
