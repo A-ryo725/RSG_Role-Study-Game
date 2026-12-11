@@ -41,7 +41,7 @@ import {
   computeEarnedPoints,
   computeRank,
 } from '@/lib/battle/result';
-import { BattleMotion, PlayerState, QuizQuestion, RaidRoom } from '@/types';
+import { BattleMotion, Difficulty, PlayerState, QuizQuestion, RaidRoom } from '@/types';
 
 const BattleDungeonScene = dynamic(
   () =>
@@ -87,6 +87,19 @@ const CUT_IN_MS = 1600;
 // 3D表示はボクセル崩壊→ゆるキャラ登場の演出（約3.5秒）を見せるため長めに待つ
 const DEFEAT_TO_RESULT_MS = 1900;
 const DEFEAT_TO_RESULT_3D_MS = 3800;
+
+// NPC仲間が正解する確率（難易度ごと）。hard は全問不正解だと落単まで届く強さ
+const NPC_ACCURACY: Record<Difficulty, number> = { easy: 0.7, normal: 0.6, hard: 0.5 };
+// NPC仲間の回答時間は制限時間のこの割合の範囲に散らす
+const NPC_ANSWER_MIN_RATIO = 0.2;
+const NPC_ANSWER_MAX_RATIO = 0.8;
+
+// NPCの回答時間（秒）を範囲内からランダムに決める。minSec より早くはしない
+function pickNpcAnswerSec(timeLimitSec: number, minSec = 0): number {
+  const lo = Math.min(timeLimitSec, Math.max(timeLimitSec * NPC_ANSWER_MIN_RATIO, minSec));
+  const hi = Math.max(lo, timeLimitSec * NPC_ANSWER_MAX_RATIO);
+  return Number((lo + Math.random() * (hi - lo)).toFixed(1));
+}
 
 // NPCが不正解にするときの選択肢（何人目でも正解と重ならないようにずらす）
 function pickWrongChoice(correctIndex: number, choiceCount: number, offset: number): number {
@@ -248,6 +261,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
   // バトルの階層設定（難易度ごとの雑魚の数・体力）
   const plan = BATTLE_PLANS[room.difficulty];
+  const npcAccuracy = NPC_ACCURACY[room.difficulty] ?? NPC_ACCURACY.normal;
 
   // room.questions はバトル中に増えることがあるので、次の問題を選ぶときは常に最新を参照する
   const questionPoolRef = useRef<QuizQuestion[]>(room.questions);
@@ -389,32 +403,31 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
     // NPC仲間が順番に回答するシミュレーション
     const botTimers = INITIAL_PARTY_BOTS.map((bot, idx) => {
-      const delayMs = 1500 + idx * 1400 + Math.random() * 1400;
+      const answerSec = pickNpcAnswerSec(room.timeLimitSec);
       return setTimeout(() => {
         setPlayers((prev) =>
           prev.map((p) => {
             if (p.id !== bot.id || p.answeredIndex !== null) return p;
-            const willBeCorrect = Math.random() < 0.78;
+            const willBeCorrect = Math.random() < npcAccuracy;
             const choiceCount = currentQuestion.choices.length;
             let picked = currentQuestion.correctIndex;
             if (!willBeCorrect) {
               picked = pickWrongChoice(currentQuestion.correctIndex, choiceCount, idx);
             }
-            const elapsed = Number(((Date.now() - questionStartRef.current) / 1000).toFixed(1));
             return {
               ...p,
               answeredIndex: picked,
-              answerTimeSec: Math.min(room.timeLimitSec, Math.max(0.8, elapsed)),
+              answerTimeSec: answerSec,
             };
           })
         );
-      }, delayMs);
+      }, answerSec * 1000);
     });
 
     return () => {
       botTimers.forEach(clearTimeout);
     };
-  }, [phase, turn, room.timeLimitSec, currentQuestion]);
+  }, [phase, turn, room.timeLimitSec, currentQuestion, npcAccuracy]);
 
   // 「次へ」を押した人を記録する（最初に押された時刻も残す）
   const markReady = useCallback((playerId: string) => {
@@ -637,14 +650,15 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         setPlayers((latest) => {
           const filled = latest.map((p, idx) => {
             if (p.answeredIndex !== null) return p;
-            const willOk = Math.random() < 0.78;
+            const willOk = Math.random() < npcAccuracy;
             const picked = willOk
               ? currentQuestion.correctIndex
               : pickWrongChoice(currentQuestion.correctIndex, currentQuestion.choices.length, idx);
             return {
               ...p,
               answeredIndex: picked,
-              answerTimeSec: Number((elapsed + 0.3 + idx * 0.2).toFixed(1)),
+              // 一斉公開のため即回答させるが、記録する時間は自分より早くしない
+              answerTimeSec: pickNpcAnswerSec(room.timeLimitSec, elapsed),
             };
           });
           setTimeout(() => triggerReveal(filled), 260);
@@ -660,6 +674,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       room.timeLimitSec,
       currentQuestion,
       triggerReveal,
+      npcAccuracy,
     ]
   );
 
