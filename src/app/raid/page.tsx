@@ -1042,11 +1042,11 @@ export default function RaidCreatePage() {
                         </h2>
                         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-black">
                           <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-2 py-0.5 text-amber-200">
-                            HP {createdRoom.boss.maxHp.toLocaleString()}
+                            ボス体力 {createdRoom.boss.maxHp}
                           </span>
                           <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-2 py-0.5 text-sky-200">
                             {DIFFICULTY_META[createdRoom.difficulty].label}（
-                            {createdRoom.questions.length}問）
+                            {createdRoom.questions.length}問＋残りはバトル中に生成）
                           </span>
                           <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-2 py-0.5 text-emerald-200">
                             {createdRoom.format === '4choice' ? '4択' : '〇×'}・
