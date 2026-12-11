@@ -207,13 +207,14 @@ function DungeonPillarsAndFloor() {
 
 export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   stage,
+  enemyKey,
   bossStyle,
   bossColor,
   accentColor,
   motion,
 }: {
   stage: 'mob' | 'boss';
-  // 敵が入れ替わるたびに変わるキー（雑魚の再生成・撃破の煙演出で使う予定）
+  // 敵が入れ替わるたびに変わるキー（雑魚を作り直す）
   enemyKey: string;
   bossStyle: BossStyle;
   bossColor: string;
@@ -247,7 +248,7 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
         <DungeonPillarsAndFloor />
 
         {stage === 'mob' ? (
-          <ProceduralMobEnemy color={bossColor} motion={motion} />
+          <ProceduralMobEnemy key={enemyKey} color={bossColor} motion={motion} />
         ) : (
           <ProceduralVoxelBoss
             style={bossStyle}

@@ -10,6 +10,7 @@ import {
   CrumbleData,
   VoxelCrumble,
 } from './BossDefeatCrumble';
+import { MobDefeatSmoke } from './MobDefeatSmoke';
 
 /** 撃破演出のタイミング（motion が defeat になってからの ms） */
 const DEFEAT_CRUMBLE_AT_MS = 750;
@@ -69,6 +70,8 @@ export function ProceduralMobEnemy({
   });
 
   return (
+    <>
+    <MobDefeatSmoke active={motion === 'defeat'} />
     <group ref={groupRef} position={[0, 0.55, 0]}>
       {/* 下段ブロック */}
       <mesh castShadow receiveShadow position={[0, 0, 0]}>
@@ -104,6 +107,7 @@ export function ProceduralMobEnemy({
         <meshStandardMaterial color="#f8fafc" />
       </mesh>
     </group>
+    </>
   );
 }
 
