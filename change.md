@@ -1,5 +1,9 @@
 # 変更履歴
 
+## 2026-12-11 ホーム画面の背景をさらにゆっくり流す（feature/battle）
+
+- `src/components/PanoramaBackground.tsx`：`PANORAMA_LOOP_SEC` を 90秒 → 180秒（速さは半分。PC 約15px/秒、スマホ 約21px/秒）
+
 ## 2026-12-11 ホーム画面の背景を右から左へゆっくり流れる横長画像に変更（feature/battle）
 
 ### 変更・追加したファイル
