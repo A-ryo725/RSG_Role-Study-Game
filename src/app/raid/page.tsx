@@ -29,7 +29,7 @@ import {
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { useAppStore } from '@/lib/appStore';
 import { playSfx } from '@/lib/sound';
-import { AnswerFormat, BossStyle, Difficulty, QuizQuestion, RaidRoom } from '@/types';
+import { AnswerFormat, BossStyle, Difficulty, QuizQuestion, RaidRoom, RanchWordItem } from '@/types';
 
 type SubjectChoice = BossStyle | 'other';
 
@@ -428,6 +428,9 @@ export default function RaidCreatePage() {
         timeLimitSec,
         customQuestions: data.questions as QuizQuestion[],
         customKeyPoints: Array.isArray(data.keyPoints) ? data.keyPoints : undefined,
+        customRanchWords: Array.isArray(data.ranchWords)
+          ? (data.ranchWords as RanchWordItem[])
+          : undefined,
       });
       setCreatedRoom(room);
       setGenerationNotice({

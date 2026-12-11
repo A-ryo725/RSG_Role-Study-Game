@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -11,6 +11,8 @@ import {
   Flame,
   Footprints,
   Ghost,
+  MessageCircle,
+  RefreshCw,
   RotateCcw,
   Sparkles,
   Swords,
@@ -19,7 +21,7 @@ import {
 import { useAppStore } from '@/lib/appStore';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
-import { RanchMotion } from '@/types';
+import { RanchMotion, RanchWordItem } from '@/types';
 
 const RanchDioramaScene = dynamic(
   () =>
@@ -84,6 +86,57 @@ export default function RanchPage() {
   const [reviewCorrect, setReviewCorrect] = useState(0);
   const [pickedAnswer, setPickedAnswer] = useState<number | null>(null);
   const [reviewFinished, setReviewFinished] = useState(false);
+  const [speechIndex, setSpeechIndex] = useState(0);
+
+  const monsterWords = useMemo<RanchWordItem[]>(() => {
+    if (!selectedMonster) return [];
+    if (selectedMonster.ranchWords && selectedMonster.ranchWords.length > 0) {
+      return selectedMonster.ranchWords;
+    }
+    return (selectedMonster.keyPoints || []).map((kp, idx) => ({
+      word: `要点${idx + 1}`,
+      line: kp,
+    }));
+  }, [selectedMonster]);
+
+  useEffect(() => {
+    setSpeechIndex(0);
+  }, [selectedMonster?.id]);
+
+  useEffect(() => {
+    if (monsterWords.length <= 1 || reviewOpen) return;
+    const timer = window.setInterval(() => {
+      setSpeechIndex((prev) => (prev + 1) % monsterWords.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [monsterWords.length, reviewOpen]);
+
+  const handleNextSpeech = () => {
+    playSfx('click', soundEnabled);
+    if (monsterWords.length === 0) return;
+    setSpeechIndex((prev) => (prev + 1) % monsterWords.length);
+  };
+
+  const activeWordIndex =
+    monsterWords.length > 0 ? speechIndex % monsterWords.length : 0;
+
+  const activeSpeech = useMemo<RanchWordItem | null>(() => {
+    if (!selectedMonster || monsterWords.length === 0) return null;
+    const currentWord = monsterWords[activeWordIndex];
+    if (selectedMonster.state === 'rampage') {
+      return {
+        word: currentWord.word,
+        line: `「${currentWord.word}」を忘れかけてるぞ！早く3問復習して！`,
+      };
+    }
+    if (selectedMonster.state === 'gone') {
+      return {
+        word: currentWord.word,
+        line: `「${currentWord.word}」の記憶が薄れて家出中…復習で呼び戻して！`,
+      };
+    }
+    return currentWord;
+  }, [selectedMonster, monsterWords, activeWordIndex]);
 
   const openReviewModal = () => {
     playSfx('click', soundEnabled);
@@ -217,6 +270,8 @@ export default function RanchPage() {
               <RanchDioramaScene
                 monsters={monsters}
                 selectedId={selectedMonster.id}
+                activeSpeech={activeSpeech}
+                onNextSpeech={handleNextSpeech}
                 onSelectMonster={(id) => {
                   setSelectedId(id);
                   playSfx('click', soundEnabled);
@@ -346,6 +401,75 @@ export default function RanchPage() {
                 <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3 text-xs font-bold text-[#3a210d]">
                   {badge.desc}
                 </div>
+
+                {/* 牧場で話す重要ワード（吹き出し＋ワード一覧） */}
+                {activeSpeech && (
+                  <div className="space-y-2 rounded-2xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-1.5 text-sm font-black text-[#2d1807]">
+                        <MessageCircle className="h-4 w-4 text-amber-700" />
+                        牧場で話す重要ワード
+                      </h3>
+                      {monsterWords.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={handleNextSpeech}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#9e7738] bg-amber-100 px-2 py-1 text-[11px] font-black text-[#4a2c14] transition hover:bg-amber-200"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          次のワード
+                        </button>
+                      )}
+                    </div>
+
+                    <div
+                      className={`rounded-xl border-2 p-2.5 text-xs ${
+                        selectedMonster.state === 'rampage'
+                          ? 'border-rose-500 bg-rose-50'
+                          : selectedMonster.state === 'gone'
+                          ? 'border-slate-400 bg-slate-100'
+                          : 'border-amber-400 bg-amber-50/70'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-black ${
+                          selectedMonster.state === 'rampage'
+                            ? 'bg-rose-600 text-white'
+                            : selectedMonster.state === 'gone'
+                            ? 'bg-slate-600 text-white'
+                            : 'bg-[#7c4d21] text-amber-100'
+                        }`}
+                      >
+                        【{activeSpeech.word}】
+                      </span>
+                      <p className="mt-1.5 font-bold leading-relaxed text-[#2d1807]">
+                        「{activeSpeech.line}」
+                      </p>
+                    </div>
+
+                    {monsterWords.length > 1 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {monsterWords.map((item, idx) => (
+                          <button
+                            key={`${item.word}-${idx}`}
+                            type="button"
+                            onClick={() => {
+                              setSpeechIndex(idx);
+                              playSfx('click', soundEnabled);
+                            }}
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-black transition ${
+                              idx === activeWordIndex
+                                ? 'border-[#3a210d] bg-amber-300 text-[#2d1807]'
+                                : 'border-[#c5a467] bg-white text-[#5c3a21] hover:bg-amber-100'
+                            }`}
+                          >
+                            {item.word}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* 3行要点まとめ */}
                 <div>
