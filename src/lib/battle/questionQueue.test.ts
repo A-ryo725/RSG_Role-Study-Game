@@ -66,3 +66,11 @@ test('updateMissedQueue does not mutate input', () => {
   updateMissedQueue(input, 'q3', { missed: true, fromMissed: false });
   assert.deepEqual(input, ['q2']);
 });
+
+test('updateMissedQueue removes by id when not at head (solved)', () => {
+  assert.deepEqual(updateMissedQueue(['stale', 'q2'], 'q2', { missed: false, fromMissed: true }), ['stale']);
+});
+
+test('updateMissedQueue moves by id to end when not at head (missed again)', () => {
+  assert.deepEqual(updateMissedQueue(['stale', 'q2'], 'q2', { missed: true, fromMissed: true }), ['stale', 'q2']);
+});

@@ -30,7 +30,7 @@ export function updateMissedQueue(
   questionId: string,
   opts: { missed: boolean; fromMissed: boolean },
 ): string[] {
-  const next = opts.fromMissed ? queue.slice(1) : [...queue];
+  const next = opts.fromMissed ? queue.filter((id) => id !== questionId) : [...queue];
   if (opts.missed && !next.includes(questionId)) next.push(questionId);
   return next;
 }
