@@ -39,7 +39,7 @@ export function Navbar() {
       href: '/raid',
       label: 'レイド出撃',
       icon: Swords,
-      match: (p: string) => p.startsWith('/raid') || p.startsWith('/room'),
+      match: (p: string) => p.startsWith('/raid') || p.startsWith('/room') || p.startsWith('/lobby'),
     },
     {
       href: '/ranch',

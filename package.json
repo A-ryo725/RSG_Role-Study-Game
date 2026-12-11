@@ -4,11 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:rooms:emulator": "npx --yes --package=firebase-tools@15.39.0 firebase emulators:exec --only auth,firestore --project demo-slide-raid-room-preview \"node scripts/dev-rooms-emulator.cjs\"",
+    "dev:rooms:gemini": "npx --yes --package=firebase-tools@15.39.0 firebase emulators:exec --only auth,firestore --project demo-slide-raid-room-preview \"node scripts/dev-rooms-emulator.cjs --with-gemini\"",
+    "test:rooms:preview": "node scripts/smoke-room-preview.cjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test:auth": "node --import tsx --test tests/firebase-auth.test.ts",
+    "test:rooms": "node --conditions=react-server --import tsx --test tests/room-lobby.test.ts tests/room-turns.test.ts",
+    "test:rooms:emulator": "npx --yes --package=firebase-tools@15.39.0 firebase emulators:exec --only auth,firestore --project demo-slide-raid-room-test \"npm run test:rooms\"",
     "test:auth:emulator": "npx --yes --package=firebase-tools@15.39.0 firebase emulators:exec --only auth --project demo-slide-raid-auth-test \"npm run test:auth\""
   },
   "dependencies": {
@@ -17,11 +22,13 @@
     "@react-three/fiber": "^9.1.2",
     "fflate": "^0.8.4",
     "firebase": "13.5.0",
+    "firebase-admin": "14.6.0",
     "lucide-react": "^0.511.0",
     "next": "^15.3.2",
     "qrcode.react": "^4.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "server-only": "0.0.1",
     "three": "^0.175.0",
     "unpdf": "^3.0.0"
   },

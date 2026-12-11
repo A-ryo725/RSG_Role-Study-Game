@@ -69,9 +69,17 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
               冒険者ギルド受付 ── 牧場のモンスターや単位Ptを保存できます
             </p>
           </div>
-
           {/* 羊皮紙ログインカード */}
           <div className="rpg-parchment space-y-3 p-4 sm:p-5">
+            {process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true' && (
+              <p
+                role="status"
+                className="rounded-lg border border-sky-600 bg-sky-50 p-2.5 text-xs font-bold text-sky-950"
+              >
+                ローカル確認用です。Emulator再起動後はゲストで入り直し、新しいルームを作成してください。
+              </p>
+            )}
+
             {/* 最優先アクション：ゲストで今すぐ始める */}
             <button
               type="button"

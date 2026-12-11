@@ -10,6 +10,7 @@ import {
   signInAnonymously,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signOut,
   updateProfile,
   type Auth,
 } from 'firebase/auth';
@@ -111,7 +112,43 @@ export async function signInGoogle(auth: Auth, upgradeGuest = false) {
 }
 
 export async function signInGuest(auth: Auth) {
+  // SDKは既存の匿名ユーザーをそのまま返す。Emulator再起動で消えたUIDか先に確認する。
+  if (isDemoAuth(auth) && auth.currentUser?.isAnonymous) {
+    try { await auth.currentUser.getIdToken(true); }
+    catch (error) {
+      if (!isExpiredSession(error)) throw error;
+      await signOut(auth);
+    }
+  }
   return (await signInAnonymously(auth)).user;
+}
+
+function isExpiredSession(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+  return ['auth/invalid-refresh-token', 'auth/user-token-expired', 'auth/invalid-user-token', 'auth/user-not-found'].includes(code);
+}
+
+export function isDemoAuth(auth: Auth): boolean {
+  return auth.emulatorConfig !== null && auth.app.options.projectId?.startsWith('demo-') === true;
+}
+
+/** 確認環境の古いログインだけを解除する。ゲーム保存領域は削除しない。 */
+export async function resetDemoSession(auth: Auth): Promise<boolean> {
+  if (!isDemoAuth(auth)) return false;
+  await signOut(auth);
+  return true;
+}
+
+export async function getSessionIdToken(auth: Auth, forceRefresh = false): Promise<string> {
+  if (!auth.currentUser) throw new Error('ログインしてから操作してください。');
+  try { return await auth.currentUser.getIdToken(forceRefresh); }
+  catch (error) {
+    if (isExpiredSession(error)) {
+      await resetDemoSession(auth);
+      throw new Error('保存されたログイン情報が無効です。ログインし直してください。');
+    }
+    throw new Error(getAuthErrorMessage(error));
+  }
 }
 
 export async function resetEmailPassword(auth: Auth, email: string) {
@@ -124,6 +161,9 @@ export function getAuthErrorMessage(error: unknown): string {
       ? String(error.code)
       : '';
   const messages: Record<string, string> = {
+    'auth/invalid-refresh-token': '保存されたログイン情報が無効です。ログインし直してください。',
+    'auth/user-token-expired': 'ログイン情報の有効期限が切れています。ログインし直してください。',
+    'auth/invalid-user-token': '保存されたログイン情報が無効です。ログインし直してください。',
     'auth/invalid-email': 'メールアドレスを確認してください。',
     'auth/invalid-credential':
       'メールアドレスまたはパスワードを確認してください。',

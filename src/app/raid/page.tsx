@@ -1,35 +1,35 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
-import { QRCodeSVG } from 'qrcode.react';
 import {
-  Check,
   ChevronDown,
   ChevronUp,
   Clock,
-  Copy,
   FileText,
   FileUp,
   Flame,
   KeyRound,
   ShieldAlert,
   Sparkles,
-  Swords,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
 import {
   DIFFICULTY_META,
-  INITIAL_PARTY_BOTS,
   inferBossTemplate,
 } from '@/data/mockData';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { useAppStore } from '@/lib/appStore';
 import { playSfx } from '@/lib/sound';
-import { AnswerFormat, BossStyle, Difficulty, QuizQuestion, RaidRoom } from '@/types';
+import { AnswerFormat, BossStyle, Difficulty } from '@/types';
+
+import { getFirebaseClient } from '@/lib/firebase/client';
+import { getSessionIdToken, resetDemoSession } from '@/lib/firebase/auth';
+import { createOnlineRoom } from '@/lib/firebase/rooms';
+import { parseRoomInvite } from '@/lib/roomInvite';
+import { OnlineRoomPanel } from '@/components/OnlineRoomPanel';
 
 type SubjectChoice = BossStyle | 'other';
 
@@ -76,20 +76,20 @@ function joinMaterialTexts(items: AttachedMaterial[]): string {
 }
 
 export default function RaidCreatePage() {
-  const router = useRouter();
   const {
     profile,
-    rooms,
-    createRoomFromRaidSetup,
+    firebaseEnabled,
     soundEnabled,
   } = useAppStore();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [activeRoom, setActiveRoom] = useState<{ roomId: string; inviteToken?: string } | null>(null);
   const [tab, setTab] = useState<'create' | 'join'>('create');
   const [dragging, setDragging] = useState(false);
   const [attachedMaterials, setAttachedMaterials] = useState<AttachedMaterial[]>([]);
   const [materialText, setMaterialText] = useState<string>('');
   const [showNoteEditor, setShowNoteEditor] = useState(false);
+  const [materialsModalOpen, setMaterialsModalOpen] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summarizedInfo, setSummarizedInfo] = useState<{ model: string; bytes: number } | null>(
@@ -108,8 +108,25 @@ export default function RaidCreatePage() {
   const [joinCode, setJoinCode] = useState<string>('');
   const [joinNotice, setJoinNotice] = useState<string | null>(null);
 
-  const [createdRoom, setCreatedRoom] = useState<RaidRoom | null>(null);
-  const [copied, setCopied] = useState(false);
+
+
+  function showRoom(roomId: string, inviteToken?: string) {
+    setActiveRoom({ roomId, inviteToken });
+    window.history.replaceState(null, '', '/raid#room=' + roomId + (inviteToken ? '&invite=' + inviteToken : ''));
+  }
+
+  useEffect(() => {
+    const restore = () => {
+      const hash = new URLSearchParams(window.location.hash.slice(1));
+      const roomId = hash.get('room'), inviteToken = hash.get('invite') ?? undefined;
+      if (roomId && /^[a-f0-9]{32}$/.test(roomId) && (!inviteToken || /^[\w-]{43}$/.test(inviteToken))) setActiveRoom({ roomId, inviteToken });
+      else setActiveRoom(null);
+    };
+    restore();
+    window.addEventListener('hashchange', restore);
+    window.addEventListener('popstate', restore);
+    return () => { window.removeEventListener('hashchange', restore); window.removeEventListener('popstate', restore); };
+  }, []);
 
   const currentSubjectOption =
     SUBJECT_OPTIONS.find((opt) => opt.id === selectedSubject) || SUBJECT_OPTIONS[0];
@@ -377,13 +394,6 @@ export default function RaidCreatePage() {
 
     const finalTitle = resolvedLectureTitle;
 
-    const roomSourceLabel =
-      attachedMaterials.length === 1
-        ? attachedMaterials[0].name
-        : attachedMaterials.length > 1
-        ? `${attachedMaterials[0].name} ほか${attachedMaterials.length - 1}件`
-        : `${finalTitle}_要約ノート`;
-
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 75_000);
 
@@ -393,18 +403,33 @@ export default function RaidCreatePage() {
       formData.append('lectureTitle', finalTitle);
       formData.append('difficulty', difficulty);
       formData.append('format', format);
+      formData.append('timeLimitSec', String(timeLimitSec));
+      formData.append('nickname', profile.nickname);
       for (const m of visionMaterials) {
         formData.append('files', m.file);
       }
 
-      const res = await fetch('/api/generate-quiz', {
+      const { auth } = getFirebaseClient();
+      const token = await getSessionIdToken(auth);
+      const payloadBytes = Array.from(formData.values()).reduce((sum, value) =>
+        sum + (typeof value === 'string' ? new Blob([value]).size : value.size), 0);
+      if (payloadBytes > 4 * 1024 * 1024 - 65536) {
+        setGenerationNotice({ source: 'error', message: '送信内容が大きすぎます。画像を減らすか、資料を軽量なテキストへまとめてください（合計4MB未満）。' });
+        return;
+      }
+      const res = await fetch('/api/rooms/from-materials', {
+        headers: { Authorization: `Bearer ${token}` },
         method: 'POST',
         body: formData,
         signal: controller.signal,
       });
 
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data || !Array.isArray(data.questions) || data.questions.length === 0) {
+      if (res.status === 401 && await resetDemoSession(auth)) {
+        setGenerationNotice({ source: 'error', message: '確認用のログイン情報が無効です。ゲストで入り直してください。' });
+        return;
+      }
+      if (!res.ok || !data || typeof data.roomId !== 'string' || typeof data.inviteToken !== 'string') {
         if ((res.status === 503 || res.status === 429 || res.status === 504) && data?.error) {
           setGenerationNotice({
             source: 'error',
@@ -420,20 +445,7 @@ export default function RaidCreatePage() {
         return;
       }
 
-      const room = createRoomFromRaidSetup({
-        lectureTitle: finalTitle,
-        pdfFileName: roomSourceLabel,
-        difficulty,
-        format,
-        timeLimitSec,
-        customQuestions: data.questions as QuizQuestion[],
-        customKeyPoints: Array.isArray(data.keyPoints) ? data.keyPoints : undefined,
-      });
-      setCreatedRoom(room);
-      setGenerationNotice({
-        source: 'gemini',
-        message: `🤖 Gemini（${data.model || 'AI'}）が資料から${data.questions.length}問（雑魚${DIFFICULTY_META[difficulty].mobCount}・ボス${DIFFICULTY_META[difficulty].bossCount}）を生成しました`,
-      });
+      showRoom(data.roomId, data.inviteToken);
       playSfx('correct', soundEnabled);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
@@ -457,46 +469,20 @@ export default function RaidCreatePage() {
     e.preventDefault();
     playSfx('click', soundEnabled);
     setGenerationNotice(null);
-    const normalized = joinCode.trim().toUpperCase();
-    if (!normalized) {
-      setJoinNotice('ルームコードを入力してください。');
-      playSfx('wrong', soundEnabled);
-      return;
-    }
-    const matched = Object.values(rooms).find(
-      (r) => r.roomCode.toUpperCase() === normalized || r.roomId.toUpperCase() === normalized
-    );
-    if (matched) {
-      setCreatedRoom(matched);
-      setJoinNotice(`ルームコード「${matched.roomCode}」のグループに合流しました！`);
-      playSfx('correct', soundEnabled);
-    } else {
-      setCreatedRoom(null);
-      setJoinNotice(
-        `コード「${normalized}」のグループが見つかりませんでした。先に「グループを作成」から資料を使って作成してください。`
-      );
-      playSfx('wrong', soundEnabled);
-    }
+    try { const path = parseRoomInvite(joinCode, window.location.origin); const url = new URL(path, window.location.origin); showRoom(url.pathname.split('/')[2], new URLSearchParams(url.hash.slice(1)).get('invite') ?? undefined); }
+    catch { setJoinNotice('有効な招待リンク、または参加コードを入力してください。'); }
   };
 
-  const inviteUrl =
-    createdRoom && typeof window !== 'undefined'
-      ? `${window.location.origin}/room/${createdRoom.roomId}`
-      : createdRoom
-      ? `https://slideraid.local/room/${createdRoom.roomId}`
-      : '';
-
-  const handleCopyUrl = async () => {
-    if (!inviteUrl) return;
+  async function openDemoRoom() {
+    if (isBusy) return;
+    setIsGenerating(true); setGenerationNotice(null);
     try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setCopied(true);
-      playSfx('click', soundEnabled);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // ignore
-    }
-  };
+      const room = await createOnlineRoom(resolvedLectureTitle, profile.nickname);
+      showRoom(room.roomId, room.inviteToken);
+    } catch (error) {
+      setGenerationNotice({ source: 'error', message: error instanceof Error ? error.message : 'ルームを作成できませんでした。' });
+    } finally { setIsGenerating(false); }
+  }
 
   return (
     <div className="relative flex min-h-[calc(100vh-58px)] flex-col justify-center overflow-hidden px-4 py-2.5 lg:h-[calc(100vh-58px)] lg:overflow-hidden">
@@ -534,7 +520,7 @@ export default function RaidCreatePage() {
         <div className="rpg-wood-panel p-3 sm:p-3.5">
           <div className="grid gap-3.5 lg:grid-cols-12">
             {/* 左カラム：羊皮紙の作成／参加パネル */}
-            <section className="rpg-parchment space-y-2.5 p-3.5 lg:col-span-7">
+            <section className="rpg-parchment space-y-2.5 p-3.5 lg:col-span-7 lg:max-h-[calc(100vh-148px)] lg:overflow-y-auto">
               {/* タブ切り替え */}
               <div className="grid grid-cols-2 gap-1.5 rounded-xl border-2 border-[#5c3a21] bg-[#3a2211] p-1">
                 <button
@@ -632,111 +618,42 @@ export default function RaidCreatePage() {
                       </div>
                     </div>
 
-                    {/* 追加済みファイル一覧 */}
-                    {attachedMaterials.length > 0 && (
-                      <div className="space-y-1.5 rounded-xl border-2 border-[#7c5c2d] bg-[#fffaf0]/95 p-2.5">
-                        {attachedMaterials.map((item) => (
-                          <div
-                            key={item.id}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-[#d6be96] bg-white px-2.5 py-1.5 text-xs"
-                          >
-                            <div className="flex min-w-0 items-center gap-2">
-                              <FileText className="h-4 w-4 shrink-0 text-emerald-700" />
-                              <span className="truncate font-black text-[#2d1807]">
-                                {item.name}
-                              </span>
-                              <span className="shrink-0 text-[10px] font-bold text-[#694322]">
-                                ({formatBytesLabel(item.sizeBytes)})
-                              </span>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              {item.needsVision ? (
-                                <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-900">
-                                  🖼️ 視覚解析
-                                </span>
-                              ) : (
-                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-black text-emerald-900">
-                                  ⚡ 抽出済 {item.pageCount}p
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveMaterial(item.id)}
-                                aria-label={`${item.name}を削除`}
-                                className="rounded p-0.5 text-[#694322] hover:bg-rose-100 hover:text-rose-800"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    {/* 読み込み済み資料コンパクトバー（クリックで一覧＆テキスト編集モーダルを開く） */}
+                    {(attachedMaterials.length > 0 || materialText.trim()) && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#7c5c2d] bg-[#fff6df] px-3 py-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playSfx('click', soundEnabled);
+                            setMaterialsModalOpen(true);
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left transition-opacity hover:opacity-80"
+                        >
+                          <FileText className="h-4 w-4 shrink-0 text-emerald-700" />
+                          <span className="truncate text-xs font-black text-[#2d1807]">
+                            読み込み済み資料（{attachedMaterials.length}件
+                            {totalOriginalBytes > 0 &&
+                              ` / ${formatBytesLabel(totalOriginalBytes)}`}
+                            ）
+                          </span>
+                          <span className="shrink-0 rounded-md border border-[#7c4d21]/50 bg-white px-2 py-0.5 text-[10px] font-black text-[#5c3a21]">
+                            クリックで確認・削除 ▸
+                          </span>
+                        </button>
 
-                    {/* ハイブリッド軽量まとめテキスト＆任意のAI要点凝縮 */}
-                    {(materialText.trim() || attachedMaterials.length > 0) && (
-                      <div className="space-y-2 rounded-xl border-2 border-[#5c3a21] bg-[#fff6df] p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-xs font-black text-[#2d1807]">
-                            📝 軽量まとめテキスト
-                            {materialText.trim() && (
-                              <span className="ml-1.5 text-[11px] font-bold text-emerald-800">
-                                （{materialText.length.toLocaleString()}文字 / 約
-                                {formatBytesLabel(currentTextBytes)}
-                                {totalOriginalBytes > 0 &&
-                                  ` ← 元${formatBytesLabel(totalOriginalBytes)}`}
-                                ）
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setShowNoteEditor((prev) => !prev)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#7c5c2d] bg-white px-2 py-1 text-[11px] font-black text-[#3a210d] hover:bg-amber-50"
-                            >
-                              {showNoteEditor ? (
-                                <>
-                                  <ChevronUp className="h-3 w-3" />
-                                  閉じる
-                                </>
-                              ) : (
-                                <>
-                                  <ChevronDown className="h-3 w-3" />
-                                  確認・編集
-                                </>
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy || !canSubmit}
-                              onClick={() => void handleSummarizeMaterials()}
-                              className="inline-flex items-center gap-1 rounded-lg border border-amber-700 bg-gradient-to-b from-amber-200 to-amber-400 px-2.5 py-1 text-[11px] font-black text-[#2d1807] shadow-[0_1px_0_#5c3a21] hover:brightness-105 disabled:opacity-50"
-                            >
-                              <Sparkles className="h-3 w-3" />
-                              {isSummarizing
-                                ? '凝縮中...'
-                                : 'AIで重要箇所だけ凝縮（1回）'}
-                            </button>
-                          </div>
-                        </div>
-
-                        {summarizedInfo && (
-                          <p className="text-[11px] font-bold text-emerald-800">
-                            ✅ {summarizedInfo.model} で要点凝縮済み（約
-                            {formatBytesLabel(summarizedInfo.bytes)}）── この軽量ノートから何度でも省トークン出題できます
-                          </p>
-                        )}
-
-                        {showNoteEditor && (
-                          <textarea
-                            value={materialText}
-                            onChange={(e) => setMaterialText(e.target.value)}
-                            rows={6}
-                            placeholder="PDF・PPTXから抽出したテキストや、自分で追記したい試験範囲メモをここに入力・編集できます。"
-                            className="w-full rounded-xl border-2 border-[#7c5c2d] bg-white p-2.5 text-xs font-medium leading-relaxed text-[#2d1807] outline-none focus:border-[#b45309]"
-                          />
-                        )}
+                        <button
+                          type="button"
+                          disabled={isBusy || !canSubmit || !firebaseEnabled}
+                          onClick={() => void handleSummarizeMaterials()}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-700 bg-gradient-to-b from-amber-200 to-amber-400 px-2.5 py-1 text-[10px] font-black text-[#2d1807] shadow-[0_1px_0_#5c3a21] hover:brightness-105 disabled:opacity-50"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          {isSummarizing
+                            ? '凝縮中...'
+                            : summarizedInfo
+                            ? 'AI凝縮済 ✓'
+                            : 'AI要点凝縮'}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -910,11 +827,11 @@ export default function RaidCreatePage() {
                     </div>
                   </div>
 
-                  {/* 資料即時削除・個人情報禁止の注意（1行コンパクト） */}
+                  {/* 資料取り扱い・個人情報禁止の注意（1行コンパクト） */}
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-lg border border-[#7c4d21]/60 bg-amber-50/80 px-2.5 py-1 text-[10px] font-bold text-[#5c3a21]">
                     <span className="inline-flex items-center gap-1 text-[#14532d]">
                       <Trash2 className="h-3 w-3 shrink-0" />
-                      アップロード資料は問題生成後に即削除され保存されません
+                      資料は問題生成のためGeminiへ送信し、生成問題はルーム用に保存します
                     </span>
                     <span className="inline-flex items-center gap-1 text-[#78350f]">
                       <ShieldAlert className="h-3 w-3 shrink-0" />
@@ -936,7 +853,7 @@ export default function RaidCreatePage() {
 
                   <button
                     type="button"
-                    disabled={isBusy || !canSubmit}
+                    disabled={isBusy || !canSubmit || !firebaseEnabled || !!activeRoom}
                     onClick={() => void handleCreateRoom()}
                     className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-2.5 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -956,14 +873,14 @@ export default function RaidCreatePage() {
                 <form onSubmit={handleJoinByCode} className="space-y-3 py-2">
                   <div>
                     <label className="mb-1.5 block text-xs font-black text-[#3a210d]">
-                      仲間のルームコードを入力して合流
+                      仲間の参加コード・招待リンクを入力して合流
                     </label>
                     <input
                       type="text"
                       value={joinCode}
                       onChange={(e) => setJoinCode(e.target.value)}
-                      placeholder="例: 作成済みルームの6文字コード"
-                      className="w-full rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-3.5 py-2.5 font-mono text-sm font-black uppercase tracking-widest text-[#2d1807] outline-none"
+                      placeholder="招待リンク、またはホストが共有した参加コード"
+                      className="w-full rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-3.5 py-2.5 font-mono text-sm font-black text-[#2d1807] outline-none"
                     />
                   </div>
 
@@ -984,165 +901,246 @@ export default function RaidCreatePage() {
               )}
             </section>
 
-            {/* 右カラム：ダークウッドの討伐手配書＆パーティ待機ロビー */}
-            <section className="flex flex-col justify-between rounded-2xl border-2 border-[#a88240] bg-[#1f130a]/90 p-3.5 text-amber-50 lg:col-span-5">
-              {createdRoom ? (
-                <div className="flex h-full flex-col justify-between space-y-2.5">
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="rounded-lg border border-[#f0c96d] bg-emerald-700 px-2.5 py-0.5 text-[11px] font-black text-amber-50">
-                        パーティ編成完了（4/4 OK）
-                      </span>
-                      <span className="text-[10px] font-bold text-amber-200/75">
-                        元資料破棄済み
-                      </span>
-                    </div>
-
-                    {generationNotice && generationNotice.source === 'gemini' && (
-                      <div className="rounded-xl border border-emerald-400/60 bg-emerald-950/70 px-3 py-1.5 text-[11px] font-black text-emerald-200">
-                        {generationNotice.message}
-                      </div>
-                    )}
-
-                    {/* ボス手配書カード（専用ダンジョン背景＋透過ボス立ち絵） */}
-                    <div className="rpg-ribbon-crimson relative overflow-hidden rounded-xl p-2.5">
-                      <Image
-                        src={getBossAssetUrls(createdRoom.boss.style).bgDungeon}
-                        alt=""
-                        fill
-                        sizes="420px"
-                        quality={70}
-                        className="pointer-events-none select-none object-cover opacity-35"
-                      />
-                      <div className="relative z-10 flex items-center justify-between gap-2.5">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[10px] font-black text-amber-200">
-                            討伐対象 ── {createdRoom.boss.title}
-                          </p>
-                          <h2 className="truncate text-base font-black text-white">
-                            {createdRoom.boss.name}
-                          </h2>
-                          <div className="mt-1.5 flex flex-wrap gap-1 text-[10px] font-black">
-                            <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-1.5 py-0.5 text-amber-200">
-                              HP {createdRoom.boss.maxHp.toLocaleString()}
-                            </span>
-                            <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-1.5 py-0.5 text-sky-200">
-                              {DIFFICULTY_META[createdRoom.difficulty].label}（
-                              {createdRoom.questions.length}問）
-                            </span>
-                            <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-1.5 py-0.5 text-emerald-200">
-                              {createdRoom.format === '4choice' ? '4択' : '〇×'}・
-                              {createdRoom.timeLimitSec}秒
-                            </span>
-                          </div>
-                        </div>
-                        <Image
-                          src={getBossAssetUrls(createdRoom.boss.style).boss}
-                          alt={createdRoom.boss.name}
-                          width={68}
-                          height={68}
-                          className="h-16 w-16 shrink-0 object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.7)]"
-                        />
-                      </div>
-                    </div>
-
-                    {/* パーティ待機メンバー */}
-                    <div className="rounded-xl border-2 border-[#7c5c2d] bg-[#2c1a0d] p-2.5">
-                      <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-black text-amber-200">
-                        <Users className="h-3.5 w-3.5" />
-                        出撃パーティ
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <div className="flex items-center justify-between rounded-lg border border-[#f0c96d] bg-[#f8edd4] px-2 py-1 text-[11px] font-black text-[#2d1807]">
-                          <span className="truncate">🧑‍🎓 {profile.nickname}</span>
-                          <span className="ml-1 shrink-0 rounded bg-[#781a1a] px-1.5 py-0.5 text-[9px] text-amber-100">
-                            ホスト
-                          </span>
-                        </div>
-                        {INITIAL_PARTY_BOTS.map((bot) => (
-                          <div
-                            key={bot.id}
-                            className="flex items-center justify-between rounded-lg border border-[#694322] bg-[#3d2513] px-2 py-1 text-[11px] font-bold text-amber-50"
-                          >
-                            <span className="truncate">
-                              {bot.avatarEmoji} {bot.name}
-                            </span>
-                            <span className="ml-1 shrink-0 rounded bg-emerald-600 px-1.5 py-0.5 text-[9px] font-black text-white">
-                              OK
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* QRコード＆ルームコード（羊皮紙ミニプレート） */}
-                    <div className="rpg-parchment flex flex-col items-center gap-2.5 p-2.5 sm:flex-row">
-                      <div className="shrink-0 rounded-xl border-2 border-[#4a2c14] bg-white p-1.5">
-                        <QRCodeSVG
-                          value={inviteUrl || 'https://slideraid.local'}
-                          size={76}
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-1.5 text-center sm:text-left">
-                        <div>
-                          <div className="text-[10px] font-black text-[#694322]">
-                            ルームコード
-                          </div>
-                          <div className="font-mono text-xl font-black tracking-widest text-[#2d1807]">
-                            {createdRoom.roomCode}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleCopyUrl}
-                          className="rpg-btn-gold flex w-full items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-black"
-                        >
-                          {copied ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" />
-                              URLコピー完了
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" />
-                              招待URLをコピー
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* レイドにGO！ */}
+            {/* 右カラム：オンライン集合ロビー */}
+            <section
+              aria-label="グループ集合"
+              className={`min-w-0 rounded-2xl border-2 border-[#a88240] bg-[#1f130a]/90 p-3.5 text-amber-50 lg:col-span-5 lg:max-h-[calc(100vh-160px)] lg:overflow-y-auto ${
+                activeRoom ? 'order-first lg:order-none' : ''
+              }`}
+            >
+              {activeRoom ? (
+                <div className="space-y-3">
+                  <OnlineRoomPanel
+                    key={activeRoom.roomId}
+                    roomId={activeRoom.roomId}
+                    inviteToken={activeRoom.inviteToken}
+                  />
                   <button
                     type="button"
+                    className="text-sm font-bold text-amber-200 underline"
                     onClick={() => {
-                      playSfx('click', soundEnabled);
-                      router.push(`/room/${createdRoom.roomId}`);
+                      setActiveRoom(null);
+                      window.history.replaceState(null, '', '/raid');
                     }}
-                    className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-3 text-base font-black"
                   >
-                    <Swords className="h-5 w-5 text-amber-200" />
-                    レイドにGO！
+                    集合パネルを閉じる
                   </button>
                 </div>
               ) : (
-                <div className="flex h-full flex-col items-center justify-center py-6 text-center">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#f0c96d] bg-[#3a2211] text-3xl shadow-[0_4px_0_#140a04]">
-                    🐉
-                  </div>
-                  <h2 className="mt-3 text-base font-black text-amber-100">
-                    ダンジョン門前で待機中...
-                  </h2>
-                  <p className="mt-1.5 max-w-xs text-xs font-bold leading-relaxed text-amber-200/80">
-                    左の羊皮紙ボードで資料（PDF / PPTX / PNG）をセットして「グループを作成してボスを召喚！」を押すと、ここに討伐手配書と「レイドにGO！」が出現します。
+                <div className="flex h-full flex-col items-center justify-center space-y-3 py-4 text-center">
+                  <Users className="mx-auto h-12 w-12 text-amber-300" />
+                  <h2 className="text-lg font-black">仲間と集合してレイドへ</h2>
+                  <p className="text-xs leading-relaxed text-amber-100">
+                    グループを作成すると、ここにメンバー表・QR・招待リンクが表示されます。最大4人で集合し、全員が揃ったらホストが開始します。
                   </p>
+                  <p className="text-xs text-amber-200">
+                    招待は24時間有効です。開始後の途中参加はできません。
+                  </p>
+                  <p className="text-xs text-amber-200">
+                    画像を含む送信内容は合計4MB未満にしてください。大きな資料はテキストへまとめてから作成してください。
+                  </p>
+                  {!firebaseEnabled && (
+                    <p role="alert" className="text-xs font-bold text-rose-300">
+                      グループの作成・参加にはFirebase認証の設定が必要です。
+                    </p>
+                  )}
+                  {process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true' && (
+                    <div className="space-y-2 rounded-xl border border-sky-400 p-3">
+                      <p className="text-xs">
+                        ローカル確認環境です。AIを使わず、サンプル問題で集合・同期を確認できます。
+                      </p>
+                      <button
+                        type="button"
+                        disabled={isBusy || !firebaseEnabled || !!activeRoom}
+                        onClick={() => void openDemoRoom()}
+                        className="rpg-btn-gold px-4 py-2 text-xs font-black disabled:opacity-50"
+                      >
+                        サンプル確認用グループを作成
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
           </div>
         </div>
       </div>
+      {/* 読み込み済み資料・軽量まとめテキスト確認モーダル */}
+      {materialsModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+          onClick={() => setMaterialsModalOpen(false)}
+        >
+          <div
+            className="rpg-wood-panel max-h-[85vh] w-full max-w-2xl overflow-y-auto p-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="rpg-parchment space-y-4 p-5">
+              <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-2.5">
+                <div>
+                  <span className="text-[11px] font-black text-[#8f1d1d]">
+                    添付済み魔導書一覧
+                  </span>
+                  <h2 className="text-lg font-black text-[#2d1807]">
+                    📂 読み込み済み資料（{attachedMaterials.length}/{MAX_FILES_COUNT}件）
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMaterialsModalOpen(false)}
+                  className="rounded-lg border-2 border-[#4a2c14] bg-white p-1.5 text-[#2d1807]"
+                  aria-label="モーダルを閉じる"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* ファイル一覧 */}
+              {attachedMaterials.length > 0 ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-black text-[#3a210d]">
+                    <span>添付ファイル（合計 {formatBytesLabel(totalOriginalBytes)}）</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        handleClearAllMaterials(e);
+                        setMaterialsModalOpen(false);
+                      }}
+                      className="text-[11px] font-black text-rose-700 underline hover:text-rose-900"
+                    >
+                      すべてクリア
+                    </button>
+                  </div>
+                  <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-xl border-2 border-[#7c5c2d] bg-[#fffaf0] p-2.5">
+                    {attachedMaterials.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[#d6be96] bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <FileText className="h-4 w-4 shrink-0 text-emerald-700" />
+                          <span className="truncate font-black text-[#2d1807]">
+                            {item.name}
+                          </span>
+                          <span className="shrink-0 text-[10px] font-bold text-[#694322]">
+                            ({formatBytesLabel(item.sizeBytes)})
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {item.needsVision ? (
+                            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-900">
+                              🖼️ 視覚解析
+                            </span>
+                          ) : (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-black text-emerald-900">
+                              ⚡ 抽出済 {item.pageCount}p
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMaterial(item.id)}
+                            aria-label={`${item.name}を削除`}
+                            className="rounded p-0.5 text-[#694322] hover:bg-rose-100 hover:text-rose-800"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="rounded-xl border-2 border-dashed border-[#8c6b3f] bg-[#fffaf0] p-4 text-center text-xs font-bold text-[#694322]">
+                  添付されたファイルはありません。
+                </p>
+              )}
+
+              {/* 軽量まとめテキスト＆AI要点凝縮 */}
+              <div className="space-y-2 rounded-xl border-2 border-[#5c3a21] bg-[#fff6df] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-black text-[#2d1807]">
+                    📝 軽量まとめテキスト
+                    {materialText.trim() && (
+                      <span className="ml-1.5 text-[11px] font-bold text-emerald-800">
+                        （{materialText.length.toLocaleString()}文字 / 約
+                        {formatBytesLabel(currentTextBytes)}
+                        {totalOriginalBytes > 0 &&
+                          ` ← 元${formatBytesLabel(totalOriginalBytes)}`}
+                        ）
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowNoteEditor((prev) => !prev)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#7c5c2d] bg-white px-2 py-1 text-[11px] font-black text-[#3a210d] hover:bg-amber-50"
+                    >
+                      {showNoteEditor ? (
+                        <>
+                          <ChevronUp className="h-3 w-3" />
+                          閉じる
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3 w-3" />
+                          確認・編集
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy || !canSubmit || !firebaseEnabled}
+                      onClick={() => void handleSummarizeMaterials()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-700 bg-gradient-to-b from-amber-200 to-amber-400 px-2.5 py-1 text-[11px] font-black text-[#2d1807] shadow-[0_1px_0_#5c3a21] hover:brightness-105 disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      {isSummarizing
+                        ? '凝縮中...'
+                        : 'AIで重要箇所だけ凝縮（1回）'}
+                    </button>
+                  </div>
+                </div>
+
+                {summarizedInfo && (
+                  <p className="text-[11px] font-bold text-emerald-800">
+                    ✅ {summarizedInfo.model} で要点凝縮済み（約
+                    {formatBytesLabel(summarizedInfo.bytes)}）── この軽量ノートから何度でも省トークン出題できます
+                  </p>
+                )}
+
+                {showNoteEditor && (
+                  <textarea
+                    value={materialText}
+                    onChange={(e) => setMaterialText(e.target.value)}
+                    rows={6}
+                    placeholder="PDF・PPTXから抽出したテキストや、自分で追記したい試験範囲メモをここに入力・編集できます。"
+                    className="w-full rounded-xl border-2 border-[#7c5c2d] bg-white p-2.5 text-xs font-medium leading-relaxed text-[#2d1807] outline-none focus:border-[#b45309]"
+                  />
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-4 py-2 text-xs font-black text-[#2d1807] hover:bg-amber-100 disabled:opacity-50"
+                >
+                  ＋ さらに資料を追加
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMaterialsModalOpen(false)}
+                  className="rpg-btn-gold px-6 py-2 text-xs font-black"
+                >
+                  閉じる
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

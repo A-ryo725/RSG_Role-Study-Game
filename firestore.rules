@@ -19,7 +19,33 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
-    // ルーム・回答・正解データの権限は、その機能を実装する段階で追加する。
+    function isRoomMember(roomId) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid))
+        && request.time < get(/databases/$(database)/documents/rooms/$(roomId)).data.expiresAt;
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isRoomMember(roomId);
+      allow list, write: if false;
+      match /members/{uid} {
+        allow read: if isRoomMember(roomId);
+        allow write: if false;
+      }
+      match /turns/{turnId} {
+        allow get: if isRoomMember(roomId)
+          && resource.data.index <= get(/databases/$(database)/documents/rooms/$(roomId)).data.currentTurn;
+        allow list, write: if false;
+        match /answers/{uid} {
+          allow get: if isOwner(uid) && isRoomMember(roomId)
+            && get(/databases/$(database)/documents/rooms/$(roomId)/turns/$(turnId)).data.index
+              <= get(/databases/$(database)/documents/rooms/$(roomId)).data.currentTurn;
+          allow list, write: if false;
+        }
+      }
+    }
+
+    // 招待ハッシュ・正解・利用上限を含む、上記以外の全領域はクライアントに公開しない。
     match /{document=**} {
       allow read, write: if false;
     }
