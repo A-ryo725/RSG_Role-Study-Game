@@ -153,6 +153,10 @@ export default function RaidCreatePage() {
     : 0;
   const canSubmit = Boolean(materialText.trim() || visionMaterials.length > 0);
   const isBusy = isExtracting || isSummarizing || isGenerating;
+  // グループ作成・1人で出撃を押したあと（作成中・作成後）は、講義タイトル・難易度・制限時間を変えられない
+  const settingsLocked = isGenerating || !!activeRoom;
+  const lockedClass = settingsLocked ? 'cursor-not-allowed opacity-60' : '';
+  const lockedTitle = settingsLocked ? '作成中・作成後は変更できません' : undefined;
 
   const autoDetectSubjectFromName = (fileName: string) => {
     const lowerName = fileName.toLowerCase();
@@ -223,7 +227,7 @@ export default function RaidCreatePage() {
     if (accepted.length === 0) return;
 
     if (attachedMaterials.length === 0) {
-      autoDetectSubjectFromName(accepted[0].name);
+      if (!settingsLocked) autoDetectSubjectFromName(accepted[0].name);
     }
 
     setGenerationNotice(null);
@@ -749,11 +753,13 @@ export default function RaidCreatePage() {
                           <button
                             key={opt.id}
                             type="button"
+                            disabled={settingsLocked}
+                            title={lockedTitle}
                             onClick={() => {
                               setSelectedSubject(opt.id);
                               playSfx('click', soundEnabled);
                             }}
-                            className={`rounded-xl border-2 px-2 py-1.5 text-left transition-all ${
+                            className={`rounded-xl border-2 px-2 py-1.5 text-left transition-all ${lockedClass} ${
                               selected
                                 ? 'border-[#3a210d] bg-gradient-to-b from-amber-300 to-amber-400 shadow-[0_2px_0_#3a210d] -translate-y-0.5'
                                 : 'border-[#8f6a3b] bg-[#fffaf0] hover:bg-amber-50'
@@ -776,8 +782,10 @@ export default function RaidCreatePage() {
                         type="text"
                         value={customTitle}
                         onChange={(e) => setCustomTitle(e.target.value)}
+                        disabled={settingsLocked}
+                        title={lockedTitle}
                         placeholder="科目名を入力（例: 線形代数、統計学、英語など）"
-                        className="w-full rounded-xl border-2 border-[#5c3a21] bg-white px-3 py-1.5 text-xs font-bold text-[#2d1807] outline-none focus:border-[#b45309]"
+                        className={`w-full rounded-xl border-2 border-[#5c3a21] bg-white px-3 py-1.5 text-xs font-bold text-[#2d1807] outline-none focus:border-[#b45309] ${lockedClass}`}
                       />
                     )}
 
@@ -812,7 +820,7 @@ export default function RaidCreatePage() {
                   {/* 3. 難易度カード */}
                   <div>
                     <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
-                      3. 難易度（問題数・ボスHP倍率）
+                      3. 難易度（問題数）
                     </label>
                     <div className="grid grid-cols-3 gap-2">
                       {(['easy', 'normal', 'hard'] as Difficulty[]).map((key) => {
@@ -822,11 +830,13 @@ export default function RaidCreatePage() {
                           <button
                             key={key}
                             type="button"
+                            disabled={settingsLocked}
+                            title={lockedTitle}
                             onClick={() => {
                               setDifficulty(key);
                               playSfx('click', soundEnabled);
                             }}
-                            className={`rounded-xl border-2 px-2.5 py-1.5 text-left transition-all ${
+                            className={`rounded-xl border-2 px-2.5 py-1.5 text-left transition-all ${lockedClass} ${
                               selected
                                 ? 'border-[#3a210d] bg-gradient-to-b from-amber-300 to-amber-400 shadow-[0_2px_0_#3a210d] -translate-y-0.5'
                                 : 'border-[#8f6a3b] bg-[#fffaf0] hover:bg-amber-50'
@@ -888,11 +898,13 @@ export default function RaidCreatePage() {
                           <button
                             key={sec}
                             type="button"
+                            disabled={settingsLocked}
+                            title={lockedTitle}
                             onClick={() => {
                               setTimeLimitSec(sec);
                               playSfx('click', soundEnabled);
                             }}
-                            className={`rounded-xl border-2 py-1.5 text-xs font-black ${
+                            className={`rounded-xl border-2 py-1.5 text-xs font-black ${lockedClass} ${
                               timeLimitSec === sec
                                 ? 'border-[#3a210d] bg-emerald-300 text-[#14532d] shadow-[0_2px_0_#3a210d]'
                                 : 'border-[#8f6a3b] bg-[#fffaf0] text-[#4a2c14]'
