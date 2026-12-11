@@ -25,6 +25,7 @@ import { useAppStore } from '@/lib/appStore';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { AuthForm } from '@/components/AuthForm';
+import { PanoramaBackground } from '@/components/PanoramaBackground';
 import { RanchMonster } from '@/types';
 
 interface ExamSchedule {
@@ -278,15 +279,8 @@ function HomePageContent() {
   };
   return (
     <div className="relative flex min-h-[calc(100vh-58px)] flex-col justify-between overflow-hidden lg:h-[calc(100vh-58px)] lg:overflow-hidden">
-      <Image
-        src="/images/bg-home-fantasy.jpg"
-        alt=""
-        fill
-        priority
-        sizes="100vw"
-        quality={78}
-        className="pointer-events-none select-none object-cover"
-      />
+      {/* 右から左へゆっくり流れる背景 */}
+      <PanoramaBackground />
       {/* 自然背景の視認性を高める柔らかな上下シェード */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/35 via-transparent to-slate-950/55" />
 
