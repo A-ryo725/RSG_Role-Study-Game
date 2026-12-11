@@ -21,7 +21,8 @@ export async function POST(request: Request) {
   if (rateError) return rateError;
 
   try {
-    const result = await generateMaterialQuiz(await request.formData());
+    // 1人用バトルは段階(stage)・問題数(count)・出題済み問題(excludePrompts)を指定して分割生成する
+    const result = await generateMaterialQuiz(await request.formData(), { allowBatchOptions: true });
     if (result instanceof Response) return result;
     return NextResponse.json(result);
   } catch (err) {

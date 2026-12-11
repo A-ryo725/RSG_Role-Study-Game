@@ -18,7 +18,39 @@ import {
 import { AnswerFormat, Difficulty } from '@/types';
 
 
-export async function generateMaterialQuiz(formData: FormData) {
+function parseExcludePrompts(value: FormDataEntryValue | null): string[] {
+  if (typeof value !== 'string' || !value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((p): p is string => typeof p === 'string')
+      .map((p) => p.trim().slice(0, 200))
+      .filter(Boolean)
+      .slice(0, 60);
+  } catch {
+    return [];
+  }
+}
+
+/** 1人用バトルの分割生成用。指定がなければ従来どおり難易度ごとの構成で作る。 */
+function parseBatchOptions(formData: FormData) {
+  const stageField = formData.get('stage');
+  if (stageField !== 'mob' && stageField !== 'boss') return {};
+  const countField = formData.get('count');
+  const parsedCount =
+    typeof countField === 'string' && countField.trim() !== '' ? Math.round(Number(countField)) : NaN;
+  return {
+    stage: stageField as 'mob' | 'boss',
+    count: Number.isFinite(parsedCount) ? Math.min(10, Math.max(1, parsedCount)) : 10,
+    excludePrompts: parseExcludePrompts(formData.get('excludePrompts')),
+  };
+}
+
+export async function generateMaterialQuiz(
+  formData: FormData,
+  options: { allowBatchOptions?: boolean } = {}
+) {
   const rawMaterialText = String(formData.get('materialText') || '').trim();
   const lectureTitle = sanitizeLectureTitle(formData.get('lectureTitle'));
   const difficulty = (formData.get('difficulty') as Difficulty) || 'normal';
@@ -96,6 +128,7 @@ export async function generateMaterialQuiz(formData: FormData) {
     lectureTitle,
     difficulty,
     format,
+    ...(options.allowBatchOptions ? parseBatchOptions(formData) : {}),
   });
 
   return result;

@@ -1,10 +1,84 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BattleMotion, BossStyle } from '@/types';
-import { ProceduralMobEnemy, ProceduralVoxelBoss } from './GlbOrFallback';
+import { MOB_DEFEAT_VANISH_MS, ProceduralMobEnemy, ProceduralVoxelBoss } from './GlbOrFallback';
+import { BATTLE_CAMERA, BATTLE_CAMERA_FOV } from './battleCamera';
+
+/** 敵の足元の暗い影（円）の濃さ */
+const FOOT_SHADOW_OPACITY = 0.65;
+
+/**
+ * 敵の足元の暗い影。雑魚を倒したら本体と同じ時間で薄くして消す。
+ * 次の雑魚（motion が idle に戻る）やボスでは元の濃さで出す。
+ */
+function EnemyFootShadow({ fading }: { fading: boolean }) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const matRef = useRef<THREE.MeshBasicMaterial>(null);
+  const startRef = useRef<number | null>(null);
+
+  useFrame((state) => {
+    const mesh = meshRef.current;
+    const mat = matRef.current;
+    if (!mesh || !mat) return;
+    if (!fading) {
+      startRef.current = null;
+      mat.opacity = FOOT_SHADOW_OPACITY;
+      mesh.visible = true;
+      return;
+    }
+    const t = state.clock.elapsedTime;
+    if (startRef.current === null) startRef.current = t;
+    const k = Math.min(1, ((t - startRef.current) * 1000) / MOB_DEFEAT_VANISH_MS);
+    mat.opacity = FOOT_SHADOW_OPACITY * (1 - k);
+    mesh.visible = k < 1;
+  });
+
+  return (
+    <mesh ref={meshRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+      <circleGeometry args={[1.5, 28]} />
+      <meshBasicMaterial
+        ref={matRef}
+        color="#090b14"
+        transparent
+        opacity={FOOT_SHADOW_OPACITY}
+      />
+    </mesh>
+  );
+}
+
+/** 雑魚↔ボスでカメラが移るときの速さ（大きいほど速い。約0.5秒でほぼ着く） */
+const CAMERA_EASE_PER_SEC = 7;
+
+/**
+ * 敵の中心の高さを見るカメラ（雑魚・ボスで位置が違う）。
+ * 最初のフレームはその場で合わせ、敵が入れ替わったときはなめらかに移す。
+ */
+function BattleCameraRig({ stage }: { stage: 'mob' | 'boss' }) {
+  const camera = useThree((s) => s.camera);
+  const lookAtRef = useRef<THREE.Vector3 | null>(null);
+  const goalPos = useMemo(() => new THREE.Vector3(), []);
+  const goalLook = useMemo(() => new THREE.Vector3(), []);
+
+  useFrame((_, delta) => {
+    const pose = BATTLE_CAMERA[stage];
+    goalPos.set(...pose.position);
+    goalLook.set(...pose.target);
+    if (!lookAtRef.current) {
+      lookAtRef.current = goalLook.clone();
+      camera.position.copy(goalPos);
+    } else {
+      const k = 1 - Math.exp(-delta * CAMERA_EASE_PER_SEC);
+      camera.position.lerp(goalPos, k);
+      lookAtRef.current.lerp(goalLook, k);
+    }
+    camera.lookAt(lookAtRef.current);
+  });
+
+  return null;
+}
 
 function HitMagicCubes({ active }: { active: boolean }) {
   const groupRef = useRef<THREE.Group>(null);
@@ -161,12 +235,6 @@ function DungeonPillarsAndFloor() {
         />
       </mesh>
 
-      {/* 敵足元の影リング */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-        <circleGeometry args={[1.5, 28]} />
-        <meshBasicMaterial color="#090b14" transparent opacity={0.65} />
-      </mesh>
-
       {/* 石柱 + 松明 */}
       {pillars.map(([x, y, z], idx) => {
         const inward = x < 0 ? 0.52 : -0.52;
@@ -207,17 +275,25 @@ function DungeonPillarsAndFloor() {
 
 export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   stage,
+  enemyKey,
   bossStyle,
   bossColor,
   accentColor,
   motion,
 }: {
   stage: 'mob' | 'boss';
+  // 敵が入れ替わるたびに変わるキー（雑魚を作り直す）
+  enemyKey: string;
   bossStyle: BossStyle;
   bossColor: string;
   accentColor: string;
   motion: BattleMotion;
 }) {
+  // カメラの初期値（作るときだけ使う。以降の動きは BattleCameraRig が決める）
+  const [initialCamera] = useState(() => ({
+    position: [...BATTLE_CAMERA[stage].position] as [number, number, number],
+    fov: BATTLE_CAMERA_FOV,
+  }));
   return (
     <div
       className={`h-full w-full ${motion === 'hit' ? 'animate-shake-hit' : ''}`}
@@ -226,8 +302,9 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
         shadows
         dpr={[1, 1.25]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
-        camera={{ position: [0, 2.35, 7.1], fov: 42 }}
+        camera={initialCamera}
       >
+        <BattleCameraRig stage={stage} />
         <color attach="background" args={['#121423']} />
         <fog attach="fog" args={['#121423', 6.5, 16]} />
 
@@ -243,9 +320,11 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
         <pointLight position={[3.5, 2.6, 1]} intensity={1.2} color="#fb923c" distance={8} />
 
         <DungeonPillarsAndFloor />
+        {/* 敵足元の影（雑魚撃破で本体といっしょに消す。ボスはそのまま） */}
+        <EnemyFootShadow fading={stage === 'mob' && motion === 'defeat'} />
 
         {stage === 'mob' ? (
-          <ProceduralMobEnemy color={bossColor} motion={motion} />
+          <ProceduralMobEnemy key={enemyKey} color={bossColor} motion={motion} />
         ) : (
           <ProceduralVoxelBoss
             style={bossStyle}

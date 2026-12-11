@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   ChevronDown,
   ChevronUp,
@@ -12,6 +13,7 @@ import {
   KeyRound,
   ShieldAlert,
   Sparkles,
+  Swords,
   Trash2,
   Users,
   X,
@@ -24,6 +26,8 @@ import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { useAppStore } from '@/lib/appStore';
 import { playSfx } from '@/lib/sound';
 import { AnswerFormat, BossStyle, Difficulty } from '@/types';
+import { BATTLE_PLANS, planGenerationBatches } from '@/lib/battle/progress';
+import { generateAllQuestions, QuizGenerationError } from '@/lib/quizBatchGeneration';
 
 import { getFirebaseClient } from '@/lib/firebase/client';
 import { getSessionIdToken, resetDemoSession } from '@/lib/firebase/auth';
@@ -80,7 +84,9 @@ export default function RaidCreatePage() {
     profile,
     firebaseEnabled,
     soundEnabled,
+    createRoomFromRaidSetup,
   } = useAppStore();
+  const router = useRouter();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [activeRoom, setActiveRoom] = useState<{ roomId: string; inviteToken?: string } | null>(null);
@@ -101,6 +107,7 @@ export default function RaidCreatePage() {
   const [format, setFormat] = useState<AnswerFormat>('4choice');
   const [timeLimitSec, setTimeLimitSec] = useState<10 | 15 | 20>(15);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [soloProgress, setSoloProgress] = useState<{ done: number; total: number } | null>(null);
   const [generationNotice, setGenerationNotice] = useState<{
     source: 'gemini' | 'error' | 'info';
     message: string;
@@ -465,6 +472,78 @@ export default function RaidCreatePage() {
     }
   };
 
+  // 1人用（NPCと協力）：問題を段階ごとに分けて全部作ってから、バトル画面へ進む
+  const handleStartSolo = async () => {
+    if (isBusy) return;
+    if (!canSubmit) {
+      setGenerationNotice({
+        source: 'error',
+        message: '⚠️ 先に講義資料（PDF / PPTX / PNG）を添付するか、まとめテキストを入力してください。',
+      });
+      return;
+    }
+
+    playSfx('click', soundEnabled);
+    setGenerationNotice(null);
+    setIsGenerating(true);
+
+    const finalTitle = resolvedLectureTitle;
+    const sourceLabel =
+      attachedMaterials.length === 1
+        ? attachedMaterials[0].name
+        : attachedMaterials.length > 1
+        ? `${attachedMaterials[0].name} ほか${attachedMaterials.length - 1}件`
+        : `${finalTitle}_要約ノート`;
+    const visionFiles = visionMaterials.map((m) => m.file);
+    const buildFormData = (
+      batch: { stage: 'mob' | 'boss'; count: number },
+      excludePrompts: string[]
+    ): FormData => {
+      const fd = new FormData();
+      fd.append('materialText', materialText);
+      fd.append('lectureTitle', finalTitle);
+      fd.append('difficulty', difficulty);
+      fd.append('format', format);
+      fd.append('stage', batch.stage);
+      fd.append('count', String(batch.count));
+      fd.append('excludePrompts', JSON.stringify(excludePrompts));
+      for (const file of visionFiles) fd.append('files', file);
+      return fd;
+    };
+
+    try {
+      const result = await generateAllQuestions({
+        batches: planGenerationBatches(BATTLE_PLANS[difficulty]),
+        buildFormData,
+        onProgress: (done, total) => setSoloProgress({ done, total }),
+      });
+      const room = createRoomFromRaidSetup({
+        lectureTitle: finalTitle,
+        pdfFileName: sourceLabel,
+        difficulty,
+        format,
+        timeLimitSec,
+        customQuestions: result.questions,
+        customKeyPoints: result.keyPoints.length > 0 ? result.keyPoints : undefined,
+        customRanchWords: result.ranchWords,
+      });
+      playSfx('correct', soundEnabled);
+      router.push(`/room/${room.roomId}`);
+    } catch (err) {
+      const reason =
+        err instanceof QuizGenerationError && typeof err.reason === 'string'
+          ? err.reason
+          : '通信エラーまたは時間切れ';
+      setGenerationNotice({
+        source: 'error',
+        message: `⚠️ クイズ生成に失敗しました（${reason}）。少し時間をおいて再度お試しください。`,
+      });
+    } finally {
+      setIsGenerating(false);
+      setSoloProgress(null);
+    }
+  };
+
   const handleJoinByCode = (e: React.FormEvent) => {
     e.preventDefault();
     playSfx('click', soundEnabled);
@@ -760,7 +839,7 @@ export default function RaidCreatePage() {
                               {key === 'hard' && <Flame className="h-3.5 w-3.5 text-rose-600" />}
                             </div>
                             <p className="mt-0.5 text-[10px] font-bold text-[#5c3a21]">
-                              {meta.questionCount}問（雑魚{meta.mobCount}・ボス{meta.bossCount}） / HP×{meta.hpMultiplier}
+                              {meta.desc}
                             </p>
                           </button>
                         );
@@ -859,7 +938,9 @@ export default function RaidCreatePage() {
                   >
                     <Users className="h-4 w-4 text-amber-200" />
                     {isGenerating
-                      ? '🤖 Geminiが資料を解析・クイズ生成中...'
+                      ? soloProgress
+                        ? `🤖 1人用の問題を作成中...（${soloProgress.done}/${soloProgress.total}）`
+                        : '🤖 Geminiが資料を解析・クイズ生成中...'
                       : isExtracting
                       ? '⚡ 資料からテキスト抽出中...'
                       : isSummarizing
@@ -867,6 +948,16 @@ export default function RaidCreatePage() {
                       : canSubmit
                       ? 'グループを作成してボスを召喚！'
                       : '先にファイル（PDF / PPTX / PNG）を添付してください'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isBusy || !canSubmit || !!activeRoom}
+                    onClick={() => void handleStartSolo()}
+                    className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2 text-xs font-black disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Swords className="h-4 w-4" />
+                    1人で出撃（NPCの仲間と協力・3Dバトル）
                   </button>
                 </div>
               ) : (

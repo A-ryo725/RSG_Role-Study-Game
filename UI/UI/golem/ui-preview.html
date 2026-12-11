@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ゴーレム専用バトルUIプレビュー - SlideRaid</title>
+  <style>
+    :root {
+      --primary: #475569;
+      --secondary: #22d3ee;
+      --frame: #0284c7;
+      --hp-start: #0284c7;
+      --hp-end: #22d3ee;
+      --badge-bg: #1e293b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Meiryo', sans-serif;
+      background: #09111a;
+      color: #f0f9ff;
+      min-height: 100vh;
+      padding: 14px;
+    }
+    .shell {
+      max-width: 980px;
+      margin: 0 auto;
+      border: 4px solid #38bdf8;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #0f172a;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.75);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+      border-bottom: 3px solid #38bdf8;
+    }
+    .toolbar-title { font-size: 14px; font-weight: 900; color: #e0f2fe; }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .btn {
+      cursor: pointer;
+      border: 2px solid #0f172a;
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 900;
+      background: #e0f2fe;
+      color: #0f172a;
+      box-shadow: 0 3px 0 #0f172a;
+    }
+    .btn.active { background: #22d3ee; color: #082f49; }
+    .btn.hit { background: #0284c7; color: #fff; }
+    .arena {
+      position: relative;
+      height: 360px;
+      background: url('./bg-dungeon.jpg') center/cover no-repeat;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px;
+      overflow: hidden;
+    }
+    .arena::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(8,20,34,0.45) 0%, rgba(8,20,34,0.1) 50%, rgba(8,20,34,0.68) 100%);
+      pointer-events: none;
+    }
+    .arena.shake { animation: shake 0.35s ease; }
+    @keyframes shake {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-7px, 4px); }
+      50% { transform: translate(7px, -4px); }
+      75% { transform: translate(-4px, 2px); }
+    }
+    .hud-top { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .skew-tag {
+      transform: skewX(-10deg);
+      border: 2.5px solid #0f172a;
+      border-radius: 8px;
+      padding: 5px 14px;
+      font-size: 12px;
+      font-weight: 900;
+      box-shadow: 0 3px 0 #0f172a;
+    }
+    .skew-tag span { display: block; transform: skewX(10deg); }
+    .battle-tag { background: var(--badge-bg); color: #e0f2fe; border-color: var(--secondary); }
+    .combo-tag { background: var(--secondary); color: #082f49; }
+    .stage-center { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; }
+    .char-wrap { position: relative; display: flex; align-items: center; justify-content: center; animation: floatY 3s ease-in-out infinite; }
+    @keyframes floatY {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .char-img-fallback {
+      width: 196px;
+      height: 196px;
+      object-fit: contain;
+      border-radius: 26px;
+      border: 4px solid var(--secondary);
+      background: #ffffff;
+      box-shadow: 0 8px 0 rgba(15, 23, 42, 0.85), 0 0 28px rgba(34, 211, 238, 0.45);
+      padding: 6px;
+    }
+    .char-canvas {
+      max-height: 215px;
+      max-width: 240px;
+      filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.75));
+    }
+    .dmg-pop {
+      position: absolute;
+      top: 10px;
+      right: -30px;
+      background: #cffafe;
+      color: #0c4a6e;
+      border: 3px solid #0f172a;
+      border-radius: 12px;
+      padding: 4px 12px;
+      font-size: 20px;
+      font-weight: 900;
+      box-shadow: 0 4px 0 #0f172a;
+      display: none;
+    }
+    .dmg-pop.show { display: block; }
+    .hp-box {
+      position: relative;
+      z-index: 2;
+      max-width: 580px;
+      width: 100%;
+      margin: 0 auto;
+      background: rgba(15, 23, 42, 0.9);
+      border: 2.5px solid var(--secondary);
+      border-radius: 12px;
+      padding: 8px 12px;
+    }
+    .hp-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 900; margin-bottom: 5px; }
+    .hp-track { position: relative; height: 15px; border-radius: 999px; background: #1e293b; border: 2px solid #0f172a; overflow: hidden; }
+    .hp-trail { position: absolute; inset: 0 auto 0 0; background: #e0f2fe; transition: width 0.55s ease; }
+    .hp-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--hp-start), var(--hp-end)); transition: width 0.2s ease; }
+    .party-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      padding: 10px 14px;
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border-top: 3px solid #38bdf8;
+      border-bottom: 3px solid #38bdf8;
+    }
+    .ally {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 2px solid #475569;
+      border-radius: 10px;
+      background: #172033;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 900;
+    }
+    .ally.self { background: #e0f2fe; color: #0f172a; border-color: #22d3ee; }
+    .quiz-board {
+      background-color: #162030;
+      background-image:
+        linear-gradient(45deg, #1d2a3f 25%, transparent 25%),
+        linear-gradient(-45deg, #1d2a3f 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1d2a3f 75%),
+        linear-gradient(-45deg, transparent 75%, #1d2a3f 75%);
+      background-size: 32px 32px;
+      background-position: 0 0, 0 16px, 16px -16px, -16px 0;
+      padding: 14px;
+    }
+    .question-card {
+      background: #ffffff;
+      color: #0f172a;
+      border: 3px solid #0f172a;
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 4px 0 #0f172a;
+      margin-bottom: 12px;
+    }
+    .question-meta { font-size: 11px; font-weight: 900; color: #0369a1; margin-bottom: 4px; }
+    .question-text { font-size: 15px; font-weight: 900; line-height: 1.45; }
+    .choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .choice {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: 3px solid #0f172a;
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 13px;
+      font-weight: 900;
+      color: #fff;
+      text-align: left;
+      box-shadow: 0 4px 0 #0f172a;
+    }
+    .choice:active { transform: translateY(3px); box-shadow: 0 1px 0 #0f172a; }
+    .c0 { background: #ef4444; }
+    .c1 { background: #0ea5e9; }
+    .c2 { background: #10b981; }
+    .c3 { background: #facc15; color: #0f172a; }
+    .num {
+      width: 26px; height: 26px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: #fff; color: #0f172a;
+      border: 2px solid #0f172a; border-radius: 7px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="toolbar">
+      <div class="toolbar-title">💎 結晶要塞 UI：パケット詰まり鉄壁ゴーレム（ねっとわーくん）</div>
+      <div class="btn-group">
+        <button class="btn active" id="btn-boss" onclick="setMode('boss')">⚔️ ボス姿（バトル）</button>
+        <button class="btn" id="btn-chibi" onclick="setMode('chibi')">✨ ゆるキャラ（牧場・浄化後）</button>
+        <button class="btn hit" onclick="triggerHit()">💥 攻撃ヒット演出</button>
+        <button class="btn" onclick="resetHp()">🔄 HPリセット</button>
+      </div>
+    </div>
+
+    <div class="arena" id="arena">
+      <div class="hud-top">
+        <div class="skew-tag battle-tag"><span>BATTLE 4/5 • 結晶要塞 BOSS</span></div>
+        <div class="skew-tag combo-tag"><span>⚡ <b id="comboNum">3</b> COMBO</span></div>
+      </div>
+
+      <div class="stage-center">
+        <div class="char-wrap">
+          <img id="charImg" class="char-img-fallback" src="./boss.jpg" alt="鉄壁ゴーレム" />
+          <canvas id="charCanvas" class="char-canvas" style="display:none;"></canvas>
+          <div class="dmg-pop" id="dmgPop">-840!</div>
+        </div>
+      </div>
+
+      <div class="hp-box">
+        <div class="hp-head">
+          <span id="enemyLabel">💎 輻輳制御の守護者：パケット詰まり鉄壁ゴーレム</span>
+          <span id="hpText">3,360 / 4,200</span>
+        </div>
+        <div class="hp-track">
+          <div class="hp-trail" id="hpTrail" style="width: 80%;"></div>
+          <div class="hp-fill" id="hpFill" style="width: 80%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="party-strip">
+      <div class="ally self">🧑‍🎓 あなた (1.1s)</div>
+      <div class="ally">⚔️ ケンジ (1.9s)</div>
+      <div class="ally">🪄 サクラ (2.2s)</div>
+      <div class="ally">🛡️ タロウ (2.7s)</div>
+    </div>
+
+    <div class="quiz-board">
+      <div class="question-card">
+        <div class="question-meta">ネットワーク • スライド p.6（選択肢を押すと攻撃テストできます）</div>
+        <div class="question-text">TCPの3ウェイハンドシェイクにおけるパケットの正しい送受信順序は？</div>
+      </div>
+      <div class="choices">
+        <button class="choice c0" onclick="answerQuiz(true)"><span class="num">1</span>SYN → SYN/ACK → ACK</button>
+        <button class="choice c1" onclick="answerQuiz(false)"><span class="num">2</span>ACK → SYN → FIN</button>
+        <button class="choice c2" onclick="answerQuiz(false)"><span class="num">3</span>FIN → ACK → SYN</button>
+        <button class="choice c3" onclick="answerQuiz(false)"><span class="num">4</span>SYN → RST → ACK</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const maxHp = 4200;
+    let hp = 3360;
+    let combo = 3;
+
+    function renderCharacter(src) {
+      const img = document.getElementById('charImg');
+      const canvas = document.getElementById('charCanvas');
+      img.src = src; img.style.display = 'block'; canvas.style.display = 'none';
+      const probe = new Image();
+      probe.onload = function () {
+        try {
+          const w = 360, h = 360;
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(probe, 0, 0, w, h);
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          const visited = new Uint8Array(w * h);
+          const stack = [0, w - 1, (h - 1) * w, h * w - 1];
+          const isNearWhite = (idx) => d[idx] > 236 && d[idx + 1] > 236 && d[idx + 2] > 236;
+          while (stack.length) {
+            const p = stack.pop();
+            if (visited[p]) continue;
+            visited[p] = 1;
+            const i = p * 4;
+            if (!isNearWhite(i)) continue;
+            d[i + 3] = 0;
+            const x = p % w, y = (p / w) | 0;
+            if (x > 0) stack.push(p - 1);
+            if (x < w - 1) stack.push(p + 1);
+            if (y > 0) stack.push(p - w);
+            if (y < h - 1) stack.push(p + w);
+          }
+          ctx.putImageData(imgData, 0, 0);
+          img.style.display = 'none'; canvas.style.display = 'block';
+        } catch (e) {}
+      };
+      probe.src = src;
+    }
+
+    function setMode(mode) {
+      document.getElementById('btn-boss').classList.toggle('active', mode === 'boss');
+      document.getElementById('btn-chibi').classList.toggle('active', mode === 'chibi');
+      document.getElementById('enemyLabel').textContent = mode === 'boss'
+        ? '💎 輻輳制御の守護者：パケット詰まり鉄壁ゴーレム'
+        : '✨ 浄化後（牧場）：ねっとわーくん';
+      renderCharacter(mode === 'boss' ? './boss.jpg' : './chibi.jpg');
+    }
+
+    function updateHpUI() {
+      const pct = Math.max(0, Math.round((hp / maxHp) * 100));
+      document.getElementById('hpFill').style.width = pct + '%';
+      setTimeout(() => { document.getElementById('hpTrail').style.width = pct + '%'; }, 280);
+      document.getElementById('hpText').textContent = hp.toLocaleString() + ' / ' + maxHp.toLocaleString();
+      document.getElementById('comboNum').textContent = combo;
+    }
+
+    function triggerHit() {
+      const arena = document.getElementById('arena');
+      const pop = document.getElementById('dmgPop');
+      arena.classList.remove('shake');
+      void arena.offsetWidth;
+      arena.classList.add('shake');
+      hp = Math.max(0, hp - 840);
+      combo += 1;
+      pop.textContent = '-840!';
+      pop.classList.add('show');
+      setTimeout(() => pop.classList.remove('show'), 750);
+      updateHpUI();
+      if (hp === 0) setTimeout(() => setMode('chibi'), 450);
+    }
+
+    function answerQuiz(isCorrect) {
+      if (isCorrect) triggerHit();
+      else alert('不正解！ここは「SYN → SYN/ACK → ACK」の3段階が正解です！');
+    }
+
+    function resetHp() {
+      hp = maxHp; combo = 1;
+      setMode('boss');
+      updateHpUI();
+    }
+
+    renderCharacter('./boss.jpg');
+  </script>
+</body>
+</html>

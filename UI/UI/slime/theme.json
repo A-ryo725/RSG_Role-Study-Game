@@ -1,0 +1,22 @@
+{
+  "id": "slime",
+  "bossName": "仮想記憶・大魔導スライム",
+  "bossTitle": "スラッシングの魔物",
+  "chibiName": "かそうちゃん",
+  "attribute": "💧 水・魔導属性",
+  "lectureSample": "オペレーティングシステム：仮想記憶とプロセス",
+  "maxHp": 3200,
+  "colors": {
+    "primary": "#0ea5e9",
+    "secondary": "#fde047",
+    "frame": "#0369a1",
+    "hpStart": "#0284c7",
+    "hpEnd": "#38bdf8",
+    "badgeBg": "#075985"
+  },
+  "assets": {
+    "boss": "slime/boss.jpg",
+    "chibi": "slime/chibi.jpg",
+    "bgDungeon": "slime/bg-dungeon.jpg"
+  }
+}

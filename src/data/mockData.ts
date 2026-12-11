@@ -11,6 +11,7 @@ import {
   UserProfile,
 } from '@/types';
 import { BOSS_THEMES } from '@/lib/bossAssets';
+import { BATTLE_PLANS } from '@/lib/battle/progress';
 
 export const INITIAL_PROFILE: UserProfile = {
   uid: 'anon-2026-a8f3c',
@@ -47,45 +48,37 @@ export const INITIAL_HELPER_ITEMS: HelperItem[] = [
   },
 ];
 
+const DIFFICULTY_LABELS: Record<Difficulty, { label: string; badge: string }> = {
+  easy: { label: 'やさしい', badge: '入門・ウォームアップ' },
+  normal: { label: 'ふつう', badge: '標準レイド' },
+  hard: { label: '鬼', badge: '高難度・単位防衛戦' },
+};
+
+function buildDifficultyMeta(key: Difficulty) {
+  const plan = BATTLE_PLANS[key];
+  return {
+    ...DIFFICULTY_LABELS[key],
+    questionCount: plan.mobStageQuestions,
+    mobCount: plan.mobCount,
+    bossHp: plan.bossHp,
+    desc: `全${plan.mobStageQuestions}問＋予備${plan.bossStageQuestions}（雑魚${plan.mobCount}体・ボス体力${plan.bossHp}）`,
+  };
+}
+
 export const DIFFICULTY_META: Record<
   Difficulty,
   {
     label: string;
     questionCount: number;
     mobCount: number;
-    bossCount: number;
-    hpMultiplier: number;
+    bossHp: number;
     badge: string;
     desc: string;
   }
 > = {
-  easy: {
-    label: 'やさしい',
-    questionCount: 3,
-    mobCount: 1,
-    bossCount: 2,
-    hpMultiplier: 0.8,
-    badge: '入門・ウォームアップ',
-    desc: '全3問（雑魚1・ボス2） / ボスHP 0.8倍・基礎概念の確認向け',
-  },
-  normal: {
-    label: 'ふつう',
-    questionCount: 6,
-    mobCount: 2,
-    bossCount: 4,
-    hpMultiplier: 1.0,
-    badge: '標準レイド',
-    desc: '全6問（雑魚2・ボス4） / ボスHP 1.0倍・テスト前の標準演習向け',
-  },
-  hard: {
-    label: '鬼',
-    questionCount: 9,
-    mobCount: 3,
-    bossCount: 6,
-    hpMultiplier: 1.35,
-    badge: '高難度・単位防衛戦',
-    desc: '全9問（雑魚3・ボス6） / ボスHP 1.35倍・引っ掛け問題＆重厚ボス',
-  },
+  easy: buildDifficultyMeta('easy'),
+  normal: buildDifficultyMeta('normal'),
+  hard: buildDifficultyMeta('hard'),
 };
 
 function createGenericKeyPoints(subjectLabel: string): string[] {
@@ -223,18 +216,16 @@ export function buildRoomFromSetup(params: {
   customKeyPoints?: string[];
   customRanchWords?: RanchWordItem[];
 }): RaidRoom {
-  const meta = DIFFICULTY_META[params.difficulty];
   const inferred = inferBossTemplate(`${params.lectureTitle} ${params.pdfFileName}`);
   const finalStyle = params.overrideBossStyle || inferred.style;
   const theme = BOSS_THEMES[finalStyle];
   const bossName = params.overrideBossStyle ? theme.bossName : inferred.name;
   const bossTitle = params.overrideBossStyle ? theme.bossTitle : inferred.title;
 
-  const mobCut = meta.mobCount;
+  // stage は生成時に指定した段階（雑魚用／ボス用）をそのまま使う
   const selected: QuizQuestion[] = params.customQuestions.map((q, i) => ({
     ...q,
     id: `${params.roomId}-q${i + 1}`,
-    stage: i < mobCut ? 'mob' : 'boss',
   }));
 
   const keyPoints =
@@ -250,7 +241,7 @@ export function buildRoomFromSetup(params: {
           line: kp.length > 44 ? `${kp.slice(0, 44)}…` : kp,
         }));
 
-  const maxHp = Math.round(3200 * meta.hpMultiplier);
+  const maxHp = BATTLE_PLANS[params.difficulty].bossHp;
   const code = params.roomId.slice(-6).toUpperCase();
 
   return {

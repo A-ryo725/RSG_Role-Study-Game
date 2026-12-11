@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ドラゴン専用バトルUIプレビュー - SlideRaid</title>
+  <style>
+    :root {
+      --primary: #dc2626;
+      --secondary: #facc15;
+      --frame: #d97706;
+      --hp-start: #ef4444;
+      --hp-end: #fb923c;
+      --badge-bg: #991b1b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Meiryo', sans-serif;
+      background: #120d0c;
+      color: #fff8eb;
+      min-height: 100vh;
+      padding: 14px;
+    }
+    .shell {
+      max-width: 980px;
+      margin: 0 auto;
+      border: 4px solid #f0c96d;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #1a1210;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.75);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: linear-gradient(180deg, #5c3a21 0%, #3a2211 100%);
+      border-bottom: 3px solid #f0c96d;
+    }
+    .toolbar-title { font-size: 14px; font-weight: 900; color: #fef3c7; }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .btn {
+      cursor: pointer;
+      border: 2px solid #2d1807;
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 900;
+      background: #fef3c7;
+      color: #2d1807;
+      box-shadow: 0 3px 0 #2d1807;
+    }
+    .btn.active { background: #f59e0b; color: #1c0f05; }
+    .btn.hit { background: #ef4444; color: #fff; }
+    .arena {
+      position: relative;
+      height: 360px;
+      background: url('./bg-dungeon.jpg') center/cover no-repeat;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px;
+      overflow: hidden;
+    }
+    .arena::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(18,10,8,0.45) 0%, rgba(18,10,8,0.12) 50%, rgba(18,10,8,0.65) 100%);
+      pointer-events: none;
+    }
+    .arena.shake { animation: shake 0.35s ease; }
+    @keyframes shake {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-7px, 4px); }
+      50% { transform: translate(7px, -4px); }
+      75% { transform: translate(-4px, 2px); }
+    }
+    .hud-top {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .skew-tag {
+      transform: skewX(-10deg);
+      border: 2.5px solid #0f172a;
+      border-radius: 8px;
+      padding: 5px 14px;
+      font-size: 12px;
+      font-weight: 900;
+      box-shadow: 0 3px 0 #0f172a;
+    }
+    .skew-tag span { display: block; transform: skewX(10deg); }
+    .battle-tag { background: var(--badge-bg); color: #fff; border-color: var(--secondary); }
+    .combo-tag { background: var(--secondary); color: #1e293b; }
+    .stage-center {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+    }
+    .char-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: floatY 2.8s ease-in-out infinite;
+    }
+    @keyframes floatY {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-7px); }
+    }
+    .char-img-fallback {
+      width: 196px;
+      height: 196px;
+      object-fit: contain;
+      border-radius: 26px;
+      border: 4px solid var(--secondary);
+      background: #ffffff;
+      box-shadow: 0 8px 0 rgba(15, 23, 42, 0.85), 0 0 28px rgba(250, 204, 21, 0.45);
+      padding: 6px;
+    }
+    .char-canvas {
+      max-height: 215px;
+      max-width: 240px;
+      filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.75));
+    }
+    .dmg-pop {
+      position: absolute;
+      top: 10px;
+      right: -30px;
+      background: #fef08a;
+      color: #7f1d1d;
+      border: 3px solid #0f172a;
+      border-radius: 12px;
+      padding: 4px 12px;
+      font-size: 20px;
+      font-weight: 900;
+      box-shadow: 0 4px 0 #0f172a;
+      display: none;
+    }
+    .dmg-pop.show { display: block; }
+    .hp-box {
+      position: relative;
+      z-index: 2;
+      max-width: 580px;
+      width: 100%;
+      margin: 0 auto;
+      background: rgba(24, 14, 10, 0.88);
+      border: 2.5px solid var(--secondary);
+      border-radius: 12px;
+      padding: 8px 12px;
+    }
+    .hp-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 900;
+      margin-bottom: 5px;
+    }
+    .hp-track {
+      position: relative;
+      height: 15px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 2px solid #0f172a;
+      overflow: hidden;
+    }
+    .hp-trail {
+      position: absolute;
+      inset: 0 auto 0 0;
+      background: #fef08a;
+      transition: width 0.55s ease;
+    }
+    .hp-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      background: linear-gradient(90deg, var(--hp-start), var(--hp-end));
+      transition: width 0.2s ease;
+    }
+    .party-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      padding: 10px 14px;
+      background: linear-gradient(180deg, #432815 0%, #2b180b 100%);
+      border-top: 3px solid #d4a64a;
+      border-bottom: 3px solid #d4a64a;
+    }
+    .ally {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 2px solid #9e7738;
+      border-radius: 10px;
+      background: #1f130a;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 900;
+    }
+    .ally.self { background: #fbf1d8; color: #2d1807; border-color: #f0c96d; }
+    .quiz-board {
+      background-color: #1f1918;
+      background-image:
+        linear-gradient(45deg, #2a211f 25%, transparent 25%),
+        linear-gradient(-45deg, #2a211f 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #2a211f 75%),
+        linear-gradient(-45deg, transparent 75%, #2a211f 75%);
+      background-size: 32px 32px;
+      background-position: 0 0, 0 16px, 16px -16px, -16px 0;
+      padding: 14px;
+    }
+    .question-card {
+      background: #fffdf8;
+      color: #0f172a;
+      border: 3px solid #0f172a;
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 4px 0 #0f172a;
+      margin-bottom: 12px;
+    }
+    .question-meta { font-size: 11px; font-weight: 900; color: #b91c1c; margin-bottom: 4px; }
+    .question-text { font-size: 15px; font-weight: 900; line-height: 1.45; }
+    .choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .choice {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: 3px solid #0f172a;
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 13px;
+      font-weight: 900;
+      color: #fff;
+      text-align: left;
+      box-shadow: 0 4px 0 #0f172a;
+    }
+    .choice:active { transform: translateY(3px); box-shadow: 0 1px 0 #0f172a; }
+    .c0 { background: #ef4444; }
+    .c1 { background: #0ea5e9; }
+    .c2 { background: #10b981; }
+    .c3 { background: #facc15; color: #0f172a; }
+    .num {
+      width: 26px; height: 26px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: #fff; color: #0f172a;
+      border: 2px solid #0f172a; border-radius: 7px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="toolbar">
+      <div class="toolbar-title">🔥 炎遺跡 UI：第三正規化ドラゴン（せいきたん）</div>
+      <div class="btn-group">
+        <button class="btn active" id="btn-boss" onclick="setMode('boss')">⚔️ ボス姿（バトル）</button>
+        <button class="btn" id="btn-chibi" onclick="setMode('chibi')">✨ ゆるキャラ（牧場・浄化後）</button>
+        <button class="btn hit" onclick="triggerHit()">💥 攻撃ヒット演出</button>
+        <button class="btn" onclick="resetHp()">🔄 HPリセット</button>
+      </div>
+    </div>
+
+    <div class="arena" id="arena">
+      <div class="hud-top">
+        <div class="skew-tag battle-tag"><span>BATTLE 3/5 • 炎遺跡 BOSS</span></div>
+        <div class="skew-tag combo-tag"><span>🔥 <b id="comboNum">4</b> COMBO</span></div>
+      </div>
+
+      <div class="stage-center">
+        <div class="char-wrap" id="charWrap">
+          <img id="charImg" class="char-img-fallback" src="./boss.jpg" alt="第三正規化ドラゴン" />
+          <canvas id="charCanvas" class="char-canvas" style="display:none;"></canvas>
+          <div class="dmg-pop" id="dmgPop">-850!</div>
+        </div>
+      </div>
+
+      <div class="hp-box">
+        <div class="hp-head">
+          <span id="enemyLabel">🔥 落単の魔神：第三正規化ドラゴン</span>
+          <span id="hpText">2,880 / 3,600</span>
+        </div>
+        <div class="hp-track">
+          <div class="hp-trail" id="hpTrail" style="width: 80%;"></div>
+          <div class="hp-fill" id="hpFill" style="width: 80%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="party-strip">
+      <div class="ally self">🧑‍🎓 あなた (1.2s)</div>
+      <div class="ally">⚔️ ケンジ (1.8s)</div>
+      <div class="ally">🪄 サクラ (2.1s)</div>
+      <div class="ally">🛡️ タロウ (2.9s)</div>
+    </div>
+
+    <div class="quiz-board">
+      <div class="question-card">
+        <div class="question-meta">データベース論 • スライド p.12（選択肢を押すと攻撃テストできます）</div>
+        <div class="question-text">第3正規形（3NF）への正規化で排除するべき従属関係はどれ？</div>
+      </div>
+      <div class="choices">
+        <button class="choice c0" onclick="answerQuiz(true)"><span class="num">1</span>推移的関数従属（主キー→非キーA→非キーB）</button>
+        <button class="choice c1" onclick="answerQuiz(false)"><span class="num">2</span>主キー同士の自己結合（Self Join）</button>
+        <button class="choice c2" onclick="answerQuiz(false)"><span class="num">3</span>外部キーによる参照整合性制約</button>
+        <button class="choice c3" onclick="answerQuiz(false)"><span class="num">4</span>射影演算による列の絞り込み</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const maxHp = 3600;
+    let hp = 2880;
+    let combo = 4;
+    let currentSrc = './boss.jpg';
+
+    function renderCharacter(src) {
+      currentSrc = src;
+      const img = document.getElementById('charImg');
+      const canvas = document.getElementById('charCanvas');
+      img.src = src;
+      img.style.display = 'block';
+      canvas.style.display = 'none';
+
+      // 同一オリジン時は白背景を外周から透過切り抜きしてダンジョンへ自然に配置
+      const probe = new Image();
+      probe.onload = function () {
+        try {
+          const w = 360, h = 360;
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(probe, 0, 0, w, h);
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          const visited = new Uint8Array(w * h);
+          const stack = [0, w - 1, (h - 1) * w, h * w - 1];
+          const isNearWhite = (idx) => d[idx] > 236 && d[idx + 1] > 236 && d[idx + 2] > 236;
+          while (stack.length) {
+            const p = stack.pop();
+            if (visited[p]) continue;
+            visited[p] = 1;
+            const i = p * 4;
+            if (!isNearWhite(i)) continue;
+            d[i + 3] = 0;
+            const x = p % w, y = (p / w) | 0;
+            if (x > 0) stack.push(p - 1);
+            if (x < w - 1) stack.push(p + 1);
+            if (y > 0) stack.push(p - w);
+            if (y < h - 1) stack.push(p + w);
+          }
+          ctx.putImageData(imgData, 0, 0);
+          img.style.display = 'none';
+          canvas.style.display = 'block';
+        } catch (e) {
+          // file:// でCanvas読取制限された場合は装飾フレーム付きimg表示を維持
+        }
+      };
+      probe.src = src;
+    }
+
+    function setMode(mode) {
+      document.getElementById('btn-boss').classList.toggle('active', mode === 'boss');
+      document.getElementById('btn-chibi').classList.toggle('active', mode === 'chibi');
+      document.getElementById('enemyLabel').textContent = mode === 'boss'
+        ? '🔥 落単の魔神：第三正規化ドラゴン'
+        : '✨ 浄化後（牧場）：せいきたん';
+      renderCharacter(mode === 'boss' ? './boss.jpg' : './chibi.jpg');
+    }
+
+    function updateHpUI() {
+      const pct = Math.max(0, Math.round((hp / maxHp) * 100));
+      document.getElementById('hpFill').style.width = pct + '%';
+      setTimeout(() => { document.getElementById('hpTrail').style.width = pct + '%'; }, 280);
+      document.getElementById('hpText').textContent = hp.toLocaleString() + ' / ' + maxHp.toLocaleString();
+      document.getElementById('comboNum').textContent = combo;
+    }
+
+    function triggerHit() {
+      const arena = document.getElementById('arena');
+      const pop = document.getElementById('dmgPop');
+      arena.classList.remove('shake');
+      void arena.offsetWidth;
+      arena.classList.add('shake');
+      hp = Math.max(0, hp - 720);
+      combo += 1;
+      pop.textContent = '-720!';
+      pop.classList.add('show');
+      setTimeout(() => pop.classList.remove('show'), 750);
+      updateHpUI();
+      if (hp === 0) setTimeout(() => setMode('chibi'), 450);
+    }
+
+    function answerQuiz(isCorrect) {
+      if (isCorrect) triggerHit();
+      else alert('不正解！ここは「推移的関数従属」を選ぶと大ダメージを与えられます！');
+    }
+
+    function resetHp() {
+      hp = maxHp; combo = 1;
+      setMode('boss');
+      updateHpUI();
+    }
+
+    renderCharacter('./boss.jpg');
+  </script>
+</body>
+</html>
