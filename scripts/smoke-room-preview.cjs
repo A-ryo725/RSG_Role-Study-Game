@@ -31,7 +31,8 @@ async function main() {
   const route = `/api/rooms/${roomId}/join`;
   const guest = await actor();
   assert.equal((await api(route, guest, { nickname: '確認用参加者' })).status, 403);
-  for (const token of [guest, await actor(), await actor()]) {
+  const players = [host, guest, await actor(), await actor()];
+  for (const token of players.slice(1)) {
     assert.equal((await api(route, token, { nickname: '確認用参加者', inviteToken })).status, 200);
   }
   assert.equal((await api(route, await actor(), { nickname: '5人目', inviteToken })).status, 409);
@@ -41,5 +42,45 @@ async function main() {
   assert.equal(room.status, 200);
   assert.equal((await room.json()).fields.memberCount.integerValue, '4');
   console.log('成功: 画面200 / 未認証401 / 作成201 / 招待なし403 / 4人参加 / 5人目409。');
+  const gameRoute = `/api/rooms/${roomId}/game`;
+  assert.equal((await api(gameRoute + '/prepare-demo', host, { timeLimitSec: 20 })).status, 200);
+  assert.equal((await api(gameRoute + '/start', host, {})).status, 200);
+  async function turn(index) {
+    const response = await fetch(`http://127.0.0.1:8080/v1/projects/${projectId}/databases/(default)/documents/rooms/${roomId}/turns/${index}`, {
+      headers: { Authorization: `Bearer ${host}` },
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()).fields;
+  }
+  async function until(timestamp) {
+    const ms = Math.max(0, Date.parse(timestamp) + 100 - Date.now());
+    assert.ok(ms <= 21_000, '固定の確認用待ち時間を超えました。');
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  let previous;
+  for (let index = 0; index < 3; index++) {
+    if (index > 0) {
+      await until(previous.advanceAt.timestampValue);
+      assert.equal((await api(gameRoute + '/advance', host, { turnIndex: index - 1 })).status, 200);
+    }
+    const current = await turn(index);
+    assert.equal(/correctIndex|evidence/.test(JSON.stringify(current)), false, '回答前に正解が含まれています。');
+    const answering = index === 1 ? players.slice(0, 3) : players;
+    const responses = await Promise.all(answering.map((token, playerIndex) => api(gameRoute + '/answer', token, {
+      turnIndex: index, choiceIndex: playerIndex === 0 ? [1, 2, 0][index] : ([1, 2, 0][index] + 1) % 4,
+    })));
+    assert.ok(responses.every((response) => response.status === 200));
+    if (index === 1) {
+      await until(current.deadlineAt.timestampValue);
+      assert.equal((await api(gameRoute + '/advance', host, { turnIndex: index })).status, 200);
+    }
+    previous = await turn(index);
+    assert.equal(previous.status.stringValue, 'result');
+    assert.equal(previous.result.mapValue.fields.correctCount.integerValue, '1');
+    console.log(`成功: 第${index + 1}問の${index === 1 ? '時間切れ' : '全員回答'}集計。`);
+  }
+  const finalRoom = await fetch(`http://127.0.0.1:8080/v1/projects/${projectId}/databases/(default)/documents/rooms/${roomId}`, { headers: { Authorization: `Bearer ${host}` } });
+  assert.equal((await finalRoom.json()).fields.status.stringValue, 'finished');
+  console.log('成功: 正解の回答前非公開 / 3問のターン進行 / 最終終了。');
 }
 main().catch(() => { console.error('ローカル疎通確認に失敗しました。プレビューの起動・ポート・ルールを確認してください。'); process.exitCode = 1; });

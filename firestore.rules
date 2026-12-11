@@ -32,6 +32,17 @@ service cloud.firestore {
         allow read: if isRoomMember(roomId);
         allow write: if false;
       }
+      match /turns/{turnId} {
+        allow get: if isRoomMember(roomId)
+          && resource.data.index <= get(/databases/$(database)/documents/rooms/$(roomId)).data.currentTurn;
+        allow list, write: if false;
+        match /answers/{uid} {
+          allow get: if isOwner(uid) && isRoomMember(roomId)
+            && get(/databases/$(database)/documents/rooms/$(roomId)/turns/$(turnId)).data.index
+              <= get(/databases/$(database)/documents/rooms/$(roomId)).data.currentTurn;
+          allow list, write: if false;
+        }
+      }
     }
 
     // 招待ハッシュ・正解・利用上限を含む、上記以外の全領域はクライアントに公開しない。

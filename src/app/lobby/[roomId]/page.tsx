@@ -7,6 +7,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useAppStore } from '@/lib/appStore';
 import { joinOnlineRoom, subscribeToLobby } from '@/lib/firebase/rooms';
 import { LobbyMember, LobbyRoom } from '@/lib/roomContracts';
+import { RoomTurnPanel } from '@/components/RoomTurnPanel';
 
 export default function LobbyPage() {
   const { roomId } = useParams<{ roomId: string }>();
@@ -55,14 +56,15 @@ export default function LobbyPage() {
       <p role="status">ルームに接続しています…</p> : <>
       <div className="rounded-2xl border border-amber-700 bg-slate-900/90 p-6">
         <h1 className="text-2xl font-black">{room.lectureTitle}</h1>
-        <p className="mt-2">集合中 · {members.length} / {room.capacity}人</p>
+        <p className="mt-2">{room.status === 'waiting' ? '集合中' : room.status === 'finished' ? '終了' : '進行中'} · {members.length} / {room.capacity}人</p>
         <p className="mt-2 text-sm text-amber-100/80">有効期限：{new Date(room.expiresAtMs).toLocaleString('ja-JP')}</p>
         <ul className="mt-5 space-y-2" aria-label="参加者一覧">{members.map((member) => <li key={member.uid} className="rounded-lg bg-slate-800 p-3">
           {member.nickname}{member.uid === profile.uid && '（自分）'}{member.uid === room.hostUid && ' 👑 ホスト'}
         </li>)}</ul>
-        <p className="mt-5 text-sm text-amber-100/80">バトル開始と問題の同期は準備中です。ブラウザを閉じても参加枠は期限まで維持されます。</p>
+        <p className="mt-5 text-sm text-amber-100/80">ブラウザを閉じても参加枠は期限まで維持されます。</p>
       </div>
-      {inviteUrl && <div className="space-y-4 rounded-2xl border border-slate-600 bg-slate-900/90 p-6">
+      <RoomTurnPanel key={`${room.roomId}:${profile.uid}`} room={room} members={members} uid={profile.uid} />
+      {inviteUrl && room.status === 'waiting' && <div className="space-y-4 rounded-2xl border border-slate-600 bg-slate-900/90 p-6">
         <h2 className="text-lg font-bold">仲間を招待</h2>
         <p className="text-sm">このリンクを知る人が参加できます。公開の場所には貼らず、参加してほしい人へ共有してください。</p>
         <div className="inline-block rounded-xl bg-white p-4"><QRCodeSVG value={inviteUrl} size={180} /></div>

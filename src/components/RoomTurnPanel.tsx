@@ -1,0 +1,101 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { gameRequest, RoomRequestError, subscribeToTurn } from '@/lib/firebase/rooms';
+import type { GameAction, LobbyMember, LobbyRoom, PublicTurn } from '@/lib/roomContracts';
+
+export function RoomTurnPanel({ room, members, uid }: { room: LobbyRoom; members: LobbyMember[]; uid: string }) {
+  const [turn, setTurn] = useState<PublicTurn | null>(null);
+  const [ownChoice, setOwnChoice] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [now, setNow] = useState(Date.now());
+  const [limit, setLimit] = useState(10);
+  const advancing = useRef(false);
+  const host = room.hostUid === uid;
+  const emulator = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setTurn(null); setOwnChoice(null); setError('');
+    if (room.currentTurn < 0) return;
+    const stop = subscribeToTurn(room.roomId, room.currentTurn, uid,
+      (value) => { if (active) setTurn(value); },
+      (value) => { if (active) setOwnChoice(value); },
+      () => { if (active) setError('問題を読み取れません。参加権限やFirestoreルールを確認してください。'); });
+    return () => { active = false; stop(); };
+  }, [room.roomId, room.currentTurn, uid]);
+
+  const advance = useCallback(async () => {
+    if (advancing.current || room.status === 'finished' || room.currentTurn < 0) return;
+    advancing.current = true;
+    try { await gameRequest(room.roomId, 'advance', { turnIndex: room.currentTurn }); }
+    catch (err) {
+      // 表示用の端末時計とサーバー時刻の差があっても、サーバーの締切を優先する。
+      if (!(err instanceof RoomRequestError && err.status === 409)) setError('進行を確認できません。接続を確認して再試行してください。');
+    } finally { advancing.current = false; }
+  }, [room.roomId, room.currentTurn, room.status]);
+
+  useEffect(() => {
+    if (!turn || turn.index !== room.currentTurn || room.status === 'waiting' || room.status === 'finished') return;
+    const target = turn.status === 'answering' ? turn.deadlineAtMs : turn.advanceAtMs;
+    if (target === null) return;
+    const check = () => { if (Date.now() >= target) void advance(); };
+    check();
+    const timer = setInterval(check, 2000);
+    return () => clearInterval(timer);
+  }, [turn, room.currentTurn, room.status, advance]);
+
+  async function act(action: GameAction, input: unknown) {
+    if (busy) return;
+    setBusy(true); setError('');
+    try { await gameRequest(room.roomId, action, input); }
+    catch (err) { setError(err instanceof Error ? err.message : '操作に失敗しました。'); }
+    finally { setBusy(false); }
+  }
+
+  const button = 'rounded-lg bg-amber-400 px-4 py-3 font-bold text-slate-950 disabled:opacity-40';
+  return <section className="space-y-4 rounded-2xl border border-amber-700 bg-slate-900/95 p-6" aria-label="ターン同期">
+    <h2 className="text-lg font-black">{room.status === 'finished' ? '全問題が終了しました' : 'ターン同期'}</h2>
+    <p className="text-sm text-amber-100/80">同期の確認用パネルです。HP・クリティカル・牧場への報酬は次の段階で接続します。</p>
+    {room.status === 'waiting' ? <>
+      {host ? <div className="flex flex-wrap items-center gap-3">
+        {emulator && <>
+          <label>制限時間 <select aria-label="制限時間" value={limit} disabled={busy} onChange={(event) => setLimit(Number(event.target.value))} className="rounded bg-slate-800 p-2">
+            {[10, 15, 20].map((value) => <option key={value} value={value}>{value}秒</option>)}
+          </select></label>
+          <button className={button} disabled={busy} onClick={() => void act('prepare-demo', { timeLimitSec: limit })}>サンプル3問を準備</button>
+        </>}
+        <button className={button} disabled={busy || !room.quizReady} onClick={() => void act('start', {})}>全員で開始</button>
+        <p className="w-full text-sm">{room.quizReady ? `${room.questionCount}問を準備済みです。開始後は途中参加できません。` : emulator ? 'ホストがサンプル問題を準備してください。' : 'オンライン問題生成との接続待ちです。サンプル問題はEmulatorでのみ使えます。'}</p>
+      </div> : <p>ホストが準備・開始するのを待っています。</p>}
+    </> : !turn || turn.index !== room.currentTurn ? <p role="status">現在の問題を読み込んでいます…</p> : <>
+      <p className="font-bold">第{turn.index + 1}問 / {room.questionCount}問 · {turn.question.stage === 'mob' ? '雑魚戦' : 'ボス戦'}</p>
+      <h3 className="text-xl font-bold">{turn.question.prompt}</h3>
+      {turn.status === 'answering' ? <>
+        <p role="timer">残り約{Math.max(0, Math.ceil((turn.deadlineAtMs - now) / 1000))}秒 · 回答済み{turn.answeredUids.length}/{members.length}人</p>
+        <div className="grid gap-3 sm:grid-cols-2">{turn.question.choices.map((choice, index) => <button key={index}
+          className={`${button} ${ownChoice === index ? 'ring-4 ring-sky-300' : ''}`}
+          disabled={busy || ownChoice !== null || room.status !== 'answering' || now >= turn.deadlineAtMs}
+          onClick={() => void act('answer', { turnIndex: turn.index, choiceIndex: index })}>{index + 1}. {choice}</button>)}</div>
+        <p className="text-sm">{ownChoice !== null ? '回答を受け付けました。ほかの参加者を待っています。' : turn.question.shortHint}</p>
+        <p className="text-xs text-amber-100/70">残り時間は目安です。受付期限と回答時間はサーバーが判定します。</p>
+      </> : turn.result && <div className="space-y-3 rounded-xl bg-slate-800 p-4" role="status">
+        <p className="font-bold text-emerald-200">正解：{turn.question.choices[turn.result.correctIndex]}</p>
+        <p>{turn.result.evidence}</p>
+        <p>チーム正解：{turn.result.correctCount}/{turn.result.totalCount}人</p>
+        <ul>{turn.result.answers.map((answer) => <li key={answer.uid}>{members.find((member) => member.uid === answer.uid)?.nickname ?? '参加者'}：
+          {answer.choiceIndex === null ? '時間切れ' : answer.correct ? '正解' : '不正解'}
+          {answer.elapsedMs !== null && `（${(answer.elapsedMs / 1000).toFixed(1)}秒）`}</li>)}</ul>
+        {room.status !== 'finished' && <p>結果を3秒表示してから次の問題へ進みます。</p>}
+      </div>}
+      {room.status !== 'finished' && <button className="text-sm text-amber-300 underline" disabled={busy} onClick={() => void advance()}>進行を確認</button>}
+    </>}
+    {error && <p role="alert" className="rounded-lg border border-rose-500 p-3 text-rose-200">{error}</p>}
+  </section>;
+}

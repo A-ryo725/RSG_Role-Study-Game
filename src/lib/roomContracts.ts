@@ -1,14 +1,39 @@
 export const ROOM_CAPACITY = 4;
 export const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
+export type RoomStatus = 'waiting' | 'answering' | 'result' | 'finished';
+export type GameAction = 'prepare-demo' | 'start' | 'answer' | 'advance';
+export type RoomAction = 'create' | 'join' | GameAction;
 
 export interface LobbyRoom {
   roomId: string;
   lectureTitle: string;
   hostUid: string;
-  status: 'waiting';
+  status: RoomStatus;
   memberCount: number;
   capacity: number;
   expiresAtMs: number;
+  quizReady: boolean;
+  questionCount: number;
+  currentTurn: number;
+}
+
+export interface TurnResult {
+  correctIndex: number;
+  evidence: string;
+  correctCount: number;
+  totalCount: number;
+  answers: { uid: string; choiceIndex: number | null; correct: boolean; elapsedMs: number | null }[];
+}
+
+export interface PublicTurn {
+  index: number;
+  status: 'answering' | 'result';
+  question: { id: string; prompt: string; choices: string[]; shortHint: string; stage: 'mob' | 'boss' };
+  startedAtMs: number;
+  deadlineAtMs: number;
+  advanceAtMs: number | null;
+  answeredUids: string[];
+  result: TurnResult | null;
 }
 
 export interface LobbyMember {
