@@ -554,10 +554,7 @@ export default function RaidCreatePage() {
                 </button>
               </div>
 
-              {activeRoom ? <div className="space-y-3">
-                <button type="button" className="text-sm font-bold text-[#694322] underline" onClick={() => { setActiveRoom(null); window.history.replaceState(null, '', '/raid'); }}>資料・グループ設定へ戻る</button>
-                <OnlineRoomPanel key={activeRoom.roomId} roomId={activeRoom.roomId} inviteToken={activeRoom.inviteToken} />
-              </div> : tab === 'create' ? (
+              {tab === 'create' ? (
                 <div className="space-y-4">
                   {/* 資料ドロップ枠（複数 PDF / PPTX / PNG ＋ ローカル軽量化） */}
                   <div className="space-y-2.5">
@@ -920,7 +917,7 @@ export default function RaidCreatePage() {
 
                   <button
                     type="button"
-                    disabled={isBusy || !canSubmit || !firebaseEnabled}
+                    disabled={isBusy || !canSubmit || !firebaseEnabled || !!activeRoom}
                     onClick={() => void handleCreateRoom()}
                     className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-3.5 text-base font-black disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -969,11 +966,17 @@ export default function RaidCreatePage() {
             </section>
 
             {/* 右カラム：ダークウッドの討伐手配書＆パーティ待機ロビー */}
-            <section className="flex flex-col justify-between rounded-2xl border-2 border-[#a88240] bg-[#1f130a]/90 p-5 text-amber-50 lg:col-span-5">
-              <div className="space-y-4 py-8 text-center">
+            <section aria-label="グループ集合" className={`min-w-0 rounded-2xl border-2 border-[#a88240] bg-[#1f130a]/90 p-5 text-amber-50 lg:col-span-5 ${activeRoom ? 'order-first lg:order-none' : ''}`}>
+              {activeRoom ? <div className="space-y-3">
+                <OnlineRoomPanel key={activeRoom.roomId} roomId={activeRoom.roomId} inviteToken={activeRoom.inviteToken} />
+                <button type="button" className="text-sm font-bold text-amber-200 underline" onClick={() => {
+                  setActiveRoom(null);
+                  window.history.replaceState(null, '', '/raid');
+                }}>集合パネルを閉じる</button>
+              </div> : <div className="space-y-4 py-8 text-center">
                 <Users className="mx-auto h-14 w-14 text-amber-300" />
                 <h2 className="text-xl font-black">仲間と集合してレイドへ</h2>
-                <p className="text-sm leading-relaxed text-amber-100">グループを作成すると、この画面の左側にメンバー表・QR・招待リンクが表示されます。最大4人で集合し、全員が揃ったらホストが開始します。</p>
+                <p className="text-sm leading-relaxed text-amber-100">グループを作成すると、ここにメンバー表・QR・招待リンクが表示されます。最大4人で集合し、全員が揃ったらホストが開始します。</p>
                 <p className="text-sm text-amber-200">招待は24時間有効です。開始後の途中参加はできません。</p>
                 <p className="text-sm text-amber-200">画像を含む送信内容は合計4MB未満にしてください。大きな資料はテキストへまとめてから作成してください。</p>
                 {!firebaseEnabled && <p role="alert">グループの作成・参加にはFirebase認証の設定が必要です。</p>}
@@ -981,7 +984,7 @@ export default function RaidCreatePage() {
                   <p className="text-sm">ローカル確認環境です。AIを使わず、サンプル問題で集合・同期を確認できます。</p>
                   <button type="button" disabled={isBusy || !firebaseEnabled || !!activeRoom} onClick={() => void openDemoRoom()} className="rpg-btn-gold px-4 py-3 disabled:opacity-50">サンプル確認用グループを作成</button>
                 </div>}
-              </div>
+              </div>}
             </section>
           </div>
         </div>
