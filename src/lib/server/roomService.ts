@@ -67,7 +67,7 @@ export async function joinLobby(uid: string, roomId: string, raw: unknown) {
       throw new RoomError(403, '有効な招待リンクから参加してください。');
     }
     if (data.status !== 'waiting') throw new RoomError(409, 'このルームは参加受付を終了しています。');
-    if (data.memberCount >= data.capacity) throw new RoomError(409, 'ルームは満員です。');
+    if (data.memberCount >= Math.min(data.capacity, ROOM_CAPACITY)) throw new RoomError(409, 'ルームは満員です。');
     tx.create(memberRef, { nickname, joinedAt: Timestamp.now() });
     tx.update(roomRef, { memberCount: data.memberCount + 1 });
     return { roomId };

@@ -2,7 +2,7 @@
 
 import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { getFirebaseClient } from './client';
-import { LobbyMember, LobbyRoom, validateRoomId } from '../roomContracts';
+import { LobbyMember, LobbyRoom, ROOM_CAPACITY, validateRoomId } from '../roomContracts';
 
 async function postRoom<T>(path: string, body: unknown): Promise<T> {
   const { auth } = getFirebaseClient();
@@ -37,7 +37,7 @@ export function subscribeToLobby(roomId: string, onRoom: (room: LobbyRoom | null
     if (!snapshot.exists()) return onRoom(null);
     const data = snapshot.data();
     onRoom({ roomId, lectureTitle: data.lectureTitle, hostUid: data.hostUid,
-      status: data.status, memberCount: data.memberCount, capacity: data.capacity,
+      status: data.status, memberCount: data.memberCount, capacity: Math.min(data.capacity, ROOM_CAPACITY),
       expiresAtMs: data.expiresAt.toMillis() });
   }, onError);
   const stopMembers = onSnapshot(collection(roomRef, 'members'), (snapshot) => {

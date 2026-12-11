@@ -1,4 +1,4 @@
-export const ROOM_CAPACITY = 8;
+export const ROOM_CAPACITY = 4;
 export const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 export interface LobbyRoom {

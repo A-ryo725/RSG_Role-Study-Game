@@ -64,7 +64,7 @@ test('作成者は検証済みUIDで決まり、公開ドキュメントに招�
   const data = (await getAdminServices().db.doc(`rooms/${created.roomId}`).get()).data()!;
   assert.equal(data.hostUid, created.host.uid);
   assert.equal(data.memberCount, 1);
-  assert.equal(data.capacity, 8);
+  assert.equal(data.capacity, 4);
   assert.equal('inviteHash' in data, false);
   const secret = (await getAdminServices().db.doc(`roomSecrets/${created.roomId}`).get()).data()!;
   assert.notEqual(secret.inviteHash, created.inviteToken);
@@ -91,14 +91,25 @@ test('同じUIDの同時参加でも人数を二重計上しない', async () =>
 
 test('最後の参加枠への同時参加でも定員を超えない', async () => {
   const created = await room();
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 2; i++) {
     assert.equal((await api(await actor(), 'join', { nickname: '先着', inviteToken: created.inviteToken }, created.roomId)).status, 200);
   }
   const guests = await Promise.all(Array.from({ length: 3 }, () => actor()));
   const responses = await Promise.all(guests.map((guest) => api(guest, 'join', { nickname: '最後の枠', inviteToken: created.inviteToken }, created.roomId)));
   assert.equal(responses.filter((r) => r.status === 200).length, 1);
   assert.equal(responses.filter((r) => r.status === 409).length, 2);
-  assert.equal((await getAdminServices().db.doc(`rooms/${created.roomId}`).get()).data()!.memberCount, 8);
+  assert.equal((await getAdminServices().db.doc(`rooms/${created.roomId}`).get()).data()!.memberCount, 4);
+});
+
+test('旧設定で定員8が保存されたルームでも5人目の参加を拒否する', async () => {
+  const created = await room();
+  const ref = getAdminServices().db.doc(`rooms/${created.roomId}`);
+  await ref.update({ capacity: 8 });
+  for (let i = 0; i < 3; i++) {
+    assert.equal((await api(await actor(), 'join', { nickname: '参加者', inviteToken: created.inviteToken }, created.roomId)).status, 200);
+  }
+  assert.equal((await api(await actor(), 'join', { nickname: '5人目', inviteToken: created.inviteToken }, created.roomId)).status, 409);
+  assert.equal((await ref.get()).data()!.memberCount, 4);
 });
 
 test('存在しないルーム・不正ID・期限切れ・受付終了を区別する', async () => {
