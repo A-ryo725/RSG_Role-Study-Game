@@ -87,6 +87,9 @@ const NPC_READY_JITTER_MS = 1200;
 const DAMAGE_POPUP_MS = 1700;
 // カットイン（ボス出現）を出しておく時間
 const CUT_IN_MS = 1600;
+// ボス出現の WARNING 帯：文字が右から左へ1周流れる時間と、1周分に並べる文字の数
+const WARNING_MARQUEE_LOOP_MS = 1100;
+const WARNING_MARQUEE_REPEAT = 6;
 // 雑魚の階へ進んだときに中央に「B2F」などを出しておく時間（ボス階は出さず WARNING だけ出す）
 const FLOOR_REVEAL_MS = 1200;
 // ボス撃破から最後の問題の解説を出すまでの時間
@@ -309,6 +312,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('3d');
   const [purifiedUi, setPurifiedUi] = useState(false);
   const [cutInText, setCutInText] = useState<string | null>('⚔️ レイドバトル開始！');
+  // ボス出現時の赤い WARNING 帯（値は再生のたびに変わるキー。null で非表示）
+  const [bossWarningKey, setBossWarningKey] = useState<number | null>(null);
   // 次の階へ進んだときの中央の階層表示（key はアニメーションの再生し直し用）
   const [floorReveal, setFloorReveal] = useState<{ text: string; key: number } | null>(null);
   // 攻撃が当たった（白い斬撃）・味方の被ダメージ（中央に赤い -N）・回復（緑の +N）
@@ -640,8 +645,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           setEnemy(nextEnemy);
           if (nextEnemy.kind === 'boss') {
             // ボス階は「B{n}F」を出さず、WARNING バナーだけをすぐ出す
-            setCutInText(`⚠️ WARNING! ${room.boss.name} 出現！`);
-            timersRef.current.push(setTimeout(() => setCutInText(null), CUT_IN_MS));
+            setBossWarningKey(nextTurn);
+            timersRef.current.push(setTimeout(() => setBossWarningKey(null), CUT_IN_MS));
           } else {
             // 雑魚の階は中央に「B{n}F」を出す
             setFloorReveal({ text: `B${nextEnemy.floor}F`, key: nextTurn });
@@ -1296,6 +1301,28 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           {cutInText && (
             <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 border-y-[3px] border-slate-900 bg-amber-300/95 py-2.5 text-center text-base font-black text-slate-900 shadow-arcade">
               {cutInText}
+            </div>
+          )}
+
+          {/* ボス出現：赤い帯の上を「！WARNING！」の太文字が右から左へ流れる */}
+          {bossWarningKey !== null && (
+            <div
+              key={bossWarningKey}
+              className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden border-y-[3px] border-slate-900 bg-red-600/95 py-2 shadow-arcade"
+              role="alert"
+              aria-label="WARNING"
+            >
+              <div
+                className="animate-warning-marquee flex w-max whitespace-nowrap text-xl font-black italic tracking-wider text-white [text-shadow:0_2px_0_#000,1px_0_0_#000,-1px_0_0_#000] sm:text-2xl"
+                style={{ animationDuration: `${WARNING_MARQUEE_LOOP_MS}ms` }}
+                aria-hidden="true"
+              >
+                {Array.from({ length: WARNING_MARQUEE_REPEAT * 2 }, (_, i) => (
+                  <span key={i} className="px-4 sm:px-6">
+                    ！WARNING！
+                  </span>
+                ))}
+              </div>
             </div>
           )}
 

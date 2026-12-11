@@ -248,3 +248,14 @@ body {
   animation-timing-function: ease-out;
   animation-fill-mode: forwards;
 }
+
+/* ボス出現の WARNING 帯：同じ文字を2周分並べ、半分ずらすと切れ目なく右から左へ流れる */
+@keyframes warningMarquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+.animate-warning-marquee {
+  animation-name: warningMarquee;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}

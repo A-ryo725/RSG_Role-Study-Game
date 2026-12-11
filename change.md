@@ -1,5 +1,24 @@
 # 変更履歴
 
+## 2026-12-11 ボス出現の WARNING を赤い帯・流れる文字に変更（feature/battle）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`
+- `src/app/globals.css`（WARNING の文字を流すアニメーション）
+
+### 変更内容
+- ボスの階に進んだときの帯を、黄色から赤に変えた
+- 帯の上を「！WARNING！」の太文字が右から左へ流れるようにした（1周1.1秒、表示は今までどおり1.6秒）
+- 「⚠️ WARNING! {ボス名} 出現！」の文字はなくした
+- 数値はファイル先頭の定数（`WARNING_MARQUEE_LOOP_MS`、`WARNING_MARQUEE_REPEAT`）
+
+### 確認したこと
+- `npm test`（49件）と `npm run build` が通る
+- Playwright で 1366×768 と 375×667（3D）：ボス階で B○F が出ず、赤い帯の WARNING が出て1.6秒後に消える。コンソールエラーなし
+
+### 残っている問題
+- なし
+
 ## 2026-12-11 バトル演出の変更：敵の名前と体力バー・白い斬撃・被ダメージ・階層表示・ボス撃破中のUI（feature/battle）
 
 ### 変更したファイル
