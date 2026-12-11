@@ -1,5 +1,21 @@
 # 変更履歴
 
+## 2026-12-11 ホーム画面の背景を右から左へゆっくり流れる横長画像に変更（feature/battle）
+
+### 変更・追加したファイル
+- `public/images/bg-home-panorama.jpg`（新規。3736×1024・約640KB）
+  - 届いた横長画像 `Image_he5g8xhe5g8xhe5g.jpeg`（4096×1024）は右端と左端の空の色・山の形が合わず、つなぐと段差が見えたため、右端360px分を左端へ少しずつ重ねてなじませたループ用の画像を作った（元の画像は変更・削除していない）
+- `src/components/PanoramaBackground.tsx`（新規）：同じ画像を2枚横に並べ、画像1枚分を右から左へ流して繰り返す背景
+- `src/app/globals.css`：流すアニメーション（`panoramaScroll`）を追加。「視差効果を減らす」設定の端末では止める
+- `src/app/page.tsx`：固定の背景画像（`bg-home-fantasy.jpg`）を `PanoramaBackground` に置き換え（他担当のファイル。変更はこの1か所のみ）
+
+### 調整できる値
+- `PANORAMA_LOOP_SEC`（`PanoramaBackground.tsx`）：画像1枚分流れる秒数。今は90秒（大きいほどゆっくり）
+
+### 確認
+- Playwright：1366×768 で約29px/秒、375×667 で約43px/秒で左へ流れる。「視差効果を減らす」では止まる。画像2枚とも読み込み済み、横スクロールは出ない、コンソールエラー0
+- `bg-home-fantasy.jpg` はホーム画面では使わなくなった（削除はしていない）
+
 ## 2026-12-11 難易度カードからボス体力の表示を消す（feature/battle）
 
 ### 変更したファイル

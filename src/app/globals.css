@@ -246,3 +246,18 @@ body {
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
+
+/* ホーム画面の背景：同じ画像2枚の帯を、画像1枚分（帯の半分）右から左へ流して繰り返す */
+@keyframes panoramaScroll {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+.animate-panorama-scroll {
+  animation-name: panoramaScroll;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-panorama-scroll { animation: none; }
+}
