@@ -31,6 +31,7 @@ import {
 import {
   INITIAL_HELPER_ITEMS,
   INITIAL_PROFILE,
+  INITIAL_RANCH_MONSTERS,
   buildRoomFromSetup,
 } from '@/data/mockData';
 import {
@@ -162,6 +163,17 @@ function writeAccountsIndex(index: Record<string, AccountIndexEntry>) {
   }
 }
 
+function cloneInitialMonsters(): RanchMonster[] {
+  return INITIAL_RANCH_MONSTERS.map((m) => ({
+    ...m,
+    keyPoints: [...m.keyPoints],
+    weakQuestions: m.weakQuestions.map((wq) => ({
+      ...wq,
+      choices: [...wq.choices],
+    })),
+  }));
+}
+
 function createInitialPayload(
   uid: string,
   nickname: string,
@@ -176,7 +188,7 @@ function createInitialPayload(
     },
     helperItems: INITIAL_HELPER_ITEMS.map((item) => ({ ...item })),
     rooms: {},
-    monsters: [],
+    monsters: cloneInitialMonsters(),
   };
 }
 
@@ -194,14 +206,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile>(INITIAL_PROFILE);
   const [helperItems, setHelperItems] = useState<HelperItem[]>(INITIAL_HELPER_ITEMS);
   const [rooms, setRooms] = useState<Record<string, RaidRoom>>({});
-  const [monsters, setMonsters] = useState<RanchMonster[]>([]);
+  const [monsters, setMonsters] = useState<RanchMonster[]>(() =>
+    cloneInitialMonsters()
+  );
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
 
   const applyPayload = (payload: StoredAccountPayload) => {
     setProfile(payload.profile);
     setHelperItems(payload.helperItems);
     setRooms(payload.rooms || {});
-    setMonsters(payload.monsters || []);
+    setMonsters(
+      payload.monsters && payload.monsters.length > 0
+        ? payload.monsters
+        : cloneInitialMonsters()
+    );
   };
 
   const applyFirebaseUser = (user: User | null) => {
