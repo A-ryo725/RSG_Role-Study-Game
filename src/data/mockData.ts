@@ -7,6 +7,7 @@ import {
   QuizQuestion,
   RaidRoom,
   RanchMonster,
+  RanchWordItem,
   UserProfile,
 } from '@/types';
 import { BOSS_THEMES } from '@/lib/bossAssets';
@@ -220,6 +221,7 @@ export function buildRoomFromSetup(params: {
   overrideBossStyle?: BossStyle;
   customQuestions: QuizQuestion[];
   customKeyPoints?: string[];
+  customRanchWords?: RanchWordItem[];
 }): RaidRoom {
   const meta = DIFFICULTY_META[params.difficulty];
   const inferred = inferBossTemplate(`${params.lectureTitle} ${params.pdfFileName}`);
@@ -240,6 +242,14 @@ export function buildRoomFromSetup(params: {
       ? params.customKeyPoints
       : inferred.keyPoints;
 
+  const ranchWords: RanchWordItem[] =
+    params.customRanchWords && params.customRanchWords.length > 0
+      ? params.customRanchWords
+      : keyPoints.map((kp, idx) => ({
+          word: `要点${idx + 1}`,
+          line: kp.length > 44 ? `${kp.slice(0, 44)}…` : kp,
+        }));
+
   const maxHp = Math.round(3200 * meta.hpMultiplier);
   const code = params.roomId.slice(-6).toUpperCase();
 
@@ -259,6 +269,7 @@ export function buildRoomFromSetup(params: {
       accentColor: theme.accentColor,
       maxHp,
       keyPoints,
+      ranchWords,
     },
     mobName: inferred.mobName,
     questions: selected,

@@ -5,7 +5,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Billboard, OrbitControls, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { getBossAssetUrls } from '@/lib/bossAssets';
-import { BossStyle, RanchMonster, RanchMotion } from '@/types';
+import { BossStyle, RanchMonster, RanchMotion, RanchWordItem } from '@/types';
 
 const ISLAND_POSITIONS: [number, number, number][] = [
   [-2.75, 0.25, 1.35],
@@ -147,17 +147,179 @@ function NameplateBillboard({
   );
 }
 
+// 日本語テキストを1文字単位で計測して指定行数以内に折り返す
+function wrapCanvasLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number
+): string[] {
+  const chars = Array.from(text.trim());
+  if (chars.length === 0) return [];
+  const lines: string[] = [];
+  let current = '';
+
+  for (let i = 0; i < chars.length; i++) {
+    const next = current + chars[i];
+    if (ctx.measureText(next).width > maxWidth && current.length > 0) {
+      lines.push(current);
+      current = chars[i];
+      if (lines.length === maxLines - 1) {
+        const rest = current + chars.slice(i + 1).join('');
+        let truncated = rest;
+        while (
+          truncated.length > 1 &&
+          ctx.measureText(`${truncated}…`).width > maxWidth
+        ) {
+          truncated = truncated.slice(0, -1);
+        }
+        lines.push(
+          ctx.measureText(rest).width <= maxWidth ? rest : `${truncated}…`
+        );
+        return lines;
+      }
+    } else {
+      current = next;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.slice(0, maxLines);
+}
+
+// 頭上に浮かぶ重要ワードの吹き出し（CanvasTexture で React 19 でも安全に描画）
+function SpeechBubbleBillboard({
+  speech,
+  state,
+  onClick,
+}: {
+  speech: RanchWordItem;
+  state: RanchMotion;
+  onClick?: () => void;
+}) {
+  const texture = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const w = 640;
+    const h = 190;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const bg =
+        state === 'rampage'
+          ? '#fef2f2'
+          : state === 'gone'
+          ? '#f1f5f9'
+          : '#fffdf5';
+      const border =
+        state === 'rampage'
+          ? '#dc2626'
+          : state === 'gone'
+          ? '#64748b'
+          : '#7c4d21';
+      const wordColor =
+        state === 'rampage'
+          ? '#b91c1c'
+          : state === 'gone'
+          ? '#334155'
+          : '#9a3412';
+
+      const pad = 10;
+      const tailH = 22;
+      const boxH = h - pad * 2 - tailH;
+      const boxW = w - pad * 2;
+      const r = 24;
+      const cx = w / 2;
+      const bottomY = pad + boxH;
+
+      ctx.beginPath();
+      ctx.moveTo(pad + r, pad);
+      ctx.lineTo(pad + boxW - r, pad);
+      ctx.quadraticCurveTo(pad + boxW, pad, pad + boxW, pad + r);
+      ctx.lineTo(pad + boxW, bottomY - r);
+      ctx.quadraticCurveTo(pad + boxW, bottomY, pad + boxW - r, bottomY);
+      ctx.lineTo(cx + 18, bottomY);
+      ctx.lineTo(cx, bottomY + tailH);
+      ctx.lineTo(cx - 18, bottomY);
+      ctx.lineTo(pad + r, bottomY);
+      ctx.quadraticCurveTo(pad, bottomY, pad, bottomY - r);
+      ctx.lineTo(pad, pad + r);
+      ctx.quadraticCurveTo(pad, pad, pad + r, pad);
+      ctx.closePath();
+
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = border;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      ctx.fillStyle = wordColor;
+      ctx.font = '900 28px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+      ctx.fillText(`💬 【${speech.word}】`, cx, pad + 34, boxW - 44);
+
+      ctx.fillStyle = '#2d1807';
+      ctx.font = '700 24px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+      const lines = wrapCanvasLines(ctx, speech.line, boxW - 52, 2);
+      if (lines.length === 1) {
+        ctx.fillText(lines[0], cx, pad + 98, boxW - 52);
+      } else if (lines.length >= 2) {
+        ctx.fillText(lines[0], cx, pad + 82, boxW - 52);
+        ctx.fillText(lines[1], cx, pad + 116, boxW - 52);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }, [speech.word, speech.line, state]);
+
+  useEffect(() => {
+    return () => {
+      texture?.dispose();
+    };
+  }, [texture]);
+
+  if (!texture) return null;
+
+  return (
+    <Billboard follow position={[0, 2.74, 0]}>
+      <mesh
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick?.();
+        }}
+      >
+        <planeGeometry args={[3.1, 0.92]} />
+        <meshBasicMaterial
+          map={texture}
+          transparent
+          toneMapped={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    </Billboard>
+  );
+}
+
 function RanchMonsterActor({
   monster,
   basePosition,
   selected,
   index,
+  activeSpeech,
+  onNextSpeech,
   onSelect,
 }: {
   monster: RanchMonster;
   basePosition: [number, number, number];
   selected: boolean;
   index: number;
+  activeSpeech?: RanchWordItem | null;
+  onNextSpeech?: () => void;
   onSelect: () => void;
 }) {
   const actorRef = useRef<THREE.Group>(null);
@@ -310,6 +472,15 @@ function RanchMonsterActor({
         selected={selected}
         onSelect={onSelect}
       />
+
+      {/* 選択中モンスターの頭上重要ワード吹き出し */}
+      {selected && activeSpeech && (
+        <SpeechBubbleBillboard
+          speech={activeSpeech}
+          state={monster.state}
+          onClick={onNextSpeech}
+        />
+      )}
     </group>
   );
 }
@@ -1290,10 +1461,14 @@ function FloatingIslandEnvironment() {
 function FloatingIslandRig({
   monsters,
   selectedId,
+  activeSpeech,
+  onNextSpeech,
   onSelectMonster,
 }: {
   monsters: RanchMonster[];
   selectedId: string;
+  activeSpeech?: RanchWordItem | null;
+  onNextSpeech?: () => void;
   onSelectMonster: (id: string) => void;
 }) {
   const islandRef = useRef<THREE.Group>(null);
@@ -1314,6 +1489,8 @@ function FloatingIslandRig({
           basePosition={ISLAND_POSITIONS[idx]}
           selected={monster.id === selectedId}
           index={idx}
+          activeSpeech={monster.id === selectedId ? activeSpeech : null}
+          onNextSpeech={onNextSpeech}
           onSelect={() => onSelectMonster(monster.id)}
         />
       ))}
@@ -1324,10 +1501,14 @@ function FloatingIslandRig({
 export const RanchDioramaScene = React.memo(function RanchDioramaScene({
   monsters,
   selectedId,
+  activeSpeech,
+  onNextSpeech,
   onSelectMonster,
 }: {
   monsters: RanchMonster[];
   selectedId: string;
+  activeSpeech?: RanchWordItem | null;
+  onNextSpeech?: () => void;
   onSelectMonster: (id: string) => void;
 }) {
   return (
@@ -1357,6 +1538,8 @@ export const RanchDioramaScene = React.memo(function RanchDioramaScene({
       <FloatingIslandRig
         monsters={monsters}
         selectedId={selectedId}
+        activeSpeech={activeSpeech}
+        onNextSpeech={onNextSpeech}
         onSelectMonster={onSelectMonster}
       />
 

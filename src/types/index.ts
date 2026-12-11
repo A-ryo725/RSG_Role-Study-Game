@@ -5,6 +5,11 @@ export type BattleMotion = 'idle' | 'hit' | 'attack' | 'defeat';
 export type RanchMotion = 'walk' | 'happy' | 'rampage' | 'gone';
 export type BossStyle = 'dragon' | 'golem' | 'slime' | 'ghost';
 
+export interface RanchWordItem {
+  word: string;
+  line: string;
+}
+
 export interface BossInfo {
   name: string;
   title: string;
@@ -13,6 +18,7 @@ export interface BossInfo {
   accentColor: string;
   maxHp: number;
   keyPoints: string[];
+  ranchWords?: RanchWordItem[];
 }
 
 export interface QuizQuestion {
@@ -96,4 +102,5 @@ export interface RanchMonster {
   keyPoints: string[];
   weakQuestions: ReviewItem[];
   leitnerBox: number;
+  ranchWords?: RanchWordItem[];
 }

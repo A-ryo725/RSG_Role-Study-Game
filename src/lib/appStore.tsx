@@ -44,6 +44,7 @@ import {
   RaidRoom,
   RanchMonster,
   RanchMotion,
+  RanchWordItem,
   ReviewItem,
   UserProfile,
 } from '@/types';
@@ -101,6 +102,7 @@ interface AppContextValue {
   createRoomFromRaidSetup: (params: {
     customQuestions: QuizQuestion[];
     customKeyPoints?: string[];
+    customRanchWords?: RanchWordItem[];
     lectureTitle: string;
     pdfFileName: string;
     difficulty: Difficulty;
@@ -720,6 +722,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     lectureTitle: string;
     customQuestions: QuizQuestion[];
     customKeyPoints?: string[];
+    customRanchWords?: RanchWordItem[];
     pdfFileName: string;
     difficulty: Difficulty;
     format: AnswerFormat;
@@ -795,6 +798,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 defeatCount: m.defeatCount + 1,
                 state: 'happy',
                 daysNeglected: 0,
+                keyPoints: room.boss.keyPoints,
+                ranchWords:
+                  room.boss.ranchWords && room.boss.ranchWords.length > 0
+                    ? room.boss.ranchWords
+                    : m.ranchWords,
                 weakQuestions: newWeakItems.map((w) => ({
                   ...w,
                   monsterId: m.id,
@@ -827,6 +835,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         defeatCount: 1,
         leitnerBox: 2,
         keyPoints: room.boss.keyPoints,
+        ranchWords: room.boss.ranchWords || [],
         weakQuestions: newWeakItems,
       };
       return [newMonster, ...prev];

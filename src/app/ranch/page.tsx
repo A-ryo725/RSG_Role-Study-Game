@@ -22,7 +22,7 @@ import {
 import { useAppStore } from '@/lib/appStore';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
-import { RanchMotion } from '@/types';
+import { RanchMotion, RanchWordItem } from '@/types';
 
 interface StoredExamSchedule {
   id: string;
@@ -217,6 +217,17 @@ function RanchPageContent() {
     const lines: { tag: string; text: string }[] = [];
     const seen = new Set<string>();
 
+    if (selectedMonster.ranchWords && selectedMonster.ranchWords.length > 0) {
+      for (const rw of selectedMonster.ranchWords) {
+        const trimmedLine = rw.line.trim();
+        const trimmedWord = rw.word.trim();
+        if (trimmedWord && trimmedLine && !seen.has(trimmedLine)) {
+          seen.add(trimmedLine);
+          lines.push({ tag: `💡 ${trimmedWord}`, text: trimmedLine });
+        }
+      }
+    }
+
     for (const kp of selectedMonster.keyPoints) {
       const trimmed = kp.trim();
       if (trimmed && !seen.has(trimmed)) {
@@ -294,6 +305,57 @@ function RanchPageContent() {
   const [reviewCorrect, setReviewCorrect] = useState(0);
   const [pickedAnswer, setPickedAnswer] = useState<number | null>(null);
   const [reviewFinished, setReviewFinished] = useState(false);
+  const [speechIndex, setSpeechIndex] = useState(0);
+
+  const monsterWords = useMemo<RanchWordItem[]>(() => {
+    if (!selectedMonster) return [];
+    if (selectedMonster.ranchWords && selectedMonster.ranchWords.length > 0) {
+      return selectedMonster.ranchWords;
+    }
+    return (selectedMonster.keyPoints || []).map((kp, idx) => ({
+      word: `要点${idx + 1}`,
+      line: kp,
+    }));
+  }, [selectedMonster]);
+
+  useEffect(() => {
+    setSpeechIndex(0);
+  }, [selectedMonster?.id]);
+
+  useEffect(() => {
+    if (monsterWords.length <= 1 || reviewOpen) return;
+    const timer = window.setInterval(() => {
+      setSpeechIndex((prev) => (prev + 1) % monsterWords.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [monsterWords.length, reviewOpen]);
+
+  const handleNextSpeech = () => {
+    playSfx('click', soundEnabled);
+    if (monsterWords.length === 0) return;
+    setSpeechIndex((prev) => (prev + 1) % monsterWords.length);
+  };
+
+  const activeWordIndex =
+    monsterWords.length > 0 ? speechIndex % monsterWords.length : 0;
+
+  const activeSpeech = useMemo<RanchWordItem | null>(() => {
+    if (!selectedMonster || monsterWords.length === 0) return null;
+    const currentWord = monsterWords[activeWordIndex];
+    if (selectedMonster.state === 'rampage') {
+      return {
+        word: currentWord.word,
+        line: `「${currentWord.word}」を忘れかけてるぞ！早く3問復習して！`,
+      };
+    }
+    if (selectedMonster.state === 'gone') {
+      return {
+        word: currentWord.word,
+        line: `「${currentWord.word}」の記憶が薄れて家出中…復習で呼び戻して！`,
+      };
+    }
+    return currentWord;
+  }, [selectedMonster, monsterWords, activeWordIndex]);
 
   const openReviewModal = () => {
     playSfx('click', soundEnabled);
@@ -427,6 +489,8 @@ function RanchPageContent() {
         <RanchDioramaScene
           monsters={monsters}
           selectedId={selectedMonster.id}
+          activeSpeech={activeSpeech}
+          onNextSpeech={handleNextSpeech}
           onSelectMonster={handleSelectMonster}
         />
       </div>

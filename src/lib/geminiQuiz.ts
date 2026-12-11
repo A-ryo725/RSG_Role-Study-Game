@@ -4,7 +4,7 @@ import {
   MAX_EXTRACTED_TEXT_CHARS,
   SupportedMimeType,
 } from '@/lib/extractMaterials';
-import { AnswerFormat, Difficulty, QuizQuestion } from '@/types';
+import { AnswerFormat, Difficulty, QuizQuestion, RanchWordItem } from '@/types';
 
 export type { SupportedMimeType };
 
@@ -40,8 +40,14 @@ interface RawGeminiQuestion {
   evidence?: string;
 }
 
+interface RawGeminiRanchWord {
+  word?: string;
+  line?: string;
+}
+
 interface RawGeminiResponse {
   keyPoints?: string[];
+  ranchWords?: RawGeminiRanchWord[];
   questions?: RawGeminiQuestion[];
 }
 
@@ -302,7 +308,12 @@ export async function generateQuizFromMaterials(params: {
   lectureTitle: string;
   difficulty: Difficulty;
   format: AnswerFormat;
-}): Promise<{ questions: QuizQuestion[]; keyPoints: string[]; model: string }> {
+}): Promise<{
+  questions: QuizQuestion[];
+  keyPoints: string[];
+  ranchWords?: RanchWordItem[];
+  model: string;
+}> {
   const boundedText = combineExtractedTexts(
     params.materialText ? [params.materialText] : [],
     MAX_EXTRACTED_TEXT_CHARS
@@ -348,6 +359,7 @@ export async function generateQuizFromMaterials(params: {
     visionNote,
     '各問題には、根拠が書かれているスライド・資料のおおよそのページ番号(pageNumber: 1以上の整数、不明な場合は1)、回答前の短いヒント(shortHint)、回答後の根拠解説(evidence)を付けてください。',
     'あわせて、この資料全体の試験対策3行まとめ(keyPoints: 3要素の文字列配列)を作成してください。',
+    'さらに、バトル勝利後に牧場のちびモンスターが吹き出しで話す「重要ワードと一言復習セリフ」(ranchWords: 5要素の { word, line } 配列。word は資料内の重要な専門用語・キーワード15文字以内、line はちびモンスターが親しみやすく解説する35文字以内の一言セリフ)を作成してください。',
     boundedText
       ? `\n<lecture_material>\n${boundedText}\n</lecture_material>`
       : '',
@@ -370,13 +382,26 @@ export async function generateQuizFromMaterials(params: {
       mime_type: 'application/json',
       schema: {
         type: 'object',
-        required: ['keyPoints', 'questions'],
+        required: ['keyPoints', 'ranchWords', 'questions'],
         properties: {
           keyPoints: {
             type: 'array',
             items: { type: 'string' },
             minItems: 3,
             maxItems: 3,
+          },
+          ranchWords: {
+            type: 'array',
+            minItems: 4,
+            maxItems: 6,
+            items: {
+              type: 'object',
+              required: ['word', 'line'],
+              properties: {
+                word: { type: 'string' },
+                line: { type: 'string' },
+              },
+            },
           },
           questions: {
             type: 'array',
@@ -496,9 +521,33 @@ export async function generateQuizFromMaterials(params: {
           '資料内の図表・ポイントとあわせて復習しよう',
         ];
 
+  const seenWords = new Set<string>();
+  const parsedRanchWords: RanchWordItem[] = [];
+  if (Array.isArray(parsed.ranchWords)) {
+    for (const item of parsed.ranchWords) {
+      const word = typeof item?.word === 'string' ? item.word.trim().slice(0, 20) : '';
+      const line = typeof item?.line === 'string' ? item.line.trim().slice(0, 60) : '';
+      if (!word || !line) continue;
+      const dedupeKey = word.toLowerCase();
+      if (seenWords.has(dedupeKey)) continue;
+      seenWords.add(dedupeKey);
+      parsedRanchWords.push({ word, line });
+      if (parsedRanchWords.length >= 6) break;
+    }
+  }
+
+  const ranchWords: RanchWordItem[] =
+    parsedRanchWords.length > 0
+      ? parsedRanchWords
+      : keyPoints.map((kp, idx) => ({
+          word: `重要ポイント${idx + 1}`,
+          line: kp.slice(0, 48),
+        }));
+
   return {
     questions,
     keyPoints,
+    ranchWords,
     model,
   };
 }
