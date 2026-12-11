@@ -4,8 +4,50 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BattleMotion, BossStyle } from '@/types';
-import { ProceduralMobEnemy, ProceduralVoxelBoss } from './GlbOrFallback';
+import { MOB_DEFEAT_VANISH_MS, ProceduralMobEnemy, ProceduralVoxelBoss } from './GlbOrFallback';
 import { BATTLE_CAMERA, BATTLE_CAMERA_FOV } from './battleCamera';
+
+/** 敵の足元の暗い影（円）の濃さ */
+const FOOT_SHADOW_OPACITY = 0.65;
+
+/**
+ * 敵の足元の暗い影。雑魚を倒したら本体と同じ時間で薄くして消す。
+ * 次の雑魚（motion が idle に戻る）やボスでは元の濃さで出す。
+ */
+function EnemyFootShadow({ fading }: { fading: boolean }) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const matRef = useRef<THREE.MeshBasicMaterial>(null);
+  const startRef = useRef<number | null>(null);
+
+  useFrame((state) => {
+    const mesh = meshRef.current;
+    const mat = matRef.current;
+    if (!mesh || !mat) return;
+    if (!fading) {
+      startRef.current = null;
+      mat.opacity = FOOT_SHADOW_OPACITY;
+      mesh.visible = true;
+      return;
+    }
+    const t = state.clock.elapsedTime;
+    if (startRef.current === null) startRef.current = t;
+    const k = Math.min(1, ((t - startRef.current) * 1000) / MOB_DEFEAT_VANISH_MS);
+    mat.opacity = FOOT_SHADOW_OPACITY * (1 - k);
+    mesh.visible = k < 1;
+  });
+
+  return (
+    <mesh ref={meshRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+      <circleGeometry args={[1.5, 28]} />
+      <meshBasicMaterial
+        ref={matRef}
+        color="#090b14"
+        transparent
+        opacity={FOOT_SHADOW_OPACITY}
+      />
+    </mesh>
+  );
+}
 
 /** 雑魚↔ボスでカメラが移るときの速さ（大きいほど速い。約0.5秒でほぼ着く） */
 const CAMERA_EASE_PER_SEC = 7;
@@ -193,12 +235,6 @@ function DungeonPillarsAndFloor() {
         />
       </mesh>
 
-      {/* 敵足元の影リング */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-        <circleGeometry args={[1.5, 28]} />
-        <meshBasicMaterial color="#090b14" transparent opacity={0.65} />
-      </mesh>
-
       {/* 石柱 + 松明 */}
       {pillars.map(([x, y, z], idx) => {
         const inward = x < 0 ? 0.52 : -0.52;
@@ -284,6 +320,8 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
         <pointLight position={[3.5, 2.6, 1]} intensity={1.2} color="#fb923c" distance={8} />
 
         <DungeonPillarsAndFloor />
+        {/* 敵足元の影（雑魚撃破で本体といっしょに消す。ボスはそのまま） */}
+        <EnemyFootShadow fading={stage === 'mob' && motion === 'defeat'} />
 
         {stage === 'mob' ? (
           <ProceduralMobEnemy key={enemyKey} color={bossColor} motion={motion} />

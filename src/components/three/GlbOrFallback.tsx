@@ -15,6 +15,11 @@ import { DEFEAT_CHIBI_AT_MS, DEFEAT_CRUMBLE_AT_MS } from './defeatTiming';
 
 type DefeatPhase = 'none' | 'shake' | 'crumble' | 'chibi';
 
+/** 雑魚撃破：回りながら上へ浮いて縮み、この時間で大きさ0になって消える（煙 900ms の中で消える） */
+export const MOB_DEFEAT_VANISH_MS = 650;
+const MOB_DEFEAT_SPIN_PER_SEC = 14;
+const MOB_DEFEAT_RISE_Y = 1.8;
+
 // ==========================================
 // 1. ダンジョン用：雑魚ボクセルモンスター
 // ==========================================
@@ -27,11 +32,18 @@ export function ProceduralMobEnemy({
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const bodyMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  // 撃破演出の開始時刻と、そのときの大きさ・高さ（ここから0へ縮める）
+  const defeatRef = useRef<{ start: number; scale: number; y: number } | null>(null);
 
   useFrame((state, delta) => {
     const g = groupRef.current;
     if (!g) return;
     const t = state.clock.elapsedTime;
+
+    if (motion !== 'defeat') {
+      defeatRef.current = null;
+      g.visible = true;
+    }
 
     if (motion === 'hit') {
       g.position.z = THREE.MathUtils.lerp(g.position.z, -1.1, delta * 14);
@@ -49,10 +61,18 @@ export function ProceduralMobEnemy({
         bodyMatRef.current.emissiveIntensity = 0.35;
       }
     } else if (motion === 'defeat') {
-      g.rotation.y += delta * 14;
-      g.position.y = THREE.MathUtils.lerp(g.position.y, 1.8, delta * 4);
-      const s = THREE.MathUtils.lerp(g.scale.x, 0.05, delta * 4);
-      g.scale.setScalar(s);
+      // 以前は lerp で 0.05 に近づけるだけだったので、小さな敵（と影）が残っていた。
+      // 時間で 0 まで縮め、縮みきったら見えなくする（影も落とさない）
+      if (!defeatRef.current) {
+        defeatRef.current = { start: t, scale: g.scale.x, y: g.position.y };
+      }
+      const d = defeatRef.current;
+      const k = Math.min(1, ((t - d.start) * 1000) / MOB_DEFEAT_VANISH_MS);
+      const eased = 1 - (1 - k) * (1 - k);
+      g.rotation.y += delta * MOB_DEFEAT_SPIN_PER_SEC;
+      g.position.y = THREE.MathUtils.lerp(d.y, MOB_DEFEAT_RISE_Y, eased);
+      g.scale.setScalar(d.scale * (1 - k));
+      g.visible = k < 1;
     } else {
       g.position.z = THREE.MathUtils.lerp(g.position.z, 0, delta * 6);
       g.position.x = THREE.MathUtils.lerp(g.position.x, 0, delta * 6);
