@@ -311,7 +311,7 @@ export async function generateQuizFromMaterials(params: {
 }): Promise<{
   questions: QuizQuestion[];
   keyPoints: string[];
-  ranchWords: RanchWordItem[];
+  ranchWords?: RanchWordItem[];
   model: string;
 }> {
   const boundedText = combineExtractedTexts(

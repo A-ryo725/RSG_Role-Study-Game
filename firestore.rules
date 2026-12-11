@@ -1,0 +1,53 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // この段階では表示名だけを保存。得点・勝利数・HPはクライアントに書かせない。
+    match /users/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasAll(['nickname'])
+        && request.resource.data.keys().hasOnly(['nickname'])
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() >= 1
+        && request.resource.data.nickname.size() <= 16;
+      allow delete: if isOwner(uid);
+    }
+
+    function isRoomMember(roomId) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid))
+        && request.time < get(/databases/$(database)/documents/rooms/$(roomId)).data.expiresAt;
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isRoomMember(roomId);
+      allow list, write: if false;
+      match /members/{uid} {
+        allow read: if isRoomMember(roomId);
+        allow write: if false;
+      }
+      match /turns/{turnId} {
+        allow get: if isRoomMember(roomId)
+          && resource.data.index <= get(/databases/$(database)/documents/rooms/$(roomId)).data.currentTurn;
+        allow list, write: if false;
+        match /answers/{uid} {
+          allow get: if isOwner(uid) && isRoomMember(roomId)
+            && get(/databases/$(database)/documents/rooms/$(roomId)/turns/$(turnId)).data.index
+              <= get(/databases/$(database)/documents/rooms/$(roomId)).data.currentTurn;
+          allow list, write: if false;
+        }
+      }
+    }
+
+    // 招待ハッシュ・正解・利用上限を含む、上記以外の全領域はクライアントに公開しない。
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
