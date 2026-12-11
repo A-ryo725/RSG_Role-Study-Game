@@ -22,6 +22,25 @@ import { INITIAL_PARTY_BOTS } from '@/data/mockData';
 import { useAppStore } from '@/lib/appStore';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
+import { TEAM_MAX_HP, isFastAnswer, resolveTurn } from '@/lib/battle/rules';
+import {
+  BATTLE_PLANS,
+  type EnemyState,
+  applyHitToEnemy,
+  createInitialEnemy,
+} from '@/lib/battle/progress';
+import { pickNextQuestion, updateMissedQueue } from '@/lib/battle/questionQueue';
+import {
+  getAdvanceDeadlineMs,
+  secondsUntilAdvance,
+  shouldAdvance,
+} from '@/lib/battle/advance';
+import {
+  COMBO_BONUS_PER,
+  computeAccuracy,
+  computeEarnedPoints,
+  computeRank,
+} from '@/lib/battle/result';
 import { BattleMotion, PlayerState, QuizQuestion, RaidRoom } from '@/types';
 
 const BattleDungeonScene = dynamic(
@@ -51,10 +70,9 @@ const QUICK_STAMPS = ['👍 ナイス!', '🔥 いくぞ!', '🙏 どんまい!'
 // 1画面レイアウト用：ナビバー高さの初期値（実測できない間のフォールバック）
 const DEFAULT_NAV_HEIGHT_PX = 58;
 
-// 味方チームの最大HP
-const TEAM_MAX_HP = 1000;
-
-// 解答解説の表示後、全員が「次へ」を押すまで進まない
+// 解答解説の表示後は「次へ」の条件（全員押した／最初の1人から10秒／30秒）で進む
+// 進む条件を判定する間隔
+const ADVANCE_CHECK_INTERVAL_MS = 250;
 // 解説が出てすぐのキー入力（回答時の押しっぱなし等）は無視する時間
 const REVEAL_READY_GUARD_MS = 800;
 // NPC仲間が「次へ」を押すまでの時間（最短＋人数ごとの間隔＋ランダム幅）
@@ -63,10 +81,17 @@ const NPC_READY_STEP_MS = 600;
 const NPC_READY_JITTER_MS = 1200;
 // ダメージ表示を消すまでの時間
 const DAMAGE_POPUP_MS = 1700;
-// ボス撃破からリザルトへ移るまでの時間
+// カットイン（ボス出現・次の階へ）を出しておく時間
+const CUT_IN_MS = 1600;
+// ボス撃破から最後の問題の解説を出すまでの時間
 // 3D表示はボクセル崩壊→ゆるキャラ登場の演出（約3.5秒）を見せるため長めに待つ
 const DEFEAT_TO_RESULT_MS = 1900;
 const DEFEAT_TO_RESULT_3D_MS = 3800;
+
+// NPCが不正解にするときの選択肢（何人目でも正解と重ならないようにずらす）
+function pickWrongChoice(correctIndex: number, choiceCount: number, offset: number): number {
+  return (correctIndex + 1 + (offset % (choiceCount - 1))) % choiceCount;
+}
 
 // 問題文中の否定語・注意語を赤下線で自動強調するコンポーネント
 function HighlightedPrompt({ text }: { text: string }) {
@@ -221,30 +246,70 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     soundEnabled,
   } = useAppStore();
 
-  const questions = room.questions;
+  // バトルの階層設定（難易度ごとの雑魚の数・体力）
+  const plan = BATTLE_PLANS[room.difficulty];
 
-  const [qIndex, setQIndex] = useState(0);
-  const [phase, setPhase] = useState<'answering' | 'reveal' | 'result'>('answering');
-  const [bossHp, setBossHp] = useState<number>(room.boss.maxHp);
-  const [trailHp, setTrailHp] = useState<number>(room.boss.maxHp);
+  // room.questions はバトル中に増えることがあるので、次の問題を選ぶときは常に最新を参照する
+  const questionPoolRef = useRef<QuizQuestion[]>(room.questions);
+  useEffect(() => {
+    questionPoolRef.current = room.questions;
+  }, [room.questions]);
+
+  const [phase, setPhase] = useState<'answering' | 'reveal' | 'finalReveal' | 'result'>(
+    'answering'
+  );
+  const [enemy, setEnemy] = useState<EnemyState>(() => createInitialEnemy(plan));
+  const [currentQuestion, setCurrentQuestion] = useState<QuizQuestion>(
+    () =>
+      pickNextQuestion({
+        pool: room.questions,
+        askedIds: new Set<string>(),
+        missedQueue: [],
+        wantStage: 'mob',
+        turn: 0,
+      }).question
+  );
+  // 今の問題が「間違えた問題の再出題」かどうか
+  const [currentFromMissed, setCurrentFromMissed] = useState(false);
+  const [askedIds, setAskedIds] = useState<Set<string>>(
+    () => new Set<string>([currentQuestion.id])
+  );
+  const [missedQueue, setMissedQueue] = useState<string[]>([]);
+  // 何問目か（0始まり）。タイマーのリセットキーにも使う
+  const [turn, setTurn] = useState(0);
+  // 実際に答え合わせまで進んだ問題数（正答率の分母）
+  const [askedCount, setAskedCount] = useState(0);
   const [teamHp, setTeamHp] = useState<number>(TEAM_MAX_HP);
   const [combo, setCombo] = useState<number>(0);
+  const [maxCombo, setMaxCombo] = useState<number>(0);
+  const [outcome, setOutcome] = useState<'victory' | 'defeat' | null>(null);
+  // ボス撃破演出中（解説前）。この間のキー入力は何もしない
+  const [bossDefeatPending, setBossDefeatPending] = useState(false);
   const [motion, setMotion] = useState<BattleMotion>('idle');
-  const [renderMode, setRenderMode] = useState<'ui' | '3d'>('ui');
+  const [renderMode, setRenderMode] = useState<'ui' | '3d'>('3d');
   const [purifiedUi, setPurifiedUi] = useState(false);
   const [cutInText, setCutInText] = useState<string | null>('⚔️ レイドバトル開始！');
-  const [damagePopup, setDamagePopup] = useState<{ text: string; isBossHit: boolean; teamDamage?: number } | null>(
-    null
-  );
+  // 敵への攻撃（白）・味方の被ダメージ（赤）・回復（緑）
+  const [damagePopup, setDamagePopup] = useState<{
+    enemyHit: boolean;
+    teamDamage: number;
+    heal: number;
+  } | null>(null);
 
   const [wrongQuestions, setWrongQuestions] = useState<QuizQuestion[]>([]);
   const [correctCount, setCorrectCount] = useState(0);
 
-  // 解答解説後の「次へ」待ち：押した人のID、次の問題へ進む処理、解説を出した時刻
+  // 解答解説後の「次へ」待ち：押した人のID、最初に押された時刻、解説を出した時刻、次の問題へ進む処理
   const [readyIds, setReadyIds] = useState<string[]>([]);
+  const [firstReadyAt, setFirstReadyAt] = useState<number | null>(null);
+  const [revealAt, setRevealAt] = useState<number>(0);
+  const [nowMs, setNowMs] = useState<number>(0);
   const advanceRef = useRef<(() => void) | null>(null);
   const revealStartRef = useRef<number>(0);
   const revealTokenRef = useRef<number>(0);
+  // 同じ問題で答え合わせを2回しないための印（時間切れと回答が重なったとき用）
+  const revealedTurnRef = useRef<number>(-1);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   // お助けアイテム使用状態
   const [eliminatedChoices, setEliminatedChoices] = useState<number[]>([]);
@@ -270,11 +335,16 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const outcomeSavedRef = useRef(false);
   const questionStartRef = useRef<number>(Date.now());
   const playersRef = useRef<PlayerState[]>(players);
-  const currentQuestion = questions[qIndex] || questions[0];
 
   useEffect(() => {
     playersRef.current = players;
   }, [players]);
+
+  // 画面を離れたら撃破演出などのタイマーを止める
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => timers.forEach(clearTimeout);
+  }, []);
 
   // ナビバーの実高さ（スマホでは折り返して高くなる）を測り、バトル画面を残りの高さに収める
   const [navHeight, setNavHeight] = useState<number>(DEFAULT_NAV_HEIGHT_PX);
@@ -309,12 +379,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     return () => clearTimeout(t);
   }, []);
 
-  // 白/黄ゲージ遅延追従アニメーション
-  useEffect(() => {
-    const t = setTimeout(() => setTrailHp(bossHp), 380);
-    return () => clearTimeout(t);
-  }, [bossHp]);
-
   // 回答フェーズのNPCボット回答シミュレーション
   useEffect(() => {
     if (phase !== 'answering') return;
@@ -334,7 +398,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             const choiceCount = currentQuestion.choices.length;
             let picked = currentQuestion.correctIndex;
             if (!willBeCorrect) {
-              picked = (currentQuestion.correctIndex + 1 + idx) % choiceCount;
+              picked = pickWrongChoice(currentQuestion.correctIndex, choiceCount, idx);
             }
             const elapsed = Number(((Date.now() - questionStartRef.current) / 1000).toFixed(1));
             return {
@@ -350,70 +414,93 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     return () => {
       botTimers.forEach(clearTimeout);
     };
-  }, [phase, qIndex, room.timeLimitSec, currentQuestion]);
+  }, [phase, turn, room.timeLimitSec, currentQuestion]);
+
+  // 「次へ」を押した人を記録する（最初に押された時刻も残す）
+  const markReady = useCallback((playerId: string) => {
+    setReadyIds((prev) => (prev.includes(playerId) ? prev : [...prev, playerId]));
+    setFirstReadyAt((prev) => prev ?? Date.now());
+  }, []);
 
   // 回答公開処理（全員揃うか時間切れで自動発動）
   const triggerReveal = useCallback(
     (snapshotPlayers: PlayerState[]) => {
       if (phase !== 'answering') return;
+      if (revealedTurnRef.current === turn) return;
+      revealedTurnRef.current = turn;
       setPhase('reveal');
 
+      const isCorrect = (p: PlayerState) => p.answeredIndex === currentQuestion.correctIndex;
       const selfPlayer = snapshotPlayers.find((p) => p.isSelf);
-      const selfCorrect = selfPlayer?.answeredIndex === currentQuestion.correctIndex;
-      const totalCorrectInTeam = snapshotPlayers.filter(
-        (p) => p.answeredIndex === currentQuestion.correctIndex
-      ).length;
+      const selfCorrect = !!selfPlayer && isCorrect(selfPlayer);
+      const correctPlayers = snapshotPlayers.filter(isCorrect);
+      const anyFastCorrect = correctPlayers.some(
+        (p) => p.answerTimeSec !== null && isFastAnswer(p.answerTimeSec, room.timeLimitSec)
+      );
 
-      let nextCombo = combo;
+      const turnResult = resolveTurn({
+        playerCount: snapshotPlayers.length,
+        correctCount: correctPlayers.length,
+        anyFastCorrect,
+        shieldActive,
+        teamHp,
+      });
+
+      // 攻撃成立なら敵の体力を1減らす（ボス撃破後は二度と減らさない）
+      const bossAlreadyDefeated = enemy.kind === 'boss' && enemy.hp <= 0;
+      const hitResult =
+        turnResult.attackHit && !bossAlreadyDefeated ? applyHitToEnemy(enemy, plan) : null;
+      const mobDefeated = !!hitResult?.mobDefeated;
+      const bossDefeated = !!hitResult?.bossDefeated;
+      // 撃破したターンは倒れた敵を表示したまま、次へ進むときに入れ替える
+      const nextEnemy = hitResult ? hitResult.enemy : enemy;
+      if (hitResult) {
+        setEnemy(mobDefeated ? { ...enemy, hp: 0 } : hitResult.enemy);
+      }
+
+      setAskedCount((c) => c + 1);
+      const nextCombo = selfCorrect ? combo + 1 : 0;
+      setCombo(nextCombo);
+      setMaxCombo((m) => Math.max(m, nextCombo));
       if (selfCorrect) {
-        nextCombo = combo + 1;
         setCorrectCount((c) => c + 1);
       } else {
-        nextCombo = 0;
         setWrongQuestions((prev) =>
           prev.some((q) => q.id === currentQuestion.id) ? prev : [...prev, currentQuestion]
         );
       }
-      setCombo(nextCombo);
 
-      // チーム攻撃ダメージ計算
-      const basePerCorrect = Math.round(room.boss.maxHp / (questions.length * 2.4));
-      const comboBonus = 1 + nextCombo * 0.15;
-      const totalDamage =
-        totalCorrectInTeam > 0
-          ? Math.round(totalCorrectInTeam * basePerCorrect * comboBonus)
-          : 0;
+      // 自分が不正解、または攻撃が通らなかった問題は、あとで再出題する候補にする
+      const nextMissedQueue = updateMissedQueue(missedQueue, currentQuestion.id, {
+        missed: !selfCorrect || !turnResult.attackHit,
+        fromMissed: currentFromMissed,
+      });
+      setMissedQueue(nextMissedQueue);
 
-      const updatedHp = Math.max(0, bossHp - totalDamage);
+      setTeamHp(turnResult.nextTeamHp);
+      // シールドは被ダメージを受けたターンで消費する
+      if (shieldActive && turnResult.teamDamage > 0) setShieldActive(false);
 
-      if (totalDamage > 0 && selfCorrect) {
-        playSfx('correct', soundEnabled);
+      playSfx(selfCorrect ? 'correct' : 'wrong', soundEnabled);
+      if (turnResult.attackHit) {
         setTimeout(() => playSfx('hit', soundEnabled), 140);
-        setMotion('hit');
-        setDamagePopup({ text: `-${totalDamage}!`, isBossHit: true });
-      } else if (totalDamage > 0) {
-        // 自分は誤答だが仲間が当てた
-        playSfx('wrong', soundEnabled);
-        setMotion('hit');
-        const selfDmg = shieldActive ? 90 : 180;
-        setDamagePopup({ text: `-${totalDamage}`, isBossHit: true, teamDamage: selfDmg });
-        setTeamHp((hp) => Math.max(100, hp - selfDmg));
-        setShieldActive(false);
-      } else {
-        // 全員不正解/タイムアウト → ボス反撃
-        playSfx('wrong', soundEnabled);
-        setMotion('attack');
-        const enemyDmg = shieldActive ? 140 : 280;
-        setDamagePopup({ text: `反撃 -${enemyDmg}!`, isBossHit: false });
-        setTeamHp((hp) => Math.max(50, hp - enemyDmg));
-        setShieldActive(false);
       }
-
-      setBossHp(updatedHp);
+      if (turnResult.heal > 0) {
+        setTimeout(() => playSfx('heal', soundEnabled), 320);
+      }
+      setMotion(
+        mobDefeated || bossDefeated ? 'defeat' : turnResult.attackHit ? 'hit' : 'attack'
+      );
+      setDamagePopup({
+        enemyHit: turnResult.attackHit,
+        teamDamage: turnResult.teamDamage,
+        heal: turnResult.heal,
+      });
+      setTimeout(() => setDamagePopup(null), DAMAGE_POPUP_MS);
 
       setPlayers((prev) =>
         prev.map((p) => {
-          const ok = p.answeredIndex === currentQuestion.correctIndex;
+          const ok = isCorrect(p);
           return {
             ...p,
             combo: ok ? p.combo + 1 : 0,
@@ -422,15 +509,33 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         })
       );
 
-      // 最後の問題、またはボスHPが0になったら撃破演出 → リザルト
-      const isLastQuestion = qIndex >= questions.length - 1;
-
-      // 解説を出したら自動では進まず、全員が「次へ」を押すのを待つ
       const token = revealTokenRef.current + 1;
       revealTokenRef.current = token;
-      revealStartRef.current = Date.now();
+      const now = Date.now();
+      revealStartRef.current = now;
+      setRevealAt(now);
+      setNowMs(now);
       setReadyIds([]);
-      setTimeout(() => setDamagePopup(null), DAMAGE_POPUP_MS);
+      setFirstReadyAt(null);
+
+      // ボス撃破：次へ待ちをせず、撃破演出 → 最後の問題の解説（何かキーでリザルト）
+      if (bossDefeated) {
+        advanceRef.current = null;
+        setBossDefeatPending(true);
+        setCutInText('✨ 単位ボス撃破・浄化成功！！');
+        playSfx('defeat', soundEnabled);
+        const t = setTimeout(
+          () => {
+            setCutInText(null);
+            setBossDefeatPending(false);
+            revealStartRef.current = Date.now();
+            setPhase('finalReveal');
+          },
+          renderMode === '3d' ? DEFEAT_TO_RESULT_3D_MS : DEFEAT_TO_RESULT_MS
+        );
+        timersRef.current.push(t);
+        return;
+      }
 
       // NPC仲間は少し時間をおいて自動で「次へ」を押す
       snapshotPlayers
@@ -440,51 +545,65 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             NPC_READY_BASE_MS + idx * NPC_READY_STEP_MS + Math.random() * NPC_READY_JITTER_MS;
           setTimeout(() => {
             if (revealTokenRef.current !== token) return;
-            setReadyIds((prev) => (prev.includes(p.id) ? prev : [...prev, p.id]));
+            markReady(p.id);
           }, delay);
         });
 
       advanceRef.current = () => {
         setDamagePopup(null);
-        if (updatedHp <= 0 || (isLastQuestion && updatedHp <= room.boss.maxHp * 0.45)) {
-          setMotion('defeat');
-          setCutInText('✨ 単位ボス撃破・浄化成功！！');
-          playSfx('defeat', soundEnabled);
-          setTimeout(() => {
-            setCutInText(null);
-            setPhase('result');
-          }, renderMode === '3d' ? DEFEAT_TO_RESULT_3D_MS : DEFEAT_TO_RESULT_MS);
-        } else if (isLastQuestion) {
-          setMotion('idle');
+        // 味方HPが0になったら敗北
+        if (turnResult.teamDefeated) {
+          setOutcome('defeat');
           setPhase('result');
-        } else {
-          setMotion('idle');
-          const nextIdx = qIndex + 1;
-          const nextQ = questions[nextIdx];
-          if (currentQuestion.stage === 'mob' && nextQ.stage === 'boss') {
-            setCutInText(`⚠️ WARNING! ${room.boss.name} 出現！`);
-            setTimeout(() => setCutInText(null), 1600);
-          }
-          setPlayers((prev) =>
-            prev.map((p) => ({ ...p, answeredIndex: null, answerTimeSec: null }))
-          );
-          setQIndex(nextIdx);
-          setPhase('answering');
+          return;
         }
+
+        setMotion('idle');
+        if (mobDefeated) {
+          setEnemy(nextEnemy);
+          setCutInText(
+            nextEnemy.kind === 'boss'
+              ? `⚠️ WARNING! ${room.boss.name} 出現！`
+              : `⬇️ B${nextEnemy.floor}F へ進んだ！`
+          );
+          setTimeout(() => setCutInText(null), CUT_IN_MS);
+        }
+
+        const nextTurn = turn + 1;
+        const picked = pickNextQuestion({
+          pool: questionPoolRef.current,
+          askedIds,
+          missedQueue: nextMissedQueue,
+          wantStage: nextEnemy.kind,
+          turn: nextTurn,
+        });
+        setAskedIds((prev) => new Set(prev).add(picked.question.id));
+        setCurrentQuestion(picked.question);
+        setCurrentFromMissed(picked.fromMissed);
+        setPlayers((prev) =>
+          prev.map((p) => ({ ...p, answeredIndex: null, answerTimeSec: null }))
+        );
+        setTurn(nextTurn);
+        setPhase('answering');
       };
     },
     [
       phase,
+      turn,
       currentQuestion,
+      currentFromMissed,
       combo,
-      room.boss.maxHp,
+      enemy,
+      plan,
+      teamHp,
+      missedQueue,
+      askedIds,
       room.boss.name,
-      questions,
-      bossHp,
+      room.timeLimitSec,
       soundEnabled,
       shieldActive,
-      qIndex,
       renderMode,
+      markReady,
     ]
   );
 
@@ -521,7 +640,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             const willOk = Math.random() < 0.78;
             const picked = willOk
               ? currentQuestion.correctIndex
-              : (currentQuestion.correctIndex + idx + 1) % currentQuestion.choices.length;
+              : pickWrongChoice(currentQuestion.correctIndex, currentQuestion.choices.length, idx);
             return {
               ...p,
               answeredIndex: picked,
@@ -548,29 +667,56 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const handleSelfReady = useCallback(() => {
     if (phase !== 'reveal' || !advanceRef.current) return;
     if (Date.now() - revealStartRef.current < REVEAL_READY_GUARD_MS) return;
-    const selfId = playersRef.current.find((p) => p.isSelf)?.id;
-    if (!selfId) return;
-    setReadyIds((prev) => {
-      if (prev.includes(selfId)) return prev;
-      playSfx('click', soundEnabled);
-      return [...prev, selfId];
-    });
+    const self = playersRef.current.find((p) => p.isSelf);
+    if (!self || readyIds.includes(self.id)) return;
+    playSfx('click', soundEnabled);
+    markReady(self.id);
+  }, [phase, soundEnabled, readyIds, markReady]);
+
+  // ボス撃破後、最後の問題の解説を見てから何かキー（タップ）でリザルトへ
+  const handleFinishBattle = useCallback(() => {
+    if (phase !== 'finalReveal') return;
+    if (Date.now() - revealStartRef.current < REVEAL_READY_GUARD_MS) return;
+    playSfx('click', soundEnabled);
+    setOutcome('victory');
+    setPhase('result');
   }, [phase, soundEnabled]);
 
-  // 全員が「次へ」を押したら次の問題（またはリザルト）へ
+  // 次へ進む条件（全員押した／最初の1人から10秒／解説から30秒）を一定間隔で判定する
   useEffect(() => {
-    if (phase !== 'reveal' || !advanceRef.current) return;
-    if (!players.every((p) => readyIds.includes(p.id))) return;
-    const advance = advanceRef.current;
-    advanceRef.current = null;
-    advance();
-  }, [phase, readyIds, players]);
+    if (phase !== 'reveal') return;
+    const check = () => {
+      const now = Date.now();
+      setNowMs(now);
+      if (!advanceRef.current) return;
+      const ok = shouldAdvance({
+        readyCount: readyIds.length,
+        playerCount: players.length,
+        nowMs: now,
+        revealAtMs: revealAt,
+        firstReadyAtMs: firstReadyAt,
+      });
+      if (!ok) return;
+      const advance = advanceRef.current;
+      advanceRef.current = null;
+      advance();
+    };
+    check();
+    const id = setInterval(check, ADVANCE_CHECK_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [phase, readyIds, players.length, revealAt, firstReadyAt]);
 
-  // キーボード：回答中は 1〜4 で回答、解説中は何かキーで「次へ」
+  // キーボード：回答中は 1〜4 で回答、解説中は何かキーで「次へ」、撃破後の解説では何かキーでリザルト
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if (phase === 'reveal') {
-        if (!e.repeat) handleSelfReady();
+        // ボス撃破演出中は何もしない（handleSelfReady 側で advanceRef が無いので弾かれる）
+        handleSelfReady();
+        return;
+      }
+      if (phase === 'finalReveal') {
+        handleFinishBattle();
         return;
       }
       if (phase !== 'answering') return;
@@ -581,7 +727,56 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [phase, currentQuestion.choices.length, handleSelectChoice, handleSelfReady]);
+  }, [
+    phase,
+    currentQuestion.choices.length,
+    handleSelectChoice,
+    handleSelfReady,
+    handleFinishBattle,
+  ]);
+
+  // 最初からやり直す（再挑戦ボタン）
+  const resetBattle = () => {
+    const first = pickNextQuestion({
+      pool: questionPoolRef.current,
+      askedIds: new Set<string>(),
+      missedQueue: [],
+      wantStage: 'mob',
+      turn: 0,
+    });
+    outcomeSavedRef.current = false;
+    advanceRef.current = null;
+    revealedTurnRef.current = -1;
+    revealTokenRef.current += 1;
+    setReadyIds([]);
+    setFirstReadyAt(null);
+    setEnemy(createInitialEnemy(plan));
+    setCurrentQuestion(first.question);
+    setCurrentFromMissed(first.fromMissed);
+    setAskedIds(new Set<string>([first.question.id]));
+    setMissedQueue([]);
+    setTurn(0);
+    setAskedCount(0);
+    setOutcome(null);
+    setBossDefeatPending(false);
+    setPhase('answering');
+    setTeamHp(TEAM_MAX_HP);
+    setCombo(0);
+    setMaxCombo(0);
+    setCorrectCount(0);
+    setWrongQuestions([]);
+    setDamagePopup(null);
+    setMotion('idle');
+    setPlayers((prev) =>
+      prev.map((p) => ({
+        ...p,
+        answeredIndex: null,
+        answerTimeSec: null,
+        score: 0,
+        combo: 0,
+      }))
+    );
+  };
 
   // スタンプ送信
   const handleSendStamp = (stamp: string) => {
@@ -621,18 +816,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   };
 
   // リザルト確定計算 & ストア反映（1回のみ）
-  const accuracy = Math.round((correctCount / questions.length) * 100);
-  const victory = bossHp <= room.boss.maxHp * 0.45 || accuracy >= 50;
-  const rank = !victory
-    ? '落単'
-    : accuracy >= 90
-    ? 'S'
-    : accuracy >= 75
-    ? 'A'
-    : accuracy >= 55
-    ? 'B'
-    : 'C';
-  const earnedPt = victory ? 150 + correctCount * 35 : 40;
+  const accuracy = computeAccuracy(correctCount, askedCount);
+  const victory = outcome === 'victory';
+  const rank = computeRank(victory, accuracy);
+  const earnedPt = computeEarnedPoints(victory, correctCount, maxCombo);
+  const comboPt = maxCombo * COMBO_BONUS_PER;
 
   useEffect(() => {
     if (phase === 'result' && !outcomeSavedRef.current) {
@@ -651,7 +839,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     const reviewList =
       wrongQuestions.length > 0
         ? wrongQuestions.slice(0, 3)
-        : questions.slice(0, 3);
+        : room.questions.slice(0, 3);
     const resultAssets = getBossAssetUrls(room.boss.style);
 
     return (
@@ -699,7 +887,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   あなたの正答数
                 </div>
                 <div className="mt-1 text-2xl font-black text-amber-300">
-                  {correctCount} / {questions.length} 問 ({accuracy}%)
+                  {correctCount} / {askedCount} 問 ({accuracy}%)
+                </div>
+                <div className="mt-1 text-xs font-bold text-amber-200/80">
+                  最大コンボ {maxCombo}
                 </div>
               </div>
               <div className="rounded-xl border-2 border-[#a88240] bg-[#241409] p-4">
@@ -708,6 +899,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 </div>
                 <div className="mt-1 text-2xl font-black text-emerald-400">
                   +{earnedPt} Pt
+                </div>
+                <div className="mt-1 text-xs font-bold text-amber-200/80">
+                  内訳：最大コンボ {maxCombo} × {COMBO_BONUS_PER}pt = +{comboPt}pt
                 </div>
               </div>
               <div className="flex items-center gap-3 rounded-xl border-2 border-[#a88240] bg-[#241409] p-3">
@@ -777,29 +971,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 </Link>
                 <button
                   type="button"
-                  onClick={() => {
-                    outcomeSavedRef.current = false;
-                    advanceRef.current = null;
-                    setReadyIds([]);
-                    setQIndex(0);
-                    setPhase('answering');
-                    setBossHp(room.boss.maxHp);
-                    setTrailHp(room.boss.maxHp);
-                    setTeamHp(TEAM_MAX_HP);
-                    setCombo(0);
-                    setCorrectCount(0);
-                    setWrongQuestions([]);
-                    setMotion('idle');
-                    setPlayers((prev) =>
-                      prev.map((p) => ({
-                        ...p,
-                        answeredIndex: null,
-                        answerTimeSec: null,
-                        score: 0,
-                        combo: 0,
-                      }))
-                    );
-                  }}
+                  onClick={resetBattle}
                   className="rpg-btn-gold flex items-center gap-2 px-5 py-3 text-sm font-black"
                 >
                   <Swords className="h-4 w-4" />
@@ -820,12 +992,19 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     );
   }
 
-  const hpPct = Math.max(0, Math.round((bossHp / room.boss.maxHp) * 100));
-  const trailPct = Math.max(0, Math.round((trailHp / room.boss.maxHp) * 100));
   const selfAnswered = players.find((p) => p.isSelf)?.answeredIndex !== null;
   const theme = BOSS_THEMES[room.boss.style];
   const assets = getBossAssetUrls(room.boss.style);
-  const showChibi = motion === 'defeat' && purifiedUi;
+  // ゆるキャラはボス撃破のときだけ（雑魚撃破では出さない）
+  const showChibi = motion === 'defeat' && purifiedUi && enemy.kind === 'boss';
+  const mobFading = motion === 'defeat' && enemy.kind === 'mob';
+  // 答え合わせの表示（〇✕・正解の色）を出す段階か
+  const isRevealed = phase === 'reveal' || phase === 'finalReveal';
+  const selfId = players.find((p) => p.isSelf)?.id ?? '';
+  const advanceSecondsLeft = secondsUntilAdvance(
+    getAdvanceDeadlineMs(revealAt, firstReadyAt),
+    nowMs
+  );
 
   return (
     <div
@@ -853,7 +1032,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         >
           {renderMode === '3d' ? (
             <BattleDungeonScene
-              stage={currentQuestion.stage}
+              enemyKey={`${enemy.kind}-${enemy.floor}`}
+              stage={enemy.kind}
               bossStyle={room.boss.style}
               bossColor={room.boss.color}
               accentColor={room.boss.accentColor}
@@ -880,6 +1060,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                       ? 'translate-x-3 -translate-y-2 scale-90 brightness-150'
                       : motion === 'attack'
                       ? 'translate-y-3 scale-125'
+                      : mobFading
+                      ? 'scale-75 opacity-0'
                       : motion === 'defeat'
                       ? 'scale-110'
                       : 'animate-float-slow'
@@ -892,7 +1074,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     height={240}
                     priority
                     className={`h-full w-auto object-contain ${theme.glowShadow} ${
-                      currentQuestion.stage === 'mob' && !showChibi
+                      enemy.kind === 'mob' && !showChibi
                         ? 'max-h-32 sm:max-h-36'
                         : 'max-h-44 sm:max-h-52'
                     }`}
@@ -908,39 +1090,33 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             <div className="pointer-events-none flex shrink-0 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
               <div className="hud-skew rounded-md border-2 border-slate-900 bg-rose-500 px-3 py-1 text-xs font-black text-white shadow-arcadeSm">
                 <span className="hud-unskew block">
-                  BATTLE {qIndex + 1}/{questions.length}
-                  {currentQuestion.stage === 'boss' && ' • BOSS'}
+                  Q{turn + 1} • {enemy.kind === 'boss' ? 'BOSS' : `B${enemy.floor}F`}
                 </span>
               </div>
             </div>
 
-            {/* 中央：敵名 & 2層追従HPゲージ */}
+            {/* 中央：敵名 & 体力の目盛り（体力の数だけ●、減った分は○） */}
             <div className="pointer-events-none min-w-0 flex-1">
               <div className="mx-auto w-full max-w-xl rounded-xl border-2 border-slate-700 bg-slate-900/85 px-2 py-1.5 text-white sm:px-3">
-                <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-black sm:text-xs">
-                  <span className="truncate">
-                    {showChibi
-                      ? `浄化完了：${theme.chibiName}`
-                      : currentQuestion.stage === 'mob'
-                      ? room.mobName
-                      : `${room.boss.title}：${room.boss.name}`}
-                  </span>
-                  {/* スマホは幅が狭いので数値を省き、敵名とゲージだけ出す */}
-                  <span className="hidden shrink-0 font-mono text-white sm:inline">
-                    {bossHp.toLocaleString()} / {room.boss.maxHp.toLocaleString()}
-                  </span>
+                <div className="mb-1 truncate text-[11px] font-black sm:text-xs">
+                  {showChibi
+                    ? `浄化完了：${theme.chibiName}`
+                    : enemy.kind === 'mob'
+                    ? `B${enemy.floor}F ${room.mobName}`
+                    : room.boss.name}
                 </div>
-                <div className="relative h-4 w-full overflow-hidden rounded-full border-2 border-slate-950 bg-slate-800">
-                  {/* 減った分を白く残してから縮む残像バー */}
-                  <div
-                    className="absolute inset-y-0 left-0 bg-white transition-all duration-500 ease-out"
-                    style={{ width: `${trailPct}%` }}
-                  />
-                  {/* 実HPバー（敵HPは赤） */}
-                  <div
-                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-red-700 to-red-500 transition-all duration-200"
-                    style={{ width: `${hpPct}%` }}
-                  />
+                <div
+                  className="flex items-center gap-1"
+                  aria-label={`敵の体力 ${enemy.hp} / ${enemy.maxHp}`}
+                >
+                  {Array.from({ length: enemy.maxHp }, (_, i) => (
+                    <span
+                      key={i}
+                      className={`h-3.5 w-3.5 rounded-full border-2 border-slate-950 transition-colors duration-300 sm:h-4 sm:w-4 ${
+                        i < enemy.hp ? 'bg-red-500' : 'bg-slate-700'
+                      }`}
+                    />
+                  ))}
                 </div>
               </div>
             </div>
@@ -949,9 +1125,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
               <button
                 type="button"
-                onClick={() => {
+                onClick={(e) => {
                   playSfx('click', soundEnabled);
                   setRenderMode((m) => (m === 'ui' ? '3d' : 'ui'));
+                  // フォーカスを残すと「何かキーで次へ」の Enter で表示が切り替わってしまう
+                  e.currentTarget.blur();
                 }}
                 className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-900/85 px-2.5 py-1 text-[11px] font-black text-amber-200 shadow-arcadeSm hover:bg-slate-800"
                 title="軽量2.5D表示と3Dダンジョン表示を切り替え"
@@ -979,10 +1157,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           {damagePopup && (
             <div
               className={`pointer-events-none absolute left-1/2 top-1/3 -translate-x-1/2 whitespace-nowrap text-2xl font-black [text-shadow:0_2px_0_#000,0_0_6px_rgb(0_0_0/90%),1px_0_0_#000,-1px_0_0_#000] sm:text-3xl ${
-                damagePopup.isBossHit ? 'text-white' : 'text-red-500'
+                damagePopup.enemyHit ? 'text-white' : 'text-red-500'
               }`}
             >
-              {damagePopup.text}
+              {damagePopup.enemyHit ? '敵 -1!' : `反撃 -${damagePopup.teamDamage}!`}
             </div>
           )}
 
@@ -994,10 +1172,15 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         <div className="shrink-0 border-y-[3px] border-[#d4a64a] bg-gradient-to-b from-[#432815] to-[#2b180b] px-2 py-2 sm:px-4">
           {/* 味方チームHP：ハート＋横長ゲージ＋ゲージに重ねた数値（パーティの上に置く） */}
           <div className="relative mb-2 flex items-center gap-1.5 sm:mb-2.5">
-            {/* 味方援護時にチームが受けたダメージ（赤文字・ゲージの上辺にまたがせる） */}
-            {damagePopup?.teamDamage && (
-              <span className="pointer-events-none absolute -top-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap text-lg font-black leading-none text-red-500 [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000,0_-1px_0_#000]">
-                -{damagePopup.teamDamage}
+            {/* チームが受けたダメージ（赤）と回復（緑）をゲージの上辺にまたがせる */}
+            {damagePopup && (damagePopup.teamDamage > 0 || damagePopup.heal > 0) && (
+              <span className="pointer-events-none absolute -top-3 left-1/2 z-10 flex -translate-x-1/2 gap-2 whitespace-nowrap text-lg font-black leading-none [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000,0_-1px_0_#000]">
+                {damagePopup.teamDamage > 0 && (
+                  <span className="text-red-500">-{damagePopup.teamDamage}</span>
+                )}
+                {damagePopup.heal > 0 && (
+                  <span className="text-emerald-400">+{damagePopup.heal}</span>
+                )}
               </span>
             )}
             <Heart
@@ -1040,7 +1223,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     )}
 
                     {/* 一斉公開時の〇/✕バッジ */}
-                    {phase === 'reveal' && (
+                    {isRevealed && (
                       <div
                         className={`absolute -right-1.5 -top-2 z-20 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#2d1807] text-sm font-black shadow-[0_2px_0_#1c0f05] ${
                           isCorrect
@@ -1101,10 +1284,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         <div className="stone-checker relative shrink-0">
           <BattleTimerBar
             durationSec={room.timeLimitSec}
-            resetKey={qIndex}
+            resetKey={turn}
             active={phase === 'answering'}
             onTimeout={handleTimeout}
-            hideRowOnMobile={phase === 'reveal'}
+            hideRowOnMobile={isRevealed}
           >
             {helperItems.map((item) => {
               const Icon =
@@ -1170,7 +1353,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             <div className="rpg-parchment px-3 py-2 sm:px-4 sm:py-2.5">
               <div className="mb-1 flex items-center justify-between text-[11px] font-black text-[#78350f]">
                 <span>
-                  Q{qIndex + 1} / スライド p.{currentQuestion.pageNumber}
+                  Q{turn + 1} / スライド p.{currentQuestion.pageNumber}
+                  {currentFromMissed && ' （再出題）'}
                 </span>
                 <span className="hidden sm:inline">
                   キー「1〜{currentQuestion.choices.length}」でも回答可
@@ -1181,7 +1365,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               </p>
 
               {/* 公開フェーズ：正解の解説と「次へ」を1行に並べる（選択肢が見切れないよう高さを抑える） */}
-              {phase === 'reveal' && (
+              {/* ボス撃破演出中は解説を出さず、演出のあとに出す */}
+              {isRevealed && !bossDefeatPending && (
                 <div className="mt-1 flex items-center gap-2 sm:mt-1.5">
                   <div className="min-w-0 flex-1 rounded-xl border-2 border-[#2d6a36] bg-emerald-100 px-2 py-1 text-[11px] font-bold leading-snug text-[#14532d] sm:px-3 sm:py-1.5 sm:text-xs">
                     ✅ 正解：{currentQuestion.choices[currentQuestion.correctIndex]}
@@ -1190,25 +1375,37 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     </span>
                   </div>
 
-                  {/* 全員が「次へ」を押すまで待つ */}
-                  {readyIds.length < players.length && (
-                    <div className="flex shrink-0 flex-col items-center gap-0.5">
-                      {readyIds.includes(players.find((p) => p.isSelf)?.id ?? '') ? (
-                        <span className="text-xs font-black text-[#2d6a36]">準備OK</span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleSelfReady}
-                          title="何かキーを押しても次へ進めます"
-                          className="rpg-btn-gold px-4 py-1.5 text-xs font-black"
-                        >
-                          次へ
-                        </button>
-                      )}
-                      <span className="whitespace-nowrap text-[10px] font-bold text-[#78350f]">
-                        全員で次へ {readyIds.length}/{players.length}
-                      </span>
-                    </div>
+                  {phase === 'finalReveal' ? (
+                    <button
+                      type="button"
+                      onClick={handleFinishBattle}
+                      className="rpg-btn-gold shrink-0 px-3 py-1.5 text-xs font-black"
+                    >
+                      {/* スマホは解説が読めるよう短い文言にする */}
+                      <span className="sm:hidden">タップでリザルトへ</span>
+                      <span className="hidden sm:inline">何かキー（タップ）でリザルトへ</span>
+                    </button>
+                  ) : (
+                    /* 全員が押す／最初の1人から10秒／解説から30秒で次へ */
+                    readyIds.length < players.length && (
+                      <div className="flex shrink-0 flex-col items-center gap-0.5">
+                        {readyIds.includes(selfId) ? (
+                          <span className="text-xs font-black text-[#2d6a36]">準備OK</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleSelfReady}
+                            title="何かキーを押しても次へ進めます"
+                            className="rpg-btn-gold px-4 py-1.5 text-xs font-black"
+                          >
+                            次へ
+                          </button>
+                        )}
+                        <span className="whitespace-nowrap text-[10px] font-bold text-[#78350f]">
+                          全員で次へ {readyIds.length}/{players.length}・あと{advanceSecondsLeft}秒
+                        </span>
+                      </div>
+                    )
                   )}
                 </div>
               )}
@@ -1228,7 +1425,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
                 if (isEliminated) {
                   stateClass = 'bg-slate-600 text-slate-400 opacity-45';
-                } else if (phase === 'reveal') {
+                } else if (isRevealed) {
                   stateClass = isCorrect
                     ? 'bg-emerald-400 text-slate-900 ring-4 ring-white'
                     : selfPicked

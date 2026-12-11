@@ -213,6 +213,8 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   motion,
 }: {
   stage: 'mob' | 'boss';
+  // 敵が入れ替わるたびに変わるキー（雑魚の再生成・撃破の煙演出で使う予定）
+  enemyKey: string;
   bossStyle: BossStyle;
   bossColor: string;
   accentColor: string;
