@@ -117,6 +117,7 @@ test('招待は秘密情報つきコードと同一サイトリンクのみを�
   const path = `/lobby/${id}#invite=${token}`;
   assert.equal(parseRoomInvite(`${id}.${token}`, origin), path);
   assert.equal(parseRoomInvite(origin + path, origin), path);
+  assert.equal(parseRoomInvite(`${origin}/raid#room=${id}&invite=${token}`, origin), path);
   for (const invalid of ['ABC123', id, `https://external.example${path}`, `${origin}/raid`, `${origin}/lobby/${id}?invite=${token}`]) {
     assert.throws(() => parseRoomInvite(invalid, origin));
   }
