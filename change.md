@@ -1,5 +1,29 @@
 # 変更履歴
 
+## 2026-12-11 main を取り込み、1人用バトルの入口を追加（feature/battle）
+
+### 目的
+- main にマージしてもコンフリクトが起きないようにし、こちらのバトル画面（3D・演出・新ルール）を遊べるようにする
+
+### コンフリクトの解消
+- `package.json`：テストコマンドを両方残す。Node の指定は main の `>=24.12.0 <25` にそろえる（こちらの `>=22.18` は削除）
+- `src/app/api/generate-quiz/route.ts`：main 版をそのまま採用
+- `src/lib/geminiQuiz.ts`：main の牧場用ワード（ranchWords）を残し、こちらの段階（stage）・問題数（count）・出題済み除外（excludePrompts）は**任意**に変更。指定がないときは main と同じ作り方（3/6/9問・雑魚:ボス=1:2）
+- `src/data/mockData.ts`：main の牧場用ワードと、こちらのボス体力（BATTLE_PLANS）の両方を残す
+- `src/app/raid/page.tsx`：main 版（オンラインのグループ作成）を採用し、1人用の入口を追加
+
+### 追加・変更
+- `src/app/raid/page.tsx`：「1人で出撃（NPCの仲間と協力・3Dバトル）」ボタンを追加。問題を段階ごとに分けて**全部作ってから**バトル画面（`/room/[roomId]`）へ進む。作成中は「（2/4）」のように進み具合を表示。難易度カードの説明を `DIFFICULTY_META.desc` に変更
+- `src/lib/server/materialQuiz.ts`：`/api/generate-quiz` から呼ばれたときだけ stage・count・excludePrompts を受け取る（オンラインのグループ作成からは受け取らないので main の動きは変わらない）
+- `src/lib/quizBackgroundFill.ts` → `src/lib/quizBatchGeneration.ts` に名前変更。「バトル中に裏で残りを作る」をやめ、「開始前に全部を順番に作る」`generateAllQuestions` に置き換え（混雑時のやり直しは同じ）。テストも追加
+- 使わなくなったもの：`appStore.appendRoomQuestions`（削除はしていない）
+
+### 確認
+- `npm test` 65件成功、`npm run build` 成功
+- Playwright（問題生成APIは偽の応答に差し替え）：鬼（1366×768）は 10問×3＋ボス10問の4回、やさしい（375×667）は2回の生成でバトル画面に入れた。問題IDの重複なし、コンソールエラー0
+- 未確認：実際の Gemini での生成（APIキーなし）、オンラインのグループ作成（Firebase 設定なし）
+- 気づいたこと（main 側）：スマホで資料を添付すると、レイド準備画面の右側がはみ出す（今回追加したボタンが原因ではない）
+
 ## 2026-12-11 雑魚の数を難易度ごとの問題数から自動で決める（feature/battle）
 
 ### 変更したファイル

@@ -1,5 +1,5 @@
-// バトル開始後に残りの問題を裏で生成し、ルームへ追加する
-import type { QuizQuestion } from '@/types';
+// 1人用バトルの問題を、段階・問題数ごとに分けて順番に生成する（全部そろってからバトルを始める）
+import type { QuizQuestion, RanchWordItem } from '@/types';
 
 const FILL_REQUEST_TIMEOUT_MS = 75_000; // 1バッチあたりの待ち時間の上限
 export const FILL_MAX_RETRIES = 2; // 混雑・一時エラー時に同じバッチをやり直す回数
@@ -25,8 +25,15 @@ export function retryDelayMs(retryAfterHeader: string | null | undefined): numbe
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+interface BatchResult {
+  questions: QuizQuestion[];
+  keyPoints?: string[];
+  ranchWords?: RanchWordItem[];
+  model?: string;
+}
+
 type BatchAttempt =
-  | { kind: 'ok'; questions: QuizQuestion[] }
+  | ({ kind: 'ok' } & BatchResult)
   | { kind: 'retry'; delayMs: number; reason: unknown }
   | { kind: 'fail'; reason: unknown };
 
@@ -42,7 +49,13 @@ async function requestBatch(body: FormData): Promise<BatchAttempt> {
     });
     const data = await res.json().catch(() => null);
     if (res.ok && data && Array.isArray(data.questions) && data.questions.length > 0) {
-      return { kind: 'ok', questions: data.questions as QuizQuestion[] };
+      return {
+        kind: 'ok',
+        questions: data.questions as QuizQuestion[],
+        keyPoints: Array.isArray(data.keyPoints) ? data.keyPoints : undefined,
+        ranchWords: Array.isArray(data.ranchWords) ? data.ranchWords : undefined,
+        model: typeof data.model === 'string' ? data.model : undefined,
+      };
     }
     const reason = data?.error || `HTTP ${res.status}`;
     if (isRetryableStatus(res.status)) {
@@ -57,30 +70,40 @@ async function requestBatch(body: FormData): Promise<BatchAttempt> {
   }
 }
 
-export async function fillRemainingQuestions(params: {
-  roomId: string;
+export class QuizGenerationError extends Error {
+  readonly reason: unknown;
+  constructor(reason: unknown) {
+    super(typeof reason === 'string' ? reason : 'クイズ生成に失敗しました');
+    this.reason = reason;
+  }
+}
+
+// 全バッチを順番に生成する。前のバッチの問題文を渡して重複を避ける。1つでも失敗したら止める
+export async function generateAllQuestions(params: {
   batches: GenerationBatch[];
   buildFormData: (batch: GenerationBatch, excludePrompts: string[]) => FormData;
-  initialPrompts: string[];
-  append: (roomId: string, qs: QuizQuestion[]) => void;
-}): Promise<void> {
-  const { roomId, batches, buildFormData, append } = params;
-  const knownPrompts = [...params.initialPrompts];
+  onProgress?: (doneBatches: number, totalBatches: number) => void;
+}): Promise<Required<Omit<BatchResult, 'ranchWords'>> & { ranchWords?: RanchWordItem[] }> {
+  const { batches, buildFormData, onProgress } = params;
+  const questions: QuizQuestion[] = [];
+  let keyPoints: string[] = [];
+  let ranchWords: RanchWordItem[] | undefined;
+  let model = '';
 
-  for (const batch of batches) {
-    let attempt = await requestBatch(buildFormData(batch, [...knownPrompts]));
+  onProgress?.(0, batches.length);
+  for (const [index, batch] of batches.entries()) {
+    const prompts = () => questions.map((q) => q.prompt);
+    let attempt = await requestBatch(buildFormData(batch, prompts()));
     for (let retry = 0; attempt.kind === 'retry' && retry < FILL_MAX_RETRIES; retry++) {
       await wait(attempt.delayMs);
-      attempt = await requestBatch(buildFormData(batch, [...knownPrompts]));
+      attempt = await requestBatch(buildFormData(batch, prompts()));
     }
-    if (attempt.kind !== 'ok') {
-      console.warn(
-        `[quizBackgroundFill] ${batch.stage}×${batch.count} の生成に失敗したため残りを中止します`,
-        attempt.reason,
-      );
-      return;
-    }
-    append(roomId, attempt.questions);
-    for (const q of attempt.questions) knownPrompts.push(q.prompt);
+    if (attempt.kind !== 'ok') throw new QuizGenerationError(attempt.reason);
+    questions.push(...attempt.questions);
+    if (keyPoints.length === 0 && attempt.keyPoints) keyPoints = attempt.keyPoints;
+    if (!ranchWords && attempt.ranchWords) ranchWords = attempt.ranchWords;
+    if (!model && attempt.model) model = attempt.model;
+    onProgress?.(index + 1, batches.length);
   }
+  return { questions, keyPoints, ranchWords, model };
 }

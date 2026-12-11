@@ -1,9 +1,37 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import {
+  onAuthStateChanged,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
+import {
+  getFirebaseClient,
+  hasFirebaseConfiguration,
+} from '@/lib/firebase/client';
+import {
+  getAuthErrorMessage,
+  linkGuestEmail,
+  registerEmail,
+  resetEmailPassword,
+  signInEmail,
+  signInGoogle,
+  signInGuest,
+  validateNickname,
+  type AuthResult,
+} from '@/lib/firebase/auth';
 import {
   INITIAL_HELPER_ITEMS,
   INITIAL_PROFILE,
+  INITIAL_RANCH_MONSTERS,
   buildRoomFromSetup,
 } from '@/data/mockData';
 import {
@@ -16,6 +44,7 @@ import {
   RaidRoom,
   RanchMonster,
   RanchMotion,
+  RanchWordItem,
   ReviewItem,
   UserProfile,
 } from '@/types';
@@ -38,6 +67,17 @@ interface SessionRecord {
 }
 
 interface AppContextValue {
+  firebaseEnabled: boolean;
+  authBusy: boolean;
+  authError: string | null;
+  loginWithEmail: (email: string, password: string) => Promise<AuthResult>;
+  registerWithEmail: (
+    email: string,
+    password: string,
+    nickname: string
+  ) => Promise<AuthResult>;
+  loginWithGoogle: () => Promise<AuthResult>;
+  resetPassword: (email: string) => Promise<AuthResult>;
   hydrated: boolean;
   isLoggedIn: boolean;
   authMode: AuthMode;
@@ -46,13 +86,14 @@ interface AppContextValue {
     nickname: string,
     password: string
   ) => { ok: boolean; isNew?: boolean; error?: string };
-  loginAsGuest: () => void;
+  loginAsGuest: () => Promise<AuthResult>;
   upgradeGuestToAccount: (
     nickname: string,
-    password: string
-  ) => { ok: boolean; error?: string };
-  logout: () => void;
-  updateNickname: (nickname: string) => void;
+    password: string,
+    email?: string
+  ) => Promise<AuthResult>;
+  logout: () => Promise<AuthResult>;
+  updateNickname: (nickname: string) => Promise<AuthResult>;
   addUnitPoints: (delta: number) => void;
   helperItems: HelperItem[];
   buyHelperItem: (itemId: string) => boolean;
@@ -61,6 +102,7 @@ interface AppContextValue {
   createRoomFromRaidSetup: (params: {
     customQuestions: QuizQuestion[];
     customKeyPoints?: string[];
+    customRanchWords?: RanchWordItem[];
     lectureTitle: string;
     pdfFileName: string;
     difficulty: Difficulty;
@@ -90,8 +132,9 @@ const ACCOUNT_DATA_PREFIX = 'slide_raid_account_v3_';
 const SESSION_KEY = 'slide_raid_session_v3';
 const GUEST_DATA_KEY = 'slide_raid_guest_data_v3';
 const SOUND_KEY = 'slide_raid_sound_v2';
+const FIREBASE_DATA_PREFIX = `slide_raid_firebase_v1_${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}_`;
 
-// 平文パスワードを保存しないための軽量ハッシュ（MVPクライアント認証用）
+// デモ専用。本番認証には使わず、Firebase Authに本人確認を任せる。
 function hashCredentials(normalizedName: string, password: string): string {
   const input = `sr-salt::${normalizedName}::${password}`;
   let h1 = 0x811c9dc5;
@@ -123,6 +166,17 @@ function writeAccountsIndex(index: Record<string, AccountIndexEntry>) {
   }
 }
 
+function cloneInitialMonsters(): RanchMonster[] {
+  return INITIAL_RANCH_MONSTERS.map((m) => ({
+    ...m,
+    keyPoints: [...m.keyPoints],
+    weakQuestions: m.weakQuestions.map((wq) => ({
+      ...wq,
+      choices: [...wq.choices],
+    })),
+  }));
+}
+
 function createInitialPayload(
   uid: string,
   nickname: string,
@@ -137,11 +191,16 @@ function createInitialPayload(
     },
     helperItems: INITIAL_HELPER_ITEMS.map((item) => ({ ...item })),
     rooms: {},
-    monsters: [],
+    monsters: cloneInitialMonsters(),
   };
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const firebaseEnabled = hasFirebaseConfiguration;
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const operationInProgress = useRef(false);
+  const activeFirebaseUid = useRef<string | null>(null);
   const [hydrated, setHydrated] = useState<boolean>(false);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<AuthMode>('guest');
@@ -150,18 +209,129 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile>(INITIAL_PROFILE);
   const [helperItems, setHelperItems] = useState<HelperItem[]>(INITIAL_HELPER_ITEMS);
   const [rooms, setRooms] = useState<Record<string, RaidRoom>>({});
-  const [monsters, setMonsters] = useState<RanchMonster[]>([]);
+  const [monsters, setMonsters] = useState<RanchMonster[]>(() =>
+    cloneInitialMonsters()
+  );
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
 
   const applyPayload = (payload: StoredAccountPayload) => {
     setProfile(payload.profile);
     setHelperItems(payload.helperItems);
     setRooms(payload.rooms || {});
-    setMonsters(payload.monsters || []);
+    setMonsters(
+      payload.monsters && payload.monsters.length > 0
+        ? payload.monsters
+        : cloneInitialMonsters()
+    );
+  };
+
+  const applyFirebaseUser = (user: User | null) => {
+    if (!user) {
+      activeFirebaseUid.current = null;
+      setIsLoggedIn(false);
+      setAccountKey('');
+      setAuthMode('guest');
+      applyPayload(createInitialPayload('', 'ゲスト隊員', 'guest'));
+    } else {
+      const mode = user.isAnonymous ? 'guest' : 'account';
+      // Googleの実名をそのままゲーム内の表示名にしない。
+      const remoteNickname = user.providerData.some(
+        (p) => p.providerId === 'password'
+      )
+        ? user.displayName?.trim().slice(0, 16)
+        : undefined;
+      if (activeFirebaseUid.current !== user.uid) {
+        let payload = createInitialPayload(
+          user.uid,
+          remoteNickname || (user.isAnonymous ? 'ゲスト隊員' : '冒険者'),
+          mode
+        );
+        try {
+          const raw = localStorage.getItem(
+            `${FIREBASE_DATA_PREFIX}${user.uid}`
+          );
+          if (raw) {
+            const saved = JSON.parse(raw) as StoredAccountPayload;
+            if (
+              saved?.profile &&
+              typeof saved.profile.nickname === 'string' &&
+              Array.isArray(saved.helperItems) &&
+              Array.isArray(saved.monsters) &&
+              saved.rooms &&
+              typeof saved.rooms === 'object'
+            ) {
+              payload = saved;
+            }
+          }
+        } catch {
+          // ローカル保存が壊れていてもFirebaseの認証状態は復元する。
+        }
+        applyPayload({
+          ...payload,
+          profile: {
+            ...payload.profile,
+            uid: user.uid,
+            authMode: mode,
+            nickname: remoteNickname || payload.profile.nickname,
+          },
+        });
+      } else {
+        // 匿名→正式アカウントは同じUIDなので、進行中のゲームデータを読み直さない。
+        setProfile((prev) => ({
+          ...prev,
+          uid: user.uid,
+          authMode: mode,
+          nickname: remoteNickname || prev.nickname,
+        }));
+      }
+      activeFirebaseUid.current = user.uid;
+      setAccountKey(user.uid);
+      setAuthMode(mode);
+      setIsLoggedIn(true);
+    }
+    setHydrated(true);
+  };
+
+  const runAuth = async (action: () => Promise<void>): Promise<AuthResult> => {
+    if (operationInProgress.current)
+      return { ok: false, error: '認証処理中です。少しお待ちください。' };
+    operationInProgress.current = true;
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await action();
+      return { ok: true };
+    } catch (error) {
+      const message = getAuthErrorMessage(error);
+      setAuthError(message);
+      return { ok: false, error: message };
+    } finally {
+      operationInProgress.current = false;
+      setAuthBusy(false);
+    }
   };
 
   // 初回マウント時：保存済みセッションを復元（未ログイン時はログイン画面へ）
   useEffect(() => {
+    if (firebaseEnabled) {
+      try {
+        const savedSound = localStorage.getItem(SOUND_KEY);
+        if (savedSound !== null) setSoundEnabled(savedSound === 'true');
+      } catch {
+        /* ストレージが無効でも認証は続行する。 */
+      }
+      try {
+        const { auth } = getFirebaseClient();
+        return onAuthStateChanged(auth, applyFirebaseUser, (error) => {
+          setAuthError(getAuthErrorMessage(error));
+          setHydrated(true);
+        });
+      } catch (error) {
+        setAuthError(getAuthErrorMessage(error));
+        setHydrated(true);
+      }
+      return;
+    }
     try {
       const savedSound = localStorage.getItem(SOUND_KEY);
       if (savedSound !== null) {
@@ -169,7 +339,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       const rawSession =
-        localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
+        localStorage.getItem(SESSION_KEY) ||
+        sessionStorage.getItem(SESSION_KEY);
       if (rawSession) {
         const session = JSON.parse(rawSession) as SessionRecord;
         if (session.authMode === 'account' && session.accountKey) {
@@ -211,7 +382,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       monsters,
     };
     try {
-      if (authMode === 'account' && accountKey) {
+      if (firebaseEnabled && accountKey) {
+        localStorage.setItem(
+          `${FIREBASE_DATA_PREFIX}${accountKey}`,
+          JSON.stringify(payload)
+        );
+      } else if (authMode === 'account' && accountKey) {
         localStorage.setItem(
           `${ACCOUNT_DATA_PREFIX}${accountKey}`,
           JSON.stringify(payload)
@@ -222,7 +398,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore quota error
     }
-  }, [hydrated, isLoggedIn, authMode, accountKey, profile, helperItems, rooms, monsters]);
+  }, [
+    hydrated,
+    isLoggedIn,
+    authMode,
+    accountKey,
+    profile,
+    helperItems,
+    rooms,
+    monsters,
+    firebaseEnabled,
+  ]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -237,13 +423,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     nickname: string,
     password: string
   ): { ok: boolean; isNew?: boolean; error?: string } => {
+    if (firebaseEnabled)
+      return {
+        ok: false,
+        error: 'Firebase設定時はメールまたはGoogleでログインしてください。',
+      };
     const trimmedName = nickname.trim().slice(0, 16);
     const trimmedPass = password.trim();
     if (!trimmedName) {
       return { ok: false, error: 'ニックネームを入力してください。' };
     }
     if (trimmedPass.length < 4) {
-      return { ok: false, error: 'パスワード（合言葉）は4文字以上で入力してください。' };
+      return {
+        ok: false,
+        error: 'パスワード（合言葉）は4文字以上で入力してください。',
+      };
     }
 
     const normalizedKey = trimmedName.toLowerCase();
@@ -255,18 +449,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (existing.passwordHash !== passwordHash) {
         return {
           ok: false,
-          error: 'このニックネームは既に登録されています。パスワードを確認してください。',
+          error:
+            'このニックネームは既に登録されています。パスワードを確認してください。',
         };
       }
       let payload: StoredAccountPayload | null = null;
       try {
-        const raw = localStorage.getItem(`${ACCOUNT_DATA_PREFIX}${existing.accountKey}`);
+        const raw = localStorage.getItem(
+          `${ACCOUNT_DATA_PREFIX}${existing.accountKey}`
+        );
         if (raw) payload = JSON.parse(raw) as StoredAccountPayload;
       } catch {
         payload = null;
       }
       const restored =
-        payload || createInitialPayload(existing.accountKey, trimmedName, 'account');
+        payload ||
+        createInitialPayload(existing.accountKey, trimmedName, 'account');
       applyPayload(restored);
       setAuthMode('account');
       setAccountKey(existing.accountKey);
@@ -275,7 +473,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       sessionStorage.removeItem(GUEST_DATA_KEY);
       localStorage.setItem(
         SESSION_KEY,
-        JSON.stringify({ authMode: 'account', accountKey: existing.accountKey })
+        JSON.stringify({
+          authMode: 'account',
+          accountKey: existing.accountKey,
+        })
       );
       return { ok: true, isNew: false };
     }
@@ -284,7 +485,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const newAccountKey = `acct-${Date.now().toString(36)}-${Math.random()
       .toString(36)
       .slice(2, 6)}`;
-    const newPayload = createInitialPayload(newAccountKey, trimmedName, 'account');
+    const newPayload = createInitialPayload(
+      newAccountKey,
+      trimmedName,
+      'account'
+    );
 
     index[normalizedKey] = { accountKey: newAccountKey, passwordHash };
     writeAccountsIndex(index);
@@ -306,7 +511,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, isNew: true };
   };
 
-  const loginAsGuest = () => {
+  const demoLoginAsGuest = () => {
     const guestId = `guest-${Math.random().toString(36).slice(2, 6)}`;
     const guestPayload = createInitialPayload(guestId, 'ゲスト隊員', 'guest');
     applyPayload(guestPayload);
@@ -321,7 +526,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     sessionStorage.setItem(GUEST_DATA_KEY, JSON.stringify(guestPayload));
   };
 
-  const upgradeGuestToAccount = (
+  const demoUpgradeGuestToAccount = (
     nickname: string,
     password: string
   ): { ok: boolean; error?: string } => {
@@ -339,7 +544,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (index[normalizedKey]) {
       return {
         ok: false,
-        error: 'そのニックネームは既に使われています。別の名前をお試しください。',
+        error:
+          'そのニックネームは既に使われています。別の名前をお試しください。',
       };
     }
 
@@ -362,7 +568,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     index[normalizedKey] = { accountKey: newAccountKey, passwordHash };
     writeAccountsIndex(index);
-    localStorage.setItem(`${ACCOUNT_DATA_PREFIX}${newAccountKey}`, JSON.stringify(payload));
+    localStorage.setItem(
+      `${ACCOUNT_DATA_PREFIX}${newAccountKey}`,
+      JSON.stringify(payload)
+    );
     localStorage.setItem(
       SESSION_KEY,
       JSON.stringify({ authMode: 'account', accountKey: newAccountKey })
@@ -376,7 +585,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   };
 
-  const logout = () => {
+  const demoLogout = () => {
     localStorage.removeItem(SESSION_KEY);
     sessionStorage.removeItem(SESSION_KEY);
     sessionStorage.removeItem(GUEST_DATA_KEY);
@@ -385,11 +594,97 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAccountKey('');
   };
 
-  const updateNickname = (nickname: string) => {
+  const demoUpdateNickname = (nickname: string) => {
     const trimmed = nickname.trim().slice(0, 16);
     if (!trimmed) return;
     setProfile((prev) => ({ ...prev, nickname: trimmed }));
   };
+
+  const loginWithEmail = (email: string, password: string) =>
+    runAuth(async () => {
+      if (!firebaseEnabled)
+        throw new Error('メール認証にはFirebaseの設定が必要です。');
+      applyFirebaseUser(
+        await signInEmail(getFirebaseClient().auth, email, password)
+      );
+    });
+
+  const registerWithEmail = (
+    email: string,
+    password: string,
+    nickname: string
+  ) =>
+    runAuth(async () => {
+      if (!firebaseEnabled)
+        throw new Error('メール認証にはFirebaseの設定が必要です。');
+      applyFirebaseUser(
+        await registerEmail(getFirebaseClient().auth, email, password, nickname)
+      );
+    });
+
+  const loginWithGoogle = () =>
+    runAuth(async () => {
+      if (!firebaseEnabled)
+        throw new Error('GoogleログインにはFirebaseの設定が必要です。');
+      const { auth } = getFirebaseClient();
+      applyFirebaseUser(
+        await signInGoogle(auth, Boolean(auth.currentUser?.isAnonymous))
+      );
+    });
+
+  const loginAsGuest = () =>
+    runAuth(async () => {
+      if (firebaseEnabled)
+        applyFirebaseUser(await signInGuest(getFirebaseClient().auth));
+      else demoLoginAsGuest();
+    });
+
+  const upgradeGuestToAccount = (
+    nickname: string,
+    password: string,
+    email?: string
+  ) =>
+    runAuth(async () => {
+      if (firebaseEnabled) {
+        applyFirebaseUser(
+          await linkGuestEmail(
+            getFirebaseClient().auth,
+            email || '',
+            password,
+            nickname
+          )
+        );
+      } else {
+        const result = demoUpgradeGuestToAccount(nickname, password);
+        if (!result.ok) throw new Error(result.error);
+      }
+    });
+
+  const resetPassword = (email: string) =>
+    runAuth(async () => {
+      if (!firebaseEnabled)
+        throw new Error('パスワード再設定にはFirebaseの設定が必要です。');
+      await resetEmailPassword(getFirebaseClient().auth, email);
+    });
+
+  const logout = () =>
+    runAuth(async () => {
+      if (firebaseEnabled) {
+        await signOut(getFirebaseClient().auth);
+        applyFirebaseUser(null);
+      } else demoLogout();
+    });
+
+  const updateNickname = (nickname: string) =>
+    runAuth(async () => {
+      const name = validateNickname(nickname);
+      if (firebaseEnabled) {
+        const user = getFirebaseClient().auth.currentUser;
+        if (!user) throw new Error('ログインしてから変更してください。');
+        await updateProfile(user, { displayName: name });
+        setProfile((prev) => ({ ...prev, nickname: name }));
+      } else demoUpdateNickname(name);
+    });
 
   const addUnitPoints = (delta: number) => {
     setProfile((prev) => ({
@@ -401,9 +696,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const buyHelperItem = (itemId: string): boolean => {
     const target = helperItems.find((i) => i.id === itemId);
     if (!target || profile.unitPoints < target.cost) return false;
-    setProfile((prev) => ({ ...prev, unitPoints: prev.unitPoints - target.cost }));
+    setProfile((prev) => ({
+      ...prev,
+      unitPoints: prev.unitPoints - target.cost,
+    }));
     setHelperItems((prev) =>
-      prev.map((item) => (item.id === itemId ? { ...item, owned: item.owned + 1 } : item))
+      prev.map((item) =>
+        item.id === itemId ? { ...item, owned: item.owned + 1 } : item
+      )
     );
     return true;
   };
@@ -412,7 +712,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const target = helperItems.find((i) => i.id === itemId);
     if (!target || target.owned <= 0) return false;
     setHelperItems((prev) =>
-      prev.map((item) => (item.id === itemId ? { ...item, owned: item.owned - 1 } : item))
+      prev.map((item) =>
+        item.id === itemId ? { ...item, owned: item.owned - 1 } : item
+      )
     );
     return true;
   };
@@ -421,6 +723,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     lectureTitle: string;
     customQuestions: QuizQuestion[];
     customKeyPoints?: string[];
+    customRanchWords?: RanchWordItem[];
     pdfFileName: string;
     difficulty: Difficulty;
     format: AnswerFormat;
@@ -466,8 +769,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? {
               ...m,
               state,
-              daysNeglected:
-                state === 'rampage' ? 3 : state === 'gone' ? 7 : 0,
+              daysNeglected: state === 'rampage' ? 3 : state === 'gone' ? 7 : 0,
             }
           : m
       )
@@ -515,7 +817,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 defeatCount: m.defeatCount + 1,
                 state: 'happy',
                 daysNeglected: 0,
-                weakQuestions: newWeakItems.map((w) => ({ ...w, monsterId: m.id })),
+                keyPoints: room.boss.keyPoints,
+                ranchWords:
+                  room.boss.ranchWords && room.boss.ranchWords.length > 0
+                    ? room.boss.ranchWords
+                    : m.ranchWords,
+                weakQuestions: newWeakItems.map((w) => ({
+                  ...w,
+                  monsterId: m.id,
+                })),
               }
             : m
         );
@@ -544,6 +854,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         defeatCount: 1,
         leitnerBox: 2,
         keyPoints: room.boss.keyPoints,
+        ranchWords: room.boss.ranchWords || [],
         weakQuestions: newWeakItems,
       };
       return [newMonster, ...prev];
@@ -579,6 +890,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppStoreContext.Provider
       value={{
+        firebaseEnabled,
+        authBusy,
+        authError,
+        loginWithEmail,
+        registerWithEmail,
+        loginWithGoogle,
+        resetPassword,
         hydrated,
         isLoggedIn,
         authMode,
