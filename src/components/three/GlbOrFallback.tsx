@@ -11,10 +11,8 @@ import {
   VoxelCrumble,
 } from './BossDefeatCrumble';
 import { MobDefeatSmoke } from './MobDefeatSmoke';
+import { DEFEAT_CHIBI_AT_MS, DEFEAT_CRUMBLE_AT_MS } from './defeatTiming';
 
-/** 撃破演出のタイミング（motion が defeat になってからの ms） */
-const DEFEAT_CRUMBLE_AT_MS = 750;
-const DEFEAT_CHIBI_AT_MS = 1900;
 type DefeatPhase = 'none' | 'shake' | 'crumble' | 'chibi';
 
 // ==========================================

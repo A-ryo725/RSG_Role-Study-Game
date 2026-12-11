@@ -42,6 +42,9 @@ import {
   computeRank,
 } from '@/lib/battle/result';
 import { BattleMotion, Difficulty, PlayerState, QuizQuestion, RaidRoom } from '@/types';
+import { DelayedHpBar } from '@/components/battle/DelayedHpBar';
+import { SlashEffect } from '@/components/battle/SlashEffect';
+import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS } from '@/components/three/defeatTiming';
 
 const BattleDungeonScene = dynamic(
   () =>
@@ -81,8 +84,10 @@ const NPC_READY_STEP_MS = 600;
 const NPC_READY_JITTER_MS = 1200;
 // ダメージ表示を消すまでの時間
 const DAMAGE_POPUP_MS = 1700;
-// カットイン（ボス出現・次の階へ）を出しておく時間
+// カットイン（ボス出現）を出しておく時間
 const CUT_IN_MS = 1600;
+// 次の階へ進んだときに中央に「B2F」などを出しておく時間（ボス階はこのあと WARNING を出す）
+const FLOOR_REVEAL_MS = 1200;
 // ボス撃破から最後の問題の解説を出すまでの時間
 // 3D表示はボクセル崩壊→ゆるキャラ登場の演出（約3.5秒）を見せるため長めに待つ
 const DEFEAT_TO_RESULT_MS = 1900;
@@ -303,7 +308,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('3d');
   const [purifiedUi, setPurifiedUi] = useState(false);
   const [cutInText, setCutInText] = useState<string | null>('⚔️ レイドバトル開始！');
-  // 敵への攻撃（白）・味方の被ダメージ（赤）・回復（緑）
+  // 次の階へ進んだときの中央の階層表示（key はアニメーションの再生し直し用）
+  const [floorReveal, setFloorReveal] = useState<{ text: string; key: number } | null>(null);
+  // 攻撃が当たった（白い斬撃）・味方の被ダメージ（中央に赤い -N）・回復（緑の +N）
   const [damagePopup, setDamagePopup] = useState<{
     enemyHit: boolean;
     teamDamage: number;
@@ -379,13 +386,18 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     );
   }, [profile.nickname]);
 
+  // ゆるキャラが出てくる時刻に「浄化後」の表示へ切り替える（隠していたUIもここで戻る）
+  // 3D は崩壊演出のあと（GlbOrFallback と同じ時刻）、2D は画像を切り替える時刻
   useEffect(() => {
     if (motion === 'defeat') {
-      const t = setTimeout(() => setPurifiedUi(true), 600);
+      const t = setTimeout(
+        () => setPurifiedUi(true),
+        renderMode === '3d' ? DEFEAT_CHIBI_AT_MS : DEFEAT_CHIBI_2D_AT_MS
+      );
       return () => clearTimeout(t);
     }
     setPurifiedUi(false);
-  }, [motion]);
+  }, [motion, renderMode]);
 
   // 初回カットイン消し
   useEffect(() => {
@@ -572,17 +584,21 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         }
 
         setMotion('idle');
+        const nextTurn = turn + 1;
         if (mobDefeated) {
           setEnemy(nextEnemy);
-          setCutInText(
-            nextEnemy.kind === 'boss'
-              ? `⚠️ WARNING! ${room.boss.name} 出現！`
-              : `⬇️ B${nextEnemy.floor}F へ進んだ！`
+          // 中央に「B{n}F」を出す。ボス階はそのあとに WARNING バナーを出す
+          setFloorReveal({ text: `B${nextEnemy.floor}F`, key: nextTurn });
+          timersRef.current.push(
+            setTimeout(() => {
+              setFloorReveal(null);
+              if (nextEnemy.kind !== 'boss') return;
+              setCutInText(`⚠️ WARNING! ${room.boss.name} 出現！`);
+              timersRef.current.push(setTimeout(() => setCutInText(null), CUT_IN_MS));
+            }, FLOOR_REVEAL_MS)
           );
-          setTimeout(() => setCutInText(null), CUT_IN_MS);
         }
 
-        const nextTurn = turn + 1;
         const picked = pickNextQuestion({
           pool: questionPoolRef.current,
           askedIds,
@@ -1013,6 +1029,17 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   // ゆるキャラはボス撃破のときだけ（雑魚撃破では出さない）
   const showChibi = motion === 'defeat' && purifiedUi && enemy.kind === 'boss';
   const mobFading = motion === 'defeat' && enemy.kind === 'mob';
+  // ボス撃破演出中（ゆるキャラが出るまで）は体力・パーティ・問題・敵名などを隠し、崩壊シーンを見せる
+  // レイアウトが動かないよう、場所は残したまま見えなくする
+  const hideForBossDefeat = motion === 'defeat' && enemy.kind === 'boss' && !purifiedUi;
+  const bossDefeatHideClass = `transition-[opacity,visibility] duration-300 ${
+    hideForBossDefeat ? 'invisible opacity-0' : ''
+  }`;
+  const enemyLabel = showChibi
+    ? `浄化完了：${theme.chibiName}`
+    : enemy.kind === 'mob'
+    ? `B${enemy.floor}F ${room.mobName}`
+    : room.boss.name;
   // 答え合わせの表示（〇✕・正解の色）を出す段階か
   const isRevealed = phase === 'reveal' || phase === 'finalReveal';
   const selfId = players.find((p) => p.isSelf)?.id ?? '';
@@ -1099,7 +1126,34 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             </>
           )}
 
-          {/* 上部HUD：左タグ・敵HPバー・右タグを1行に並べ、縦位置をそろえる */}
+          {/* 敵の名前（敵の上）と体力バー（敵の下）を中央ぞろえで重ねる */}
+          <div
+            className={`pointer-events-none absolute inset-x-0 bottom-2 top-2 flex flex-col items-center justify-between sm:bottom-3 sm:top-3 ${bossDefeatHideClass}`}
+          >
+            {/* 名前は左右のタグの間（上部HUDと同じ行）に置き、敵の頭にかからないようにする */}
+            <div className="flex h-6 max-w-[40%] items-center sm:h-7 sm:max-w-[50%]">
+              <span className="truncate text-[11px] font-black text-white [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000] sm:text-base">
+                {enemyLabel}
+              </span>
+            </div>
+            <DelayedHpBar
+              value={enemy.hp}
+              max={enemy.maxHp}
+              ariaLabel={`敵の体力 ${enemy.hp} / ${enemy.maxHp}`}
+              fillClassName="bg-gradient-to-b from-red-400 via-red-500 to-red-700"
+              trackClassName="bg-slate-900/90"
+              className="h-3 w-40 rounded-full border-2 border-slate-950 shadow-[0_2px_0_rgb(0_0_0/60%)] sm:h-4 sm:w-72"
+            />
+          </div>
+
+          {/* 攻撃が当たったら敵に白い斬撃を重ねる */}
+          <SlashEffect
+            active={!!damagePopup?.enemyHit}
+            playKey={turn}
+            className="left-1/2 top-1/2 h-32 w-32 -translate-x-1/2 -translate-y-1/2 sm:h-48 sm:w-48"
+          />
+
+          {/* 上部HUD：左タグ・右タグを1行に並べ、縦位置をそろえる */}
           <div className="absolute inset-x-2 top-2 flex items-center gap-2 sm:inset-x-3 sm:top-3 sm:gap-3">
             {/* 左：BATTLE 進行タグ */}
             <div className="pointer-events-none flex shrink-0 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
@@ -1110,31 +1164,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               </div>
             </div>
 
-            {/* 中央：敵名 & 体力の目盛り（体力の数だけ●、減った分は○） */}
-            <div className="pointer-events-none min-w-0 flex-1">
-              <div className="mx-auto w-full max-w-xl rounded-xl border-2 border-slate-700 bg-slate-900/85 px-2 py-1.5 text-white sm:px-3">
-                <div className="mb-1 truncate text-[11px] font-black sm:text-xs">
-                  {showChibi
-                    ? `浄化完了：${theme.chibiName}`
-                    : enemy.kind === 'mob'
-                    ? `B${enemy.floor}F ${room.mobName}`
-                    : room.boss.name}
-                </div>
-                <div
-                  className="flex items-center gap-1"
-                  aria-label={`敵の体力 ${enemy.hp} / ${enemy.maxHp}`}
-                >
-                  {Array.from({ length: enemy.maxHp }, (_, i) => (
-                    <span
-                      key={i}
-                      className={`h-3.5 w-3.5 rounded-full border-2 border-slate-950 transition-colors duration-300 sm:h-4 sm:w-4 ${
-                        i < enemy.hp ? 'bg-red-500' : 'bg-slate-700'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
+            {/* 中央はあける（敵名と体力バーは敵の上下に出す） */}
+            <div className="min-w-0 flex-1" />
 
             {/* 右：表示切替ボタン ＋ コンボバッジ */}
             <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
@@ -1168,14 +1199,23 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             </div>
           )}
 
-          {/* ダメージフロート（背景なし。敵へのダメージは白、チームが受けたダメージは赤） */}
-          {damagePopup && (
-            <div
-              className={`pointer-events-none absolute left-1/2 top-1/3 -translate-x-1/2 whitespace-nowrap text-2xl font-black [text-shadow:0_2px_0_#000,0_0_6px_rgb(0_0_0/90%),1px_0_0_#000,-1px_0_0_#000] sm:text-3xl ${
-                damagePopup.enemyHit ? 'text-white' : 'text-red-500'
-              }`}
-            >
-              {damagePopup.enemyHit ? '敵 -1!' : `反撃 -${damagePopup.teamDamage}!`}
+          {/* 次の階へ進んだ：中央に白い大きな文字で階層を出す（背景の帯なし・黒いふち取り） */}
+          {floorReveal && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <span
+                key={floorReveal.key}
+                className="animate-floor-reveal text-6xl font-black tracking-wider text-white [-webkit-text-stroke:2px_#000] [paint-order:stroke_fill] [text-shadow:0_4px_0_#000,0_0_12px_rgb(0_0_0/85%)] sm:text-8xl"
+                style={{ animationDuration: `${FLOOR_REVEAL_MS}ms` }}
+              >
+                {floorReveal.text}
+              </span>
+            </div>
+          )}
+
+          {/* チームが受けたダメージ（背景なし・赤文字の数値だけ） */}
+          {damagePopup && damagePopup.teamDamage > 0 && (
+            <div className="pointer-events-none absolute left-1/2 top-1/3 -translate-x-1/2 whitespace-nowrap text-3xl font-black text-red-500 [text-shadow:0_2px_0_#000,0_0_6px_rgb(0_0_0/90%),1px_0_0_#000,-1px_0_0_#000] sm:text-4xl">
+              -{damagePopup.teamDamage}
             </div>
           )}
 
@@ -1186,37 +1226,34 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         {/* ============================= */}
         <div className="shrink-0 border-y-[3px] border-[#d4a64a] bg-gradient-to-b from-[#432815] to-[#2b180b] px-2 py-2 sm:px-4">
           {/* 味方チームHP：ハート＋横長ゲージ＋ゲージに重ねた数値（パーティの上に置く） */}
-          <div className="relative mb-2 flex items-center gap-1.5 sm:mb-2.5">
-            {/* チームが受けたダメージ（赤）と回復（緑）をゲージの上辺にまたがせる */}
-            {damagePopup && (damagePopup.teamDamage > 0 || damagePopup.heal > 0) && (
-              <span className="pointer-events-none absolute -top-3 left-1/2 z-10 flex -translate-x-1/2 gap-2 whitespace-nowrap text-lg font-black leading-none [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000,0_-1px_0_#000]">
-                {damagePopup.teamDamage > 0 && (
-                  <span className="text-red-500">-{damagePopup.teamDamage}</span>
-                )}
-                {damagePopup.heal > 0 && (
-                  <span className="text-emerald-400">+{damagePopup.heal}</span>
-                )}
+          <div className={`relative mb-2 flex items-center gap-1.5 sm:mb-2.5 ${bossDefeatHideClass}`}>
+            {/* 回復（緑）をゲージの上辺にまたがせる。被ダメージはステージ中央に出すのでここには出さない */}
+            {damagePopup && damagePopup.heal > 0 && (
+              <span className="pointer-events-none absolute -top-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap text-lg font-black leading-none text-emerald-400 [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000,0_-1px_0_#000]">
+                +{damagePopup.heal}
               </span>
             )}
             <Heart
               className="h-5 w-5 shrink-0 fill-pink-400 text-pink-200 drop-shadow-[0_1px_0_rgb(0_0_0/80%)]"
               aria-hidden="true"
             />
-            <div className="relative h-4 flex-1 overflow-hidden rounded-full border border-black/70 bg-[#3a1030]">
-              <div
-                className="absolute inset-y-0 left-0 bg-gradient-to-b from-pink-300 via-fuchsia-500 to-fuchsia-700 transition-all duration-300"
-                style={{ width: `${Math.max(0, Math.round((teamHp / TEAM_MAX_HP) * 100))}%` }}
-              />
+            <DelayedHpBar
+              value={Math.max(0, teamHp)}
+              max={TEAM_MAX_HP}
+              fillClassName="bg-gradient-to-b from-pink-300 via-fuchsia-500 to-fuchsia-700"
+              trackClassName="bg-[#3a1030]"
+              className="h-4 flex-1 rounded-full border border-black/70"
+            >
               <span
                 className="absolute inset-y-0 right-2 flex items-center font-mono text-[11px] font-black leading-none text-white [text-shadow:0_0_2px_#000,0_1px_0_#000,1px_0_0_#000,-1px_0_0_#000]"
                 aria-label={`味方HP ${teamHp} / ${TEAM_MAX_HP}`}
               >
                 {teamHp}/{TEAM_MAX_HP}
               </span>
-            </div>
+            </DelayedHpBar>
           </div>
 
-          <div className="flex items-center justify-between gap-2 md:gap-3">
+          <div className={`flex items-center justify-between gap-2 md:gap-3 ${bossDefeatHideClass}`}>
             <div className="grid flex-1 grid-cols-4 gap-1.5 sm:gap-2.5">
               {players.map((p) => {
                 const hasAnswered = p.answeredIndex !== null;
@@ -1296,7 +1333,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         {/* ============================= */}
         {/* 下層：タイムバー・問題板・石板チェック選択肢 */}
         {/* ============================= */}
-        <div className="stone-checker relative shrink-0">
+        <div className={`stone-checker relative shrink-0 ${bossDefeatHideClass}`}>
           <BattleTimerBar
             durationSec={room.timeLimitSec}
             resetKey={turn}

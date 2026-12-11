@@ -210,3 +210,41 @@ body {
 .animate-ranch-rampage {
   animation: ranchRampage 0.35s linear infinite;
 }
+
+/* 白い斬撃（SlashEffect）：線が左から右へ伸び、細くなって消える */
+@keyframes slashLine {
+  0% { transform: translateY(-50%) scaleX(0); transform-origin: left center; opacity: 1; }
+  45% { transform: translateY(-50%) scaleX(1); transform-origin: left center; opacity: 1; }
+  46% { transform: translateY(-50%) scaleX(1); transform-origin: right center; opacity: 1; }
+  100% { transform: translateY(-50%) scaleX(0) scaleY(0.4); transform-origin: right center; opacity: 0.6; }
+}
+@keyframes slashGlow {
+  0% { transform: translateY(-50%) scaleX(0); transform-origin: left center; opacity: 0; }
+  40% { transform: translateY(-50%) scaleX(1); transform-origin: left center; opacity: 0.9; }
+  100% { transform: translateY(-50%) scaleX(1) scaleY(0.3); transform-origin: left center; opacity: 0; }
+}
+.slash-line {
+  transform: translateY(-50%) scaleX(0);
+  animation-name: slashLine;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+.slash-glow {
+  opacity: 0;
+  animation-name: slashGlow;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+/* 階層表示（B2F など）：中央にふわっと出て消える */
+@keyframes floorReveal {
+  0% { opacity: 0; transform: scale(1.25); }
+  15% { opacity: 1; transform: scale(1); }
+  75% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.96); }
+}
+.animate-floor-reveal {
+  animation-name: floorReveal;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
