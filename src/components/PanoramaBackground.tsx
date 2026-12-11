@@ -7,7 +7,7 @@ const PANORAMA_SRC = '/images/bg-home-panorama.jpg';
 const PANORAMA_WIDTH = 3736;
 const PANORAMA_HEIGHT = 1024;
 // 1周（画像1枚分）流れるのにかかる秒数。大きいほどゆっくり
-export const PANORAMA_LOOP_SEC = 180;
+export const PANORAMA_LOOP_SEC = 200;
 
 /**
  * 右から左へゆっくり流れ続ける背景。
