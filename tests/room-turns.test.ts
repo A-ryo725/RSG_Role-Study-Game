@@ -231,7 +231,11 @@ test('時間切れでは未回答を不正解として確定し、遅れた回�
   await turnRef(created.roomId).update({ deadlineAt: Timestamp.fromMillis(Date.now() - 1000) });
   assert.equal((await api(created.players[1], 'answer', { turnIndex: 0, choiceIndex: 2 }, created.roomId)).status, 409);
   const closes = await Promise.all(created.players.map((user) => api(user, 'advance', { turnIndex: 0 }, created.roomId)));
-  assert.equal(closes.filter((response) => response.status === 200).length, 1);
+  assert.ok(closes.every((response) => response.status === 200 || response.status === 409));
+  const results = await Promise.all(closes.map((response) => response.json()));
+  // DB再試行が結果表示の3秒を超えると、別の要求が次問へ進めても正常。
+  // HTTP成功数ではなく、この問の集計が一度だけ確定したことを確認する。
+  assert.equal(results.filter((result) => result.changed && result.status === 'result' && result.currentTurn === 0).length, 1);
   const turn = (await turnRef(created.roomId).get()).data()!;
   assert.equal(turn.result.correctCount, 1);
   const missing = turn.result.answers.find((answer: { uid: string }) => answer.uid === created.players[1].uid);
