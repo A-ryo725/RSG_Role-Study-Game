@@ -69,10 +69,30 @@ export function subscribeToLobby(roomId: string, onRoom: (room: LobbyRoom | null
     onRoom({ roomId, lectureTitle: data.lectureTitle, hostUid: data.hostUid,
       status: data.status, memberCount: data.memberCount, capacity: Math.min(data.capacity, ROOM_CAPACITY),
       expiresAtMs: data.expiresAt.toMillis(), quizReady: data.quizReady === true,
-      questionCount: data.questionCount ?? 0, currentTurn: data.currentTurn ?? -1 });
+      questionCount: data.questionCount ?? 0, currentTurn: data.currentTurn ?? -1,
+      battle: data.battle ?? null, generationComplete: data.generationComplete ?? true });
   }, onError);
   const stopMembers = onSnapshot(collection(roomRef, 'members'), (snapshot) => {
     onMembers(snapshot.docs.map((member) => ({ uid: member.id, nickname: member.data().nickname })));
   }, onError);
   return () => { stopRoom(); stopMembers(); };
+}
+
+export function subscribeOnlineWallet(uid: string, onPoints: (points: number) => void, onError: () => void) {
+  const { db } = getFirebaseClient();
+  return onSnapshot(doc(db, 'onlineWallets', uid), snapshot => onPoints(snapshot.data()?.points ?? 0), onError);
+}
+
+export async function generateOnlineBatch(roomId: string, form: FormData) {
+  validateRoomId(roomId);
+  const { auth } = getFirebaseClient();
+  const user = auth.currentUser;
+  if (!user) throw new RoomRequestError(401, 'ログインしてください。');
+  const token = await getSessionIdToken(auth);
+  const response = await fetch(`/api/rooms/${roomId}/generate`, { method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }, body: form, cache: 'no-store', credentials: 'omit' });
+  const result = await response.json();
+  if (auth.currentUser?.uid !== user.uid) throw new RoomRequestError(401, 'ログイン状態が変わりました。');
+  if (!response.ok) throw new RoomRequestError(response.status, result.error || '追加生成に失敗しました。');
+  return result as { complete: boolean; questionCount?: number };
 }

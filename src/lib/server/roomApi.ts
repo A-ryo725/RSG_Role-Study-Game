@@ -2,7 +2,7 @@ import 'server-only';
 import { getAdminServices } from './firebaseAdmin';
 import { consumeRoomQuota, createLobby, joinLobby } from './roomService';
 import { RoomError, type RoomAction, validateRoomId } from '../roomContracts';
-import { answerTurn, advanceGame, assertDemoPreparationAllowed, prepareDemoQuiz, startGame } from './turnService';
+import { answerTurn, advanceGame, assertDemoPreparationAllowed, prepareDemoQuiz, startGame, readyForNext } from './turnService';
 
 async function readSmallJson(request: Request): Promise<unknown> {
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
@@ -50,6 +50,7 @@ export async function handleRoomRequest(request: Request, action: RoomAction, ro
       create: () => createLobby(uid, body), join: () => joinLobby(uid, roomId!, body),
       'prepare-demo': () => prepareDemoQuiz(uid, roomId!, body), start: () => startGame(uid, roomId!, body),
       answer: () => answerTurn(uid, roomId!, body), advance: () => advanceGame(uid, roomId!, body),
+      ready: () => readyForNext(uid, roomId!, body),
     }[action])();
     return Response.json(result, { status: action === 'create' ? 201 : 200, headers });
   } catch (error) {

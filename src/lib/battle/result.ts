@@ -24,5 +24,5 @@ export function computeRank(victory: boolean, accuracyPct: number): BattleRank {
 
 export function computeEarnedPoints(victory: boolean, correctCount: number, maxCombo: number): number {
   const base = victory ? VICTORY_BASE_POINTS + correctCount * POINTS_PER_CORRECT : DEFEAT_POINTS;
-  return base + maxCombo * COMBO_BONUS_PER;
+  return base + (victory ? maxCombo * COMBO_BONUS_PER : 0);
 }

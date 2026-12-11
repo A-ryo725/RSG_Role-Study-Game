@@ -7,7 +7,9 @@ import { joinOnlineRoom, subscribeToLobby } from '@/lib/firebase/rooms';
 import { LobbyMember, LobbyRoom } from '@/lib/roomContracts';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
 
-export function OnlineRoomPanel({ roomId, inviteToken }: { roomId: string; inviteToken?: string }) {
+export function OnlineRoomPanel({ roomId, inviteToken, onResumeGeneration, generationBusy = false }: {
+  roomId: string; inviteToken?: string; onResumeGeneration?: () => void; generationBusy?: boolean;
+}) {
   const { profile, firebaseEnabled } = useAppStore();
   const [room, setRoom] = useState<LobbyRoom | null>(null);
   const [members, setMembers] = useState<LobbyMember[]>([]);
@@ -61,6 +63,11 @@ export function OnlineRoomPanel({ roomId, inviteToken }: { roomId: string; invit
         <p className="mt-5 text-sm text-amber-100/80">ブラウザを閉じても参加枠は期限まで維持されます。</p>
       </div>
       <RoomTurnPanel key={`${room.roomId}:${profile.uid}`} room={room} members={members} uid={profile.uid} />
+      {room.generationComplete === false && room.hostUid === profile.uid && onResumeGeneration &&
+        <div className="space-y-2 text-sm text-amber-100">
+          <p>追加生成が止まった場合は、左側で同じ資料を選んで再開できます。</p>
+          <button type="button" disabled={generationBusy} className="rpg-btn-gold px-3 py-2 disabled:opacity-50" onClick={onResumeGeneration}>追加生成を再開</button>
+        </div>}
       {inviteUrl && room.status === 'waiting' && <div className="rpg-parchment space-y-4 p-4 text-[#2d1807]">
         <h2 className="text-lg font-bold">仲間を招待</h2>
         <label className="block">参加コード<input readOnly aria-label="参加コード" value={`${roomId}.${new URLSearchParams(new URL(inviteUrl).hash.slice(1)).get('invite')}`} onFocus={(e) => e.target.select()} className="mt-2 w-full rounded-lg border border-[#694322] bg-[#fffaf0] p-3 text-sm" /></label>

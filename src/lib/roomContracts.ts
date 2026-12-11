@@ -1,8 +1,17 @@
 export const ROOM_CAPACITY = 4;
 export const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
 export type RoomStatus = 'waiting' | 'answering' | 'result' | 'finished';
-export type GameAction = 'prepare-demo' | 'start' | 'answer' | 'advance';
+export type GameAction = 'prepare-demo' | 'start' | 'answer' | 'advance' | 'ready';
 export type RoomAction = 'create' | 'join' | GameAction;
+
+export interface OnlineBattle {
+  difficulty: 'easy' | 'normal' | 'hard';
+  teamHp: number;
+  enemy: { kind: 'mob' | 'boss'; floor: number; hp: number; maxHp: number };
+  outcome: 'victory' | 'defeat' | null;
+  askedCount: number;
+  players: Record<string, { correctCount: number; combo: number; maxCombo: number; earnedPoints: number }>;
+}
 
 export interface LobbyRoom {
   roomId: string;
@@ -15,6 +24,8 @@ export interface LobbyRoom {
   quizReady: boolean;
   questionCount: number;
   currentTurn: number;
+  battle?: OnlineBattle | null;
+  generationComplete?: boolean;
 }
 
 export interface TurnResult {

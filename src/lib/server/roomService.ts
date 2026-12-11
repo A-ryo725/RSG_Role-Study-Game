@@ -8,11 +8,11 @@ import { ROOM_CAPACITY, ROOM_LIFETIME_MS, RoomAction, RoomError, validateFields,
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
 // 別インスタンスからのリクエストも同じカウンターを使う。失敗した参加試行も数える。
-export async function consumeRoomQuota(uid: string, action: RoomAction) {
+export async function consumeRoomQuota(uid: string, action: RoomAction | 'generate') {
   const { db } = getAdminServices();
   const ref = db.doc(`roomApiLimits/${hash(uid)}_${action}`);
   const windowMs = action === 'create' || action === 'prepare-demo' ? 3_600_000 : 60_000;
-  const max = { create: 5, join: 30, 'prepare-demo': 5, start: 10, answer: 30, advance: 60 }[action];
+  const max = { create: 5, join: 30, 'prepare-demo': 5, start: 10, answer: 30, advance: 60, ready: 30, generate: 12 }[action];
   await db.runTransaction(async (tx) => {
     const now = Date.now();
     const saved = (await tx.get(ref)).data();
@@ -39,11 +39,13 @@ export async function createLobby(uid: string, raw: unknown, prepared?: Prepared
     lectureTitle, hostUid: uid, status: 'waiting', memberCount: 1,
     capacity: ROOM_CAPACITY, createdAt: now, expiresAt,
     quizReady: !!prepared, questionCount: prepared?.questions.length ?? 0, currentTurn: -1,
+    ...(prepared?.difficulty ? { difficulty: prepared.difficulty, battleVersion: 2, generationComplete: false } : {}),
   });
   batch.create(db.doc(`rooms/${roomId}/members/${uid}`), { nickname, joinedAt: now });
   // 公開するroomドキュメントには招待トークンや将来の正解を入れない。
   batch.create(db.doc(`roomSecrets/${roomId}`), { inviteHash: hash(inviteToken),
-    ...(prepared ? { questions: prepared.questions, timeLimitSec: prepared.timeLimitSec } : {}) });
+    ...(prepared ? { questions: prepared.questions, timeLimitSec: prepared.timeLimitSec } : {}),
+    ...(prepared?.difficulty ? { generationBatch: 1, generationLease: null } : {}) });
   await batch.commit();
   return { roomId, inviteToken };
 }

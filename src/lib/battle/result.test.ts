@@ -17,5 +17,5 @@ test('computeRank', () => {
 
 test('computeEarnedPoints', () => {
   assert.equal(computeEarnedPoints(true, 10, 4), 540);
-  assert.equal(computeEarnedPoints(false, 3, 2), 60);
+  assert.equal(computeEarnedPoints(false, 3, 2), 40);
 });
