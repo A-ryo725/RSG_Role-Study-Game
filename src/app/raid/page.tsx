@@ -820,7 +820,7 @@ export default function RaidCreatePage() {
                   {/* 3. 難易度カード */}
                   <div>
                     <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
-                      3. 難易度（問題数・ボスHP倍率）
+                      3. 難易度（問題数）
                     </label>
                     <div className="grid grid-cols-3 gap-2">
                       {(['easy', 'normal', 'hard'] as Difficulty[]).map((key) => {

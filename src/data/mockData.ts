@@ -61,7 +61,7 @@ function buildDifficultyMeta(key: Difficulty) {
     questionCount: plan.mobStageQuestions,
     mobCount: plan.mobCount,
     bossHp: plan.bossHp,
-    desc: `${plan.mobStageQuestions}問程度（ボス体力${plan.bossHp}）`,
+    desc: `${plan.mobStageQuestions}問程度`,
   };
 }
 
