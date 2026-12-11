@@ -39,6 +39,10 @@
 
 ## 検証記録
 
+### Geminiを使ったローカル確認
+
+`.env.local`に`GEMINI_API_KEY`を設定し、`npm run dev:rooms:gemini`で起動する。このモードだけはNext.jsがGeminiキーを読み込み、実際に資料をGeminiへ送信する。Firebase認証・データ保存は引き続き固定のローカルEmulator。キーの値はログへ出さない。`dev:rooms:emulator`は外部送信を防ぐ従来のサンプル用モードとして維持する。同じポートを使うため、切り替える前に停止する。
+
 2026-12-11、Windows / Node 24.24.0 / Firebase CLI 15.39.0 / Java 21。
 
 - Emulatorテスト33件成功（既存27件＋統合6件）。外部Geminiは呼ばず、サーバー内のテスト用生成関数を使う。実際の認証・Firestore・ルール・ターン確定はEmulatorで実行。
