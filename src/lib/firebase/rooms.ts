@@ -2,6 +2,7 @@
 
 import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { getFirebaseClient } from './client';
+import { getSessionIdToken, resetDemoSession } from './auth';
 import { GameAction, LobbyMember, LobbyRoom, PublicTurn, ROOM_CAPACITY, validateRoomId } from '../roomContracts';
 
 export class RoomRequestError extends Error {
@@ -12,7 +13,7 @@ async function postRoom<T>(path: string, body: unknown): Promise<T> {
   const { auth } = getFirebaseClient();
   const user = auth.currentUser;
   if (!user) throw new Error('ログインしてから操作してください。');
-  const token = await user.getIdToken();
+  const token = await getSessionIdToken(auth);
   const response = await fetch(path, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(body), cache: 'no-store', credentials: 'omit',
@@ -21,6 +22,9 @@ async function postRoom<T>(path: string, body: unknown): Promise<T> {
   try { result = await response.json(); }
   catch { throw new RoomRequestError(503, 'ルームの応答を読み取れませんでした。'); }
   if (auth.currentUser?.uid !== user.uid) throw new Error('ログイン中のユーザーが変わりました。再度開いてください。');
+  if (response.status === 401 && await resetDemoSession(auth)) {
+    throw new RoomRequestError(401, '確認用のログイン情報が無効になりました。ゲストで入り直し、新しいルームを作成してください。');
+  }
   if (!response.ok) throw new RoomRequestError(response.status, result.error || 'ルームを操作できませんでした。');
   return result as T;
 }
