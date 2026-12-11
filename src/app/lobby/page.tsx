@@ -38,6 +38,7 @@ export default function LobbyEntryPage() {
   return <div className="mx-auto max-w-2xl space-y-6 px-4 py-10 text-amber-50">
     <div><h1 className="text-2xl font-black">協力ルーム</h1>
       <p className="mt-2 text-sm">ホストを含め最大{ROOM_CAPACITY}人・24時間有効。今回は集合まで対応しています。クイズの登録とバトル開始は次の段階です。</p></div>
+    {process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true' && <p role="status" className="rounded-xl border border-sky-400 bg-slate-900 p-4 text-sky-100">ローカルEmulatorで確認中です。ここで作ったルームは実Firebaseに保存されません。</p>}
     {!firebaseEnabled ? <p role="alert" className="rounded-xl bg-amber-950 p-4">協力ルームにはFirebase認証の設定が必要です。</p> : <>
       <form onSubmit={create} className="space-y-4 rounded-2xl border border-amber-700 bg-slate-900/90 p-6">
         <h2 className="text-lg font-bold">ルームを作成</h2>

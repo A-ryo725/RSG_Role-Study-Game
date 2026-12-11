@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:rooms:emulator": "npx --yes --package=firebase-tools@15.39.0 firebase emulators:exec --only auth,firestore --project demo-slide-raid-room-preview \"node scripts/dev-rooms-emulator.cjs\"",
+    "test:rooms:preview": "node scripts/smoke-room-preview.cjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
