@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Volume2, VolumeX, Swords, Sparkles, Home, LogOut } from 'lucide-react';
+import { Volume2, VolumeX, Swords, Sparkles, Home, LogOut, Users } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
 import { playSfx } from '@/lib/sound';
 
@@ -27,6 +27,7 @@ export function Navbar() {
 
   const navItems = [
     { href: '/', label: 'ホーム', icon: Home, match: (p: string) => p === '/' },
+    { href: '/lobby', label: '協力ルーム', icon: Users, match: (p: string) => p.startsWith('/lobby') },
     {
       href: '/raid',
       label: 'レイド準備',
