@@ -8,6 +8,9 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { getAdminServices } from '../src/lib/server/firebaseAdmin';
 import { handleRoomRequest } from '../src/lib/server/roomApi';
 import { prepareDemoQuiz } from '../src/lib/server/turnService';
+import { handleMaterialRoom } from '../src/lib/server/materialRoom';
+import { parseRoomInvite } from '../src/lib/roomInvite';
+import { validatePreparedQuiz } from '../src/lib/server/preparedQuiz';
 import type { RoomAction } from '../src/lib/roomContracts';
 
 const projectId = 'demo-slide-raid-room-test';
@@ -46,6 +49,87 @@ async function game(count = 2, start = true) {
   return { host, players, roomId, inviteToken };
 }
 const roomRef = (id: string) => getAdminServices().db.doc(`rooms/${id}`);
+const generated = { questions: [{ id: 'generated', pageNumber: 1, prompt: '生成した検証問題',
+  choices: ['正しい', '誤り'], correctIndex: 0, shortHint: '検証用ヒント', evidence: '非公開の検証用根拠', stage: 'boss' as const }], keyPoints: [], model: 'test-double' };
+function materialRequest(user?: Actor, changes: Record<string, string> = {}) {
+  const form = new FormData();
+  const fields = { lectureTitle: '生成問題の同期', nickname: 'ホスト', difficulty: 'easy', format: 'ox',
+    timeLimitSec: '20', materialText: 'テスト資料', ...changes };
+  for (const [key, value] of Object.entries(fields)) form.set(key, value);
+  return new Request('http://localhost:3000/api/rooms/from-materials', { method: 'POST', body: form,
+    headers: user ? { Authorization: `Bearer ${user.token}` } : {} });
+}
+
+test('資料生成の結果は非公開保存し、招待参加から同期問題の回答まで進む', async () => {
+  const host = await actor(), guest = await actor();
+  const response = await handleMaterialRoom(materialRequest(host), async () => generated);
+  assert.equal(response.status, 201);
+  const body = await response.json();
+  assert.deepEqual(Object.keys(body).sort(), ['inviteToken', 'questionCount', 'roomId']);
+  const secret = (await getAdminServices().db.doc(`roomSecrets/${body.roomId}`).get()).data()!;
+  assert.equal(secret.questions[0].correctIndex, 0);
+  assert.equal(secret.timeLimitSec, 20);
+  assert.equal(JSON.stringify((await roomRef(body.roomId).get()).data()).includes('correctIndex'), false);
+  assert.equal((await clientRead(`roomSecrets/${body.roomId}`, host)).status, 403);
+  assert.equal((await api(guest, 'join', { nickname: 'ゲスト', inviteToken: body.inviteToken }, body.roomId)).status, 200);
+  assert.equal((await api(host, 'start', {}, body.roomId)).status, 200);
+  const current = (await turnRef(body.roomId).get()).data()!;
+  assert.equal(current.question.prompt, generated.questions[0].prompt);
+  assert.equal('correctIndex' in current.question, false);
+  assert.equal((await api(host, 'answer', { turnIndex: 0, choiceIndex: 0 }, body.roomId)).status, 200);
+  assert.equal((await api(guest, 'answer', { turnIndex: 0, choiceIndex: 1 }, body.roomId)).status, 200);
+  assert.equal((await turnRef(body.roomId).get()).data()!.result.correctCount, 1);
+  assert.equal((await roomRef(body.roomId).get()).data()!.status, 'finished');
+});
+
+test('未認証・不正設定・上限超過ではAIを呼ばない', async () => {
+  let calls = 0;
+  const generate = async () => { calls++; return generated; };
+  assert.equal((await handleMaterialRoom(materialRequest(), generate)).status, 401);
+  const host = await actor();
+  assert.equal((await handleMaterialRoom(materialRequest(host, { timeLimitSec: '1' }), generate)).status, 400);
+  assert.equal((await handleMaterialRoom(materialRequest(host, { materialText: 'x'.repeat(4 * 1024 * 1024) }), generate)).status, 413);
+  assert.equal(calls, 0);
+});
+
+test('AI失敗・不正な生成問題ではルームを作らず内部情報を返さない', async () => {
+  const host = await actor();
+  const before = (await getAdminServices().db.collection('rooms').where('hostUid', '==', host.uid).get()).size;
+  const failed = await handleMaterialRoom(materialRequest(host), async () => { throw new Error('private-token-and-document'); });
+  assert.equal(failed.status, 500);
+  assert.equal((await failed.text()).includes('private-token-and-document'), false);
+  const invalid = await handleMaterialRoom(materialRequest(host), async () => ({ ...generated, questions: [{ ...generated.questions[0], correctIndex: 9 }] }));
+  assert.equal(invalid.status, 502);
+  assert.equal((await getAdminServices().db.collection('rooms').where('hostUid', '==', host.uid).get()).size, before);
+});
+
+test('資料生成は既存作成と共通のUID制限をAI実行前に適用する', async () => {
+  const host = await actor();
+  let calls = 0;
+  const generate = async () => { calls++; return Response.json({ error: 'test-failure' }, { status: 502 }); };
+  for (let i = 0; i < 5; i++) assert.equal((await handleMaterialRoom(materialRequest(host), generate)).status, 502);
+  assert.equal((await handleMaterialRoom(materialRequest(host), generate)).status, 429);
+  assert.equal(calls, 5);
+});
+
+test('招待は秘密情報つきコードと同一サイトリンクのみを受け入れる', () => {
+  const id = 'a'.repeat(32), token = 'b'.repeat(43), origin = 'http://localhost:3001';
+  const path = `/lobby/${id}#invite=${token}`;
+  assert.equal(parseRoomInvite(`${id}.${token}`, origin), path);
+  assert.equal(parseRoomInvite(origin + path, origin), path);
+  for (const invalid of ['ABC123', id, `https://external.example${path}`, `${origin}/raid`, `${origin}/lobby/${id}?invite=${token}`]) {
+    assert.throws(() => parseRoomInvite(invalid, origin));
+  }
+});
+
+test('生成出力を選別し、4択とサイズ・正解位置を検証する', () => {
+  const q = { ...generated.questions[0], choices: ['a', 'b', 'c', 'd'], correctIndex: 3, injected: 'discard' };
+  const saved = validatePreparedQuiz([q], 15);
+  assert.equal('injected' in saved.questions[0], false);
+  assert.equal(saved.questions[0].correctIndex, 3);
+  assert.throws(() => validatePreparedQuiz([{ ...q, prompt: 'x'.repeat(4001) }], 15));
+  assert.throws(() => validatePreparedQuiz([], 15));
+});
 const turnRef = (id: string, index = 0) => roomRef(id).collection('turns').doc(String(index));
 async function clientRead(path: string, user: Actor) {
   return fetch(`http://127.0.0.1:8080/v1/projects/${projectId}/databases/(default)/documents/${path}`, { headers: { Authorization: `Bearer ${user.token}` } });

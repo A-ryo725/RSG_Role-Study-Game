@@ -65,7 +65,7 @@ export function RoomTurnPanel({ room, members, uid }: { room: LobbyRoom; members
     <p className="text-sm text-amber-100/80">同期の確認用パネルです。HP・クリティカル・牧場への報酬は次の段階で接続します。</p>
     {room.status === 'waiting' ? <>
       {host ? <div className="flex flex-wrap items-center gap-3">
-        {emulator && <>
+        {emulator && !room.quizReady && <>
           <label>制限時間 <select aria-label="制限時間" value={limit} disabled={busy} onChange={(event) => setLimit(Number(event.target.value))} className="rounded bg-slate-800 p-2">
             {[10, 15, 20].map((value) => <option key={value} value={value}>{value}秒</option>)}
           </select></label>

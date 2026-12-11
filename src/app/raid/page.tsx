@@ -3,33 +3,33 @@
 import React, { useRef, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { QRCodeSVG } from 'qrcode.react';
 import {
-  Check,
   ChevronDown,
   ChevronUp,
   Clock,
-  Copy,
   FileText,
   FileUp,
   Flame,
   KeyRound,
   ShieldAlert,
   Sparkles,
-  Swords,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
 import {
   DIFFICULTY_META,
-  INITIAL_PARTY_BOTS,
   inferBossTemplate,
 } from '@/data/mockData';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { useAppStore } from '@/lib/appStore';
 import { playSfx } from '@/lib/sound';
-import { AnswerFormat, BossStyle, Difficulty, QuizQuestion, RaidRoom } from '@/types';
+import { AnswerFormat, BossStyle, Difficulty } from '@/types';
+
+import { getFirebaseClient } from '@/lib/firebase/client';
+import { getSessionIdToken, resetDemoSession } from '@/lib/firebase/auth';
+import { createOnlineRoom } from '@/lib/firebase/rooms';
+import { parseRoomInvite } from '@/lib/roomInvite';
 
 type SubjectChoice = BossStyle | 'other';
 
@@ -79,8 +79,7 @@ export default function RaidCreatePage() {
   const router = useRouter();
   const {
     profile,
-    rooms,
-    createRoomFromRaidSetup,
+    firebaseEnabled,
     soundEnabled,
   } = useAppStore();
 
@@ -108,8 +107,7 @@ export default function RaidCreatePage() {
   const [joinCode, setJoinCode] = useState<string>('');
   const [joinNotice, setJoinNotice] = useState<string | null>(null);
 
-  const [createdRoom, setCreatedRoom] = useState<RaidRoom | null>(null);
-  const [copied, setCopied] = useState(false);
+
 
   const currentSubjectOption =
     SUBJECT_OPTIONS.find((opt) => opt.id === selectedSubject) || SUBJECT_OPTIONS[0];
@@ -377,13 +375,6 @@ export default function RaidCreatePage() {
 
     const finalTitle = resolvedLectureTitle;
 
-    const roomSourceLabel =
-      attachedMaterials.length === 1
-        ? attachedMaterials[0].name
-        : attachedMaterials.length > 1
-        ? `${attachedMaterials[0].name} ほか${attachedMaterials.length - 1}件`
-        : `${finalTitle}_要約ノート`;
-
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 75_000);
 
@@ -393,18 +384,33 @@ export default function RaidCreatePage() {
       formData.append('lectureTitle', finalTitle);
       formData.append('difficulty', difficulty);
       formData.append('format', format);
+      formData.append('timeLimitSec', String(timeLimitSec));
+      formData.append('nickname', profile.nickname);
       for (const m of visionMaterials) {
         formData.append('files', m.file);
       }
 
-      const res = await fetch('/api/generate-quiz', {
+      const { auth } = getFirebaseClient();
+      const token = await getSessionIdToken(auth);
+      const payloadBytes = Array.from(formData.values()).reduce((sum, value) =>
+        sum + (typeof value === 'string' ? new Blob([value]).size : value.size), 0);
+      if (payloadBytes > 4 * 1024 * 1024 - 65536) {
+        setGenerationNotice({ source: 'error', message: '送信内容が大きすぎます。画像を減らすか、資料を軽量なテキストへまとめてください（合計4MB未満）。' });
+        return;
+      }
+      const res = await fetch('/api/rooms/from-materials', {
+        headers: { Authorization: `Bearer ${token}` },
         method: 'POST',
         body: formData,
         signal: controller.signal,
       });
 
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data || !Array.isArray(data.questions) || data.questions.length === 0) {
+      if (res.status === 401 && await resetDemoSession(auth)) {
+        setGenerationNotice({ source: 'error', message: '確認用のログイン情報が無効です。ゲストで入り直してください。' });
+        return;
+      }
+      if (!res.ok || !data || typeof data.roomId !== 'string' || typeof data.inviteToken !== 'string') {
         if ((res.status === 503 || res.status === 429 || res.status === 504) && data?.error) {
           setGenerationNotice({
             source: 'error',
@@ -420,20 +426,7 @@ export default function RaidCreatePage() {
         return;
       }
 
-      const room = createRoomFromRaidSetup({
-        lectureTitle: finalTitle,
-        pdfFileName: roomSourceLabel,
-        difficulty,
-        format,
-        timeLimitSec,
-        customQuestions: data.questions as QuizQuestion[],
-        customKeyPoints: Array.isArray(data.keyPoints) ? data.keyPoints : undefined,
-      });
-      setCreatedRoom(room);
-      setGenerationNotice({
-        source: 'gemini',
-        message: `🤖 Gemini（${data.model || 'AI'}）が資料から${data.questions.length}問（雑魚${DIFFICULTY_META[difficulty].mobCount}・ボス${DIFFICULTY_META[difficulty].bossCount}）を生成しました`,
-      });
+      router.push(`/lobby/${data.roomId}#invite=${data.inviteToken}`);
       playSfx('correct', soundEnabled);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
@@ -457,46 +450,20 @@ export default function RaidCreatePage() {
     e.preventDefault();
     playSfx('click', soundEnabled);
     setGenerationNotice(null);
-    const normalized = joinCode.trim().toUpperCase();
-    if (!normalized) {
-      setJoinNotice('ルームコードを入力してください。');
-      playSfx('wrong', soundEnabled);
-      return;
-    }
-    const matched = Object.values(rooms).find(
-      (r) => r.roomCode.toUpperCase() === normalized || r.roomId.toUpperCase() === normalized
-    );
-    if (matched) {
-      setCreatedRoom(matched);
-      setJoinNotice(`ルームコード「${matched.roomCode}」のグループに合流しました！`);
-      playSfx('correct', soundEnabled);
-    } else {
-      setCreatedRoom(null);
-      setJoinNotice(
-        `コード「${normalized}」のグループが見つかりませんでした。先に「グループを作成」から資料を使って作成してください。`
-      );
-      playSfx('wrong', soundEnabled);
-    }
+    try { router.push(parseRoomInvite(joinCode, window.location.origin)); }
+    catch { setJoinNotice('有効な招待リンク、または参加コードを入力してください。'); }
   };
 
-  const inviteUrl =
-    createdRoom && typeof window !== 'undefined'
-      ? `${window.location.origin}/room/${createdRoom.roomId}`
-      : createdRoom
-      ? `https://slideraid.local/room/${createdRoom.roomId}`
-      : '';
-
-  const handleCopyUrl = async () => {
-    if (!inviteUrl) return;
+  async function openDemoRoom() {
+    if (isBusy) return;
+    setIsGenerating(true); setGenerationNotice(null);
     try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setCopied(true);
-      playSfx('click', soundEnabled);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // ignore
-    }
-  };
+      const room = await createOnlineRoom(resolvedLectureTitle, profile.nickname);
+      router.push(`/lobby/${room.roomId}#invite=${room.inviteToken}`);
+    } catch (error) {
+      setGenerationNotice({ source: 'error', message: error instanceof Error ? error.message : 'ルームを作成できませんでした。' });
+    } finally { setIsGenerating(false); }
+  }
 
   return (
     <div className="relative min-h-[calc(100vh-58px)] overflow-hidden px-4 py-6">
@@ -708,7 +675,7 @@ export default function RaidCreatePage() {
                             </button>
                             <button
                               type="button"
-                              disabled={isBusy || !canSubmit}
+                              disabled={isBusy || !canSubmit || !firebaseEnabled}
                               onClick={() => void handleSummarizeMaterials()}
                               className="inline-flex items-center gap-1 rounded-lg border border-amber-700 bg-gradient-to-b from-amber-200 to-amber-400 px-2.5 py-1 text-[11px] font-black text-[#2d1807] shadow-[0_1px_0_#5c3a21] hover:brightness-105 disabled:opacity-50"
                             >
@@ -910,7 +877,7 @@ export default function RaidCreatePage() {
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="flex items-start gap-1.5 rounded-xl border border-[#7c4d21] bg-emerald-50/85 p-2 text-[10px] font-bold text-[#14532d]">
                       <Trash2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <span>アップロード資料は問題生成後に即削除され保存されません</span>
+                      <span>資料は問題生成のためGeminiへ送信します。生成問題はルーム用に保存します。</span>
                     </div>
                     <div className="flex items-start gap-1.5 rounded-xl border border-[#7c4d21] bg-amber-50/90 p-2 text-[10px] font-bold text-[#78350f]">
                       <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -932,7 +899,7 @@ export default function RaidCreatePage() {
 
                   <button
                     type="button"
-                    disabled={isBusy || !canSubmit}
+                    disabled={isBusy || !canSubmit || !firebaseEnabled}
                     onClick={() => void handleCreateRoom()}
                     className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-3.5 text-base font-black disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -952,14 +919,14 @@ export default function RaidCreatePage() {
                 <form onSubmit={handleJoinByCode} className="space-y-4 py-3">
                   <div>
                     <label className="mb-1.5 block text-sm font-black text-[#3a210d]">
-                      仲間のルームコードを入力して合流
+                      仲間の参加コード・招待リンクを入力して合流
                     </label>
                     <input
                       type="text"
                       value={joinCode}
                       onChange={(e) => setJoinCode(e.target.value)}
-                      placeholder="例: 作成済みルームの6文字コード"
-                      className="w-full rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-4 py-3 font-mono text-base font-black uppercase tracking-widest text-[#2d1807] outline-none"
+                      placeholder="招待リンク、またはホストが共有した参加コード"
+                      className="w-full rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-4 py-3 font-mono text-base font-black text-[#2d1807] outline-none"
                     />
                   </div>
 
@@ -982,157 +949,18 @@ export default function RaidCreatePage() {
 
             {/* 右カラム：ダークウッドの討伐手配書＆パーティ待機ロビー */}
             <section className="flex flex-col justify-between rounded-2xl border-2 border-[#a88240] bg-[#1f130a]/90 p-5 text-amber-50 lg:col-span-5">
-              {createdRoom ? (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="rounded-lg border border-[#f0c96d] bg-emerald-700 px-2.5 py-1 text-xs font-black text-amber-50">
-                      パーティ編成完了（4/4 OK）
-                    </span>
-                    <span className="text-[11px] font-bold text-amber-200/75">
-                      元資料破棄済み
-                    </span>
-                  </div>
-
-                  {generationNotice && generationNotice.source === 'gemini' && (
-                    <div className="rounded-xl border border-emerald-400/60 bg-emerald-950/70 px-3 py-2 text-xs font-black text-emerald-200">
-                      {generationNotice.message}
-                    </div>
-                  )}
-
-                  {/* ボス手配書カード（専用ダンジョン背景＋透過ボス立ち絵） */}
-                  <div className="rpg-ribbon-crimson relative overflow-hidden rounded-xl p-3.5">
-                    <Image
-                      src={getBossAssetUrls(createdRoom.boss.style).bgDungeon}
-                      alt=""
-                      fill
-                      sizes="420px"
-                      quality={70}
-                      className="pointer-events-none select-none object-cover opacity-35"
-                    />
-                    <div className="relative z-10 flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-black text-amber-200">
-                          討伐対象 ── {createdRoom.boss.title}
-                        </p>
-                        <h2 className="truncate text-lg font-black text-white">
-                          {createdRoom.boss.name}
-                        </h2>
-                        <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-black">
-                          <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-2 py-0.5 text-amber-200">
-                            HP {createdRoom.boss.maxHp.toLocaleString()}
-                          </span>
-                          <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-2 py-0.5 text-sky-200">
-                            {DIFFICULTY_META[createdRoom.difficulty].label}（
-                            {createdRoom.questions.length}問）
-                          </span>
-                          <span className="rounded border border-amber-300 bg-[#2d1807]/85 px-2 py-0.5 text-emerald-200">
-                            {createdRoom.format === '4choice' ? '4択' : '〇×'}・
-                            {createdRoom.timeLimitSec}秒
-                          </span>
-                        </div>
-                      </div>
-                      <Image
-                        src={getBossAssetUrls(createdRoom.boss.style).boss}
-                        alt={createdRoom.boss.name}
-                        width={84}
-                        height={84}
-                        className="h-20 w-20 shrink-0 object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.7)]"
-                      />
-                    </div>
-                  </div>
-
-                  {/* パーティ待機メンバー */}
-                  <div className="rounded-xl border-2 border-[#7c5c2d] bg-[#2c1a0d] p-3">
-                    <div className="mb-2 flex items-center gap-1.5 text-xs font-black text-amber-200">
-                      <Users className="h-3.5 w-3.5" />
-                      出撃パーティ
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="flex items-center justify-between rounded-lg border border-[#f0c96d] bg-[#f8edd4] px-2.5 py-1.5 text-xs font-black text-[#2d1807]">
-                        <span className="truncate">🧑‍🎓 {profile.nickname}</span>
-                        <span className="ml-1 shrink-0 rounded bg-[#781a1a] px-1.5 py-0.5 text-[10px] text-amber-100">
-                          ホスト
-                        </span>
-                      </div>
-                      {INITIAL_PARTY_BOTS.map((bot) => (
-                        <div
-                          key={bot.id}
-                          className="flex items-center justify-between rounded-lg border border-[#694322] bg-[#3d2513] px-2.5 py-1.5 text-xs font-bold text-amber-50"
-                        >
-                          <span className="truncate">
-                            {bot.avatarEmoji} {bot.name}
-                          </span>
-                          <span className="ml-1 shrink-0 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white">
-                            OK
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* QRコード＆ルームコード（羊皮紙ミニプレート） */}
-                  <div className="rpg-parchment flex flex-col items-center gap-3 p-3.5 sm:flex-row">
-                    <div className="shrink-0 rounded-xl border-2 border-[#4a2c14] bg-white p-1.5">
-                      <QRCodeSVG
-                        value={inviteUrl || 'https://slideraid.local'}
-                        size={92}
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
-                      <div>
-                        <div className="text-[10px] font-black text-[#694322]">
-                          ルームコード
-                        </div>
-                        <div className="font-mono text-2xl font-black tracking-widest text-[#2d1807]">
-                          {createdRoom.roomCode}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleCopyUrl}
-                        className="rpg-btn-gold flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-black"
-                      >
-                        {copied ? (
-                          <>
-                            <Check className="h-3.5 w-3.5" />
-                            URLコピー完了
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            招待URLをコピー
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* レイドにGO！ */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSfx('click', soundEnabled);
-                      router.push(`/room/${createdRoom.roomId}`);
-                    }}
-                    className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-4 text-lg font-black"
-                  >
-                    <Swords className="h-6 w-6 text-amber-200" />
-                    レイドにGO！
-                  </button>
-                </div>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center py-10 text-center">
-                  <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-[#f0c96d] bg-[#3a2211] text-4xl shadow-[0_4px_0_#140a04]">
-                    🐉
-                  </div>
-                  <h2 className="mt-4 text-lg font-black text-amber-100">
-                    ダンジョン門前で待機中...
-                  </h2>
-                  <p className="mt-2 max-w-xs text-xs font-bold leading-relaxed text-amber-200/80">
-                    左の羊皮紙ボードで資料（PDF / PPTX / PNG）をセットして「グループを作成してボスを召喚！」を押すと、ここに討伐手配書と「レイドにGO！」が出現します。
-                  </p>
-                </div>
-              )}
+              <div className="space-y-4 py-8 text-center">
+                <Users className="mx-auto h-14 w-14 text-amber-300" />
+                <h2 className="text-xl font-black">仲間と集合してレイドへ</h2>
+                <p className="text-sm leading-relaxed text-amber-100">資料から問題を生成すると、最大4人の集合画面へ移動します。招待リンク・参加コード・QRで仲間を招き、全員が揃ったらホストが開始します。</p>
+                <p className="text-sm text-amber-200">招待は24時間有効です。開始後の途中参加はできません。</p>
+                <p className="text-sm text-amber-200">画像を含む送信内容は合計4MB未満にしてください。大きな資料はテキストへまとめてから作成してください。</p>
+                {!firebaseEnabled && <p role="alert">グループの作成・参加にはFirebase認証の設定が必要です。</p>}
+                {process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true' && <div className="space-y-3 rounded-xl border border-sky-400 p-4">
+                  <p className="text-sm">ローカル確認環境です。AIを使わず、サンプル問題で集合・同期を確認できます。</p>
+                  <button type="button" disabled={isBusy || !firebaseEnabled} onClick={() => void openDemoRoom()} className="rpg-btn-gold px-4 py-3 disabled:opacity-50">サンプル確認用グループを作成</button>
+                </div>}
+              </div>
             </section>
           </div>
         </div>
