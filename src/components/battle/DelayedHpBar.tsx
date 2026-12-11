@@ -23,6 +23,7 @@ export function DelayedHpBar({
   trackClassName = 'bg-slate-800',
   ghostClassName = 'bg-white',
   className = '',
+  style,
   ariaLabel,
   children,
 }: {
@@ -36,6 +37,8 @@ export function DelayedHpBar({
   ghostClassName?: string;
   /** 外枠（高さ・幅・枠線など） */
   className?: string;
+  /** 位置・大きさを数値で決めるとき用 */
+  style?: React.CSSProperties;
   ariaLabel?: string;
   /** バーに重ねる表示（数値など） */
   children?: React.ReactNode;
@@ -57,6 +60,7 @@ export function DelayedHpBar({
   return (
     <div
       className={`relative overflow-hidden ${trackClassName} ${className}`}
+      style={style}
       role={ariaLabel ? 'img' : undefined}
       aria-label={ariaLabel}
     >

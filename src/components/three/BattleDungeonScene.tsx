@@ -1,10 +1,42 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BattleMotion, BossStyle } from '@/types';
 import { ProceduralMobEnemy, ProceduralVoxelBoss } from './GlbOrFallback';
+import { BATTLE_CAMERA, BATTLE_CAMERA_FOV } from './battleCamera';
+
+/** 雑魚↔ボスでカメラが移るときの速さ（大きいほど速い。約0.5秒でほぼ着く） */
+const CAMERA_EASE_PER_SEC = 7;
+
+/**
+ * 敵の中心の高さを見るカメラ（雑魚・ボスで位置が違う）。
+ * 最初のフレームはその場で合わせ、敵が入れ替わったときはなめらかに移す。
+ */
+function BattleCameraRig({ stage }: { stage: 'mob' | 'boss' }) {
+  const camera = useThree((s) => s.camera);
+  const lookAtRef = useRef<THREE.Vector3 | null>(null);
+  const goalPos = useMemo(() => new THREE.Vector3(), []);
+  const goalLook = useMemo(() => new THREE.Vector3(), []);
+
+  useFrame((_, delta) => {
+    const pose = BATTLE_CAMERA[stage];
+    goalPos.set(...pose.position);
+    goalLook.set(...pose.target);
+    if (!lookAtRef.current) {
+      lookAtRef.current = goalLook.clone();
+      camera.position.copy(goalPos);
+    } else {
+      const k = 1 - Math.exp(-delta * CAMERA_EASE_PER_SEC);
+      camera.position.lerp(goalPos, k);
+      lookAtRef.current.lerp(goalLook, k);
+    }
+    camera.lookAt(lookAtRef.current);
+  });
+
+  return null;
+}
 
 function HitMagicCubes({ active }: { active: boolean }) {
   const groupRef = useRef<THREE.Group>(null);
@@ -221,6 +253,11 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   accentColor: string;
   motion: BattleMotion;
 }) {
+  // カメラの初期値（作るときだけ使う。以降の動きは BattleCameraRig が決める）
+  const [initialCamera] = useState(() => ({
+    position: [...BATTLE_CAMERA[stage].position] as [number, number, number],
+    fov: BATTLE_CAMERA_FOV,
+  }));
   return (
     <div
       className={`h-full w-full ${motion === 'hit' ? 'animate-shake-hit' : ''}`}
@@ -229,8 +266,9 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
         shadows
         dpr={[1, 1.25]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
-        camera={{ position: [0, 2.35, 7.1], fov: 42 }}
+        camera={initialCamera}
       >
+        <BattleCameraRig stage={stage} />
         <color attach="background" args={['#121423']} />
         <fog attach="fog" args={['#121423', 6.5, 16]} />
 

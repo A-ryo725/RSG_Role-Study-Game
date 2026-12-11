@@ -44,6 +44,7 @@ import {
 import { BattleMotion, Difficulty, PlayerState, QuizQuestion, RaidRoom } from '@/types';
 import { DelayedHpBar } from '@/components/battle/DelayedHpBar';
 import { SlashEffect } from '@/components/battle/SlashEffect';
+import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/enemyStageLayout';
 import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS } from '@/components/three/defeatTiming';
 
 const BattleDungeonScene = dynamic(
@@ -86,7 +87,7 @@ const NPC_READY_JITTER_MS = 1200;
 const DAMAGE_POPUP_MS = 1700;
 // カットイン（ボス出現）を出しておく時間
 const CUT_IN_MS = 1600;
-// 次の階へ進んだときに中央に「B2F」などを出しておく時間（ボス階はこのあと WARNING を出す）
+// 雑魚の階へ進んだときに中央に「B2F」などを出しておく時間（ボス階は出さず WARNING だけ出す）
 const FLOOR_REVEAL_MS = 1200;
 // ボス撃破から最後の問題の解説を出すまでの時間
 // 3D表示はボクセル崩壊→ゆるキャラ登場の演出（約3.5秒）を見せるため長めに待つ
@@ -379,6 +380,56 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     return () => observer.disconnect();
   }, []);
 
+  // バトルステージ（敵が映るエリア）の大きさと、上部の左右のタグが占める範囲を測る。
+  // 敵の名前・体力バー・斬撃・2Dの画像の位置と、名前をタグにかからない幅にするのに使う
+  const [stageSize, setStageSize] = useState<{
+    height: number;
+    width: number;
+    isSm: boolean;
+    hudSide: number;
+    hudBottom: number;
+  } | null>(null);
+  const stageObserverRef = useRef<ResizeObserver | null>(null);
+  const stageRef = useCallback((el: HTMLDivElement | null) => {
+    stageObserverRef.current?.disconnect();
+    stageObserverRef.current = null;
+    if (!el) return;
+    const update = () => {
+      const st = el.getBoundingClientRect();
+      const left = el.querySelector('[data-hud-left]')?.getBoundingClientRect();
+      const right = el.querySelector('[data-hud-right]')?.getBoundingClientRect();
+      const next = {
+        height: el.clientHeight,
+        width: el.clientWidth,
+        isSm: window.matchMedia('(min-width: 640px)').matches,
+        hudSide: Math.ceil(
+          Math.max(left ? left.right - st.left : 0, right ? st.right - right.left : 0)
+        ),
+        hudBottom: Math.ceil(
+          Math.max(left ? left.bottom - st.top : 0, right ? right.bottom - st.top : 0)
+        ),
+      };
+      setStageSize((prev) =>
+        prev &&
+        prev.height === next.height &&
+        prev.width === next.width &&
+        prev.isSm === next.isSm &&
+        prev.hudSide === next.hudSide &&
+        prev.hudBottom === next.hudBottom
+          ? prev
+          : next
+      );
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    // タグの幅はコンボ数や表示切替の文言で変わる
+    el.querySelectorAll('[data-hud-left], [data-hud-right]').forEach((hud) =>
+      observer.observe(hud)
+    );
+    stageObserverRef.current = observer;
+  }, []);
+
   // プロフィール名変更の反映
   useEffect(() => {
     setPlayers((prev) =>
@@ -587,16 +638,15 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         const nextTurn = turn + 1;
         if (mobDefeated) {
           setEnemy(nextEnemy);
-          // 中央に「B{n}F」を出す。ボス階はそのあとに WARNING バナーを出す
-          setFloorReveal({ text: `B${nextEnemy.floor}F`, key: nextTurn });
-          timersRef.current.push(
-            setTimeout(() => {
-              setFloorReveal(null);
-              if (nextEnemy.kind !== 'boss') return;
-              setCutInText(`⚠️ WARNING! ${room.boss.name} 出現！`);
-              timersRef.current.push(setTimeout(() => setCutInText(null), CUT_IN_MS));
-            }, FLOOR_REVEAL_MS)
-          );
+          if (nextEnemy.kind === 'boss') {
+            // ボス階は「B{n}F」を出さず、WARNING バナーだけをすぐ出す
+            setCutInText(`⚠️ WARNING! ${room.boss.name} 出現！`);
+            timersRef.current.push(setTimeout(() => setCutInText(null), CUT_IN_MS));
+          } else {
+            // 雑魚の階は中央に「B{n}F」を出す
+            setFloorReveal({ text: `B${nextEnemy.floor}F`, key: nextTurn });
+            timersRef.current.push(setTimeout(() => setFloorReveal(null), FLOOR_REVEAL_MS));
+          }
         }
 
         const picked = pickNextQuestion({
@@ -1040,6 +1090,20 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     : enemy.kind === 'mob'
     ? `B${enemy.floor}F ${room.mobName}`
     : room.boss.name;
+  // 敵の名前（すぐ上）・体力バー（すぐ下）・斬撃（中心）・2Dの画像の位置。ステージの高さを測れてから出す
+  const stageLayout = stageSize
+    ? computeEnemyStageLayout({
+        stageHeight: stageSize.height,
+        stageWidth: stageSize.width,
+        hud: { sideWidth: stageSize.hudSide, bottom: stageSize.hudBottom },
+        nameEm: estimateTextEm(enemyLabel),
+        isSm: stageSize.isSm,
+        mode: renderMode,
+        kind: enemy.kind,
+        bossStyle: room.boss.style,
+        showChibi,
+      })
+    : null;
   // 答え合わせの表示（〇✕・正解の色）を出す段階か
   const isRevealed = phase === 'reveal' || phase === 'finalReveal';
   const selfId = players.find((p) => p.isSelf)?.id ?? '';
@@ -1068,6 +1132,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         {/* 上層：軽量2.5Dバトルステージ（3Dへ切替可）＋パズドラ風HUD */}
         {/* ============================= */}
         <div
+          ref={stageRef}
           className={`relative min-h-[64px] w-full flex-1 overflow-hidden sm:min-h-[80px] ${
             motion === 'hit' && renderMode === 'ui' ? 'animate-shake-hit' : ''
           }`}
@@ -1094,69 +1159,101 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/45 via-transparent to-slate-950/70" />
 
-              {/* 中央モンスター表示 */}
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-4 pt-16">
+              {/* 中央モンスター表示（名前とバーの間に入る大きさ・位置は stageLayout で決める） */}
+              {stageLayout?.image && (
                 <div
-                  className={`relative flex h-full items-center justify-center transition-all duration-200 ${
-                    motion === 'hit'
-                      ? 'translate-x-3 -translate-y-2 scale-90 brightness-150'
-                      : motion === 'attack'
-                      ? 'translate-y-3 scale-125'
-                      : mobFading
-                      ? 'scale-75 opacity-0'
-                      : motion === 'defeat'
-                      ? 'scale-110'
-                      : 'animate-float-slow'
-                  }`}
+                  className="pointer-events-none absolute inset-x-0"
+                  style={{ top: stageLayout.image.top, height: stageLayout.image.height }}
                 >
-                  <Image
-                    src={showChibi ? assets.chibi : assets.boss}
-                    alt={showChibi ? theme.chibiName : room.boss.name}
-                    width={240}
-                    height={240}
-                    priority
-                    className={`h-full w-auto object-contain ${theme.glowShadow} ${
-                      enemy.kind === 'mob' && !showChibi
-                        ? 'max-h-32 sm:max-h-36'
-                        : 'max-h-44 sm:max-h-52'
+                  <div
+                    className={`relative flex h-full items-center justify-center transition-all duration-200 ${
+                      motion === 'hit'
+                        ? 'translate-x-3 -translate-y-2 scale-90 brightness-150'
+                        : motion === 'attack'
+                        ? 'translate-y-3 scale-125'
+                        : mobFading
+                        ? 'scale-75 opacity-0'
+                        : motion === 'defeat'
+                        ? 'scale-110'
+                        : 'animate-float-slow'
                     }`}
-                  />
+                  >
+                    <Image
+                      src={showChibi ? assets.chibi : assets.boss}
+                      alt={showChibi ? theme.chibiName : room.boss.name}
+                      width={240}
+                      height={240}
+                      priority
+                      className={`h-full w-auto object-contain ${theme.glowShadow}`}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
 
-          {/* 敵の名前（敵の上）と体力バー（敵の下）を中央ぞろえで重ねる */}
-          <div
-            className={`pointer-events-none absolute inset-x-0 bottom-2 top-2 flex flex-col items-center justify-between sm:bottom-3 sm:top-3 ${bossDefeatHideClass}`}
-          >
-            {/* 名前は左右のタグの間（上部HUDと同じ行）に置き、敵の頭にかからないようにする */}
-            <div className="flex h-6 max-w-[40%] items-center sm:h-7 sm:max-w-[50%]">
-              <span className="truncate text-[11px] font-black text-white [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000] sm:text-base">
-                {enemyLabel}
-              </span>
+          {/* 敵の名前（敵のすぐ上）と体力バー（敵のすぐ下）を中央ぞろえで重ねる。
+              名前は左右のタグにかからない幅に収め、ステージが低いときは文字とバーを小さくする */}
+          {stageLayout && (
+            <div className={`pointer-events-none absolute inset-0 ${bossDefeatHideClass}`}>
+              <div
+                className="absolute inset-x-0 flex justify-center"
+                style={{ top: stageLayout.name.top, height: stageLayout.name.height }}
+              >
+                <span
+                  className="truncate font-black text-white [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000]"
+                  style={{
+                    maxWidth: stageLayout.name.maxWidth,
+                    fontSize: stageLayout.name.fontSize,
+                    lineHeight: `${stageLayout.name.height}px`,
+                  }}
+                  data-enemy-name
+                >
+                  {enemyLabel}
+                </span>
+              </div>
+              <DelayedHpBar
+                value={enemy.hp}
+                max={enemy.maxHp}
+                ariaLabel={`敵の体力 ${enemy.hp} / ${enemy.maxHp}`}
+                fillClassName="bg-gradient-to-b from-red-400 via-red-500 to-red-700"
+                trackClassName="bg-slate-900/90"
+                className={`rounded-full shadow-[0_2px_0_rgb(0_0_0/60%)] ${
+                  stageLayout.compact ? 'border border-slate-950' : 'border-2 border-slate-950'
+                }`}
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  top: stageLayout.bar.top,
+                  height: stageLayout.bar.height,
+                  width: stageLayout.bar.width,
+                }}
+              />
             </div>
-            <DelayedHpBar
-              value={enemy.hp}
-              max={enemy.maxHp}
-              ariaLabel={`敵の体力 ${enemy.hp} / ${enemy.maxHp}`}
-              fillClassName="bg-gradient-to-b from-red-400 via-red-500 to-red-700"
-              trackClassName="bg-slate-900/90"
-              className="h-3 w-40 rounded-full border-2 border-slate-950 shadow-[0_2px_0_rgb(0_0_0/60%)] sm:h-4 sm:w-72"
-            />
-          </div>
+          )}
 
-          {/* 攻撃が当たったら敵に白い斬撃を重ねる */}
-          <SlashEffect
-            active={!!damagePopup?.enemyHit}
-            playKey={turn}
-            className="left-1/2 top-1/2 h-32 w-32 -translate-x-1/2 -translate-y-1/2 sm:h-48 sm:w-48"
-          />
+          {/* 攻撃が当たったら敵の中心に白い斬撃を重ねる */}
+          {stageLayout && (
+            <SlashEffect
+              active={!!damagePopup?.enemyHit}
+              playKey={turn}
+              className="left-1/2 -translate-x-1/2 -translate-y-1/2"
+              style={{
+                top: stageLayout.slash.centerY,
+                width: stageLayout.slash.size,
+                height: stageLayout.slash.size,
+              }}
+            />
+          )}
 
           {/* 上部HUD：左タグ・右タグを1行に並べ、縦位置をそろえる */}
           <div className="absolute inset-x-2 top-2 flex items-center gap-2 sm:inset-x-3 sm:top-3 sm:gap-3">
             {/* 左：BATTLE 進行タグ */}
-            <div className="pointer-events-none flex shrink-0 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+            <div
+              data-hud-left
+              className="pointer-events-none flex shrink-0 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2"
+            >
               <div className="hud-skew rounded-md border-2 border-slate-900 bg-rose-500 px-3 py-1 text-xs font-black text-white shadow-arcadeSm">
                 <span className="hud-unskew block">
                   Q{turn + 1} • {enemy.kind === 'boss' ? 'BOSS' : `B${enemy.floor}F`}
@@ -1168,7 +1265,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             <div className="min-w-0 flex-1" />
 
             {/* 右：表示切替ボタン ＋ コンボバッジ */}
-            <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+            <div
+              data-hud-right
+              className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2"
+            >
               <button
                 type="button"
                 onClick={(e) => {

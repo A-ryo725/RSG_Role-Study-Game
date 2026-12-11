@@ -16,15 +16,23 @@ export function SlashEffect({
   active = true,
   playKey,
   className = '',
+  style,
 }: {
   active?: boolean;
   playKey?: string | number;
   /** 位置と大きさ（例：'left-1/2 top-1/2 h-40 w-40 -translate-x-1/2 -translate-y-1/2'） */
   className?: string;
+  /** 位置と大きさを数値で決めるとき用 */
+  style?: React.CSSProperties;
 }) {
   if (!active) return null;
   return (
-    <div key={playKey} className={`pointer-events-none absolute ${className}`} aria-hidden="true">
+    <div
+      key={playKey}
+      className={`pointer-events-none absolute ${className}`}
+      style={style}
+      aria-hidden="true"
+    >
       <div
         className="absolute left-1/2 top-1/2 h-0 w-[150%]"
         style={{ transform: `translate(-50%, -50%) rotate(${SLASH_ANGLE_DEG}deg)` }}
