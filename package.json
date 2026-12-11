@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "dev:rooms:emulator": "npx --yes --package=firebase-tools@15.39.0 firebase emulators:exec --only auth,firestore --project demo-slide-raid-room-preview \"node scripts/dev-rooms-emulator.cjs\"",
+    "dev:rooms:gemini": "npx --yes --package=firebase-tools@15.39.0 firebase emulators:exec --only auth,firestore --project demo-slide-raid-room-preview \"node scripts/dev-rooms-emulator.cjs --with-gemini\"",
     "test:rooms:preview": "node scripts/smoke-room-preview.cjs",
     "build": "next build",
     "start": "next start",

@@ -2,6 +2,7 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 
 const projectId = 'demo-slide-raid-room-preview';
+const allowGemini = process.argv.includes('--with-gemini');
 if (process.env.NODE_ENV === 'production' || process.env.GCLOUD_PROJECT !== projectId ||
     process.env.FIREBASE_AUTH_EMULATOR_HOST !== '127.0.0.1:9099' ||
     process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8080') {
@@ -22,7 +23,14 @@ const env = {
   FIREBASE_ADMIN_PRIVATE_KEY: '',
   GEMINI_API_KEY: '',
 };
-console.log('ローカル確認専用: http://localhost:3001/lobby');
+// 明示した起動モードだけでNext.jsに.env.localのGeminiキーを読み込ませる。
+// Firebaseの接続先はこのモードでも固定のdemo Emulatorを維持する。
+if (allowGemini) {
+  if (process.env.GEMINI_API_KEY?.trim()) env.GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+  else delete env.GEMINI_API_KEY;
+}
+console.log('ローカル確認専用: http://localhost:3001/raid');
+console.log(allowGemini ? 'Gemini有効: 問題生成・要約時に資料をGeminiへ送信します。FirebaseはローカルEmulatorです。' : 'Gemini無効: サンプル問題で同期を確認します。資料生成には npm run dev:rooms:gemini を使ってください。');
 console.log('通常・プライベートの2ウィンドウで、それぞれ「ゲストで今すぐ始める」を使ってください。');
 const child = spawn(process.execPath, [path.join('node_modules', 'next', 'dist', 'bin', 'next'),
   'dev', '--hostname', 'localhost', '--port', '3001'], { env, stdio: 'inherit' });

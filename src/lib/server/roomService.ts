@@ -2,6 +2,7 @@ import 'server-only';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Timestamp } from 'firebase-admin/firestore';
 import { getAdminServices } from './firebaseAdmin';
+import type { PreparedQuiz } from './preparedQuiz';
 import { ROOM_CAPACITY, ROOM_LIFETIME_MS, RoomAction, RoomError, validateFields, validateRoomId, validateRoomText } from '../roomContracts';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -24,7 +25,7 @@ export async function consumeRoomQuota(uid: string, action: RoomAction) {
   });
 }
 
-export async function createLobby(uid: string, raw: unknown) {
+export async function createLobby(uid: string, raw: unknown, prepared?: PreparedQuiz) {
   const input = validateFields(raw, ['lectureTitle', 'nickname']);
   const lectureTitle = validateRoomText(input.lectureTitle, 80, '講義名');
   const nickname = validateRoomText(input.nickname, 16, '表示名');
@@ -37,11 +38,12 @@ export async function createLobby(uid: string, raw: unknown) {
   batch.create(db.doc(`rooms/${roomId}`), {
     lectureTitle, hostUid: uid, status: 'waiting', memberCount: 1,
     capacity: ROOM_CAPACITY, createdAt: now, expiresAt,
-    quizReady: false, questionCount: 0, currentTurn: -1,
+    quizReady: !!prepared, questionCount: prepared?.questions.length ?? 0, currentTurn: -1,
   });
   batch.create(db.doc(`rooms/${roomId}/members/${uid}`), { nickname, joinedAt: now });
   // 公開するroomドキュメントには招待トークンや将来の正解を入れない。
-  batch.create(db.doc(`roomSecrets/${roomId}`), { inviteHash: hash(inviteToken) });
+  batch.create(db.doc(`roomSecrets/${roomId}`), { inviteHash: hash(inviteToken),
+    ...(prepared ? { questions: prepared.questions, timeLimitSec: prepared.timeLimitSec } : {}) });
   await batch.commit();
   return { roomId, inviteToken };
 }

@@ -51,7 +51,7 @@ export default function LobbyPage() {
   }, [room]);
 
   return <div className="mx-auto max-w-3xl space-y-6 px-4 py-10 text-amber-50">
-    <Link href="/lobby" className="text-amber-300 underline">協力ルームへ戻る</Link>
+    <Link href="/raid" className="text-amber-300 underline">レイド準備へ戻る</Link>
     {error ? <p role="alert" className="rounded-xl border border-rose-500 bg-slate-900 p-5 text-rose-200">{error}</p> : !room ?
       <p role="status">ルームに接続しています…</p> : <>
       <div className="rounded-2xl border border-amber-700 bg-slate-900/90 p-6">
@@ -66,6 +66,7 @@ export default function LobbyPage() {
       <RoomTurnPanel key={`${room.roomId}:${profile.uid}`} room={room} members={members} uid={profile.uid} />
       {inviteUrl && room.status === 'waiting' && <div className="space-y-4 rounded-2xl border border-slate-600 bg-slate-900/90 p-6">
         <h2 className="text-lg font-bold">仲間を招待</h2>
+        <label className="block">参加コード<input readOnly aria-label="参加コード" value={`${roomId}.${new URLSearchParams(new URL(inviteUrl).hash.slice(1)).get('invite')}`} onFocus={(e) => e.target.select()} className="mt-2 w-full rounded-lg bg-slate-800 p-3 text-sm" /></label>
         <p className="text-sm">このリンクを知る人が参加できます。公開の場所には貼らず、参加してほしい人へ共有してください。</p>
         <div className="inline-block rounded-xl bg-white p-4"><QRCodeSVG value={inviteUrl} size={180} /></div>
         <input aria-label="招待リンク" readOnly value={inviteUrl} className="w-full rounded-lg bg-slate-800 p-3 text-sm" onFocus={(e) => e.target.select()} />

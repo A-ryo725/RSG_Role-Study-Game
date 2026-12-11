@@ -28,17 +28,20 @@ async function readSmallJson(request: Request): Promise<unknown> {
   } finally { reader.releaseLock(); }
 }
 
+export async function requireRoomUser(request: Request): Promise<string> {
+  const origin = request.headers.get('origin');
+  if (origin && origin !== new URL(request.url).origin) throw new RoomError(403, '許可されていない送信元です。');
+  const token = request.headers.get('authorization')?.match(/^Bearer ([\w.-]{1,8192})$/)?.[1];
+  if (!token) throw new RoomError(401, 'ログインしてから操作してください。');
+  const { auth } = getAdminServices();
+  try { return (await auth.verifyIdToken(token, true)).uid; }
+  catch { throw new RoomError(401, 'ログイン状態を確認して再試行してください。'); }
+}
+
 export async function handleRoomRequest(request: Request, action: RoomAction, roomId?: string) {
   const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
   try {
-    const origin = request.headers.get('origin');
-    if (origin && origin !== new URL(request.url).origin) throw new RoomError(403, '許可されていない送信元です。');
-    const token = request.headers.get('authorization')?.match(/^Bearer ([\w.-]{1,8192})$/)?.[1];
-    if (!token) throw new RoomError(401, 'ログインしてから操作してください。');
-    const { auth } = getAdminServices();
-    let uid: string;
-    try { uid = (await auth.verifyIdToken(token, true)).uid; }
-    catch { throw new RoomError(401, 'ログイン状態を確認して再試行してください。'); }
+    const uid = await requireRoomUser(request);
     if (action !== 'create') validateRoomId(roomId ?? '');
     if (action === 'prepare-demo') assertDemoPreparationAllowed();
     const body = await readSmallJson(request);
