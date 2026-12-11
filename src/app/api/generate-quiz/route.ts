@@ -22,6 +22,22 @@ import { AnswerFormat, Difficulty } from '@/types';
 // Buffer を使うため Node.js ランタイムを明示
 export const runtime = 'nodejs';
 
+/** excludePrompts（JSON文字列の配列）を最大60件・各200文字に整える。壊れていれば空配列 */
+function parseExcludePrompts(value: FormDataEntryValue | null): string[] {
+  if (typeof value !== 'string' || !value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((p): p is string => typeof p === 'string')
+      .map((p) => p.trim().slice(0, 200))
+      .filter(Boolean)
+      .slice(0, 60);
+  } catch {
+    return [];
+  }
+}
+
 export async function POST(request: Request) {
   const originError = verifySameOrigin(request);
   if (originError) return originError;
@@ -39,6 +55,17 @@ export async function POST(request: Request) {
     const lectureTitle = sanitizeLectureTitle(formData.get('lectureTitle'));
     const difficulty = (formData.get('difficulty') as Difficulty) || 'normal';
     const format = (formData.get('format') as AnswerFormat) || '4choice';
+
+    const stage: 'mob' | 'boss' = formData.get('stage') === 'boss' ? 'boss' : 'mob';
+    const countField = formData.get('count');
+    const parsedCount =
+      typeof countField === 'string' && countField.trim() !== ''
+        ? Math.round(Number(countField))
+        : NaN;
+    const count = Number.isFinite(parsedCount)
+      ? Math.min(10, Math.max(1, parsedCount))
+      : 10;
+    const excludePrompts = parseExcludePrompts(formData.get('excludePrompts'));
 
     const rawFiles = formData.getAll('files');
     const fallbackSingle = formData.get('file');
@@ -112,6 +139,9 @@ export async function POST(request: Request) {
       lectureTitle,
       difficulty,
       format,
+      stage,
+      count,
+      excludePrompts,
     });
 
     return NextResponse.json(result);
