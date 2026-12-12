@@ -12,6 +12,7 @@ import {
 } from '@/types';
 import { BOSS_THEMES } from '@/lib/bossAssets';
 import { BATTLE_PLANS } from '@/lib/battle/progress';
+import { ONLINE_ITEMS } from '@/lib/onlineItems';
 
 export const INITIAL_PROFILE: UserProfile = {
   uid: 'anon-2026-a8f3c',
@@ -26,7 +27,7 @@ export const INITIAL_HELPER_ITEMS: HelperItem[] = [
     id: 'item-cut2',
     name: '2択カットの鋏',
     description: 'バトル中、誤答の選択肢を2つまで消去します',
-    cost: 120,
+    cost: ONLINE_ITEMS['item-cut2'].cost,
     icon: '✂️',
     owned: 0,
   },
@@ -34,7 +35,7 @@ export const INITIAL_HELPER_ITEMS: HelperItem[] = [
     id: 'item-hint',
     name: 'スライド索引ルーペ',
     description: '該当スライドのページ番号とワンポイントヒントを表示します',
-    cost: 80,
+    cost: ONLINE_ITEMS['item-hint'].cost,
     icon: '🔍',
     owned: 0,
   },
@@ -42,7 +43,7 @@ export const INITIAL_HELPER_ITEMS: HelperItem[] = [
     id: 'item-shield',
     name: '単位防衛バリア',
     description: '誤答や時間切れの被ダメージを1回だけ半減します',
-    cost: 150,
+    cost: ONLINE_ITEMS['item-shield'].cost,
     icon: '🛡️',
     owned: 0,
   },

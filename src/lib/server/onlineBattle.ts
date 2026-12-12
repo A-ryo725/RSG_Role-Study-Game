@@ -11,11 +11,11 @@ export function createOnlineBattle(difficulty: OnlineBattle['difficulty'], uids:
     players: Object.fromEntries(uids.map(uid => [uid, { correctCount: 0, combo: 0, maxCombo: 0, earnedPoints: 0 }])) };
 }
 
-export function settleOnlineBattle(previous: OnlineBattle, result: TurnResult, timeLimitSec: number): OnlineBattle {
+export function settleOnlineBattle(previous: OnlineBattle, result: TurnResult, timeLimitSec: number, shieldActive = false): OnlineBattle {
   const battle: OnlineBattle = structuredClone(previous);
   const resolved = resolveTurn({ playerCount: result.totalCount, correctCount: result.correctCount,
     anyFastCorrect: result.answers.some(a => a.correct && a.elapsedMs !== null && isFastAnswer(a.elapsedMs / 1000, timeLimitSec)),
-    shieldActive: false, teamHp: battle.teamHp });
+    shieldActive, teamHp: battle.teamHp });
   battle.teamHp = resolved.nextTeamHp;
   battle.askedCount++;
   for (const answer of result.answers) {

@@ -4,7 +4,7 @@ import { consumeRoomQuota, createLobby, joinLobby } from './roomService';
 import { RoomError, type RoomAction, validateRoomId } from '../roomContracts';
 import { answerTurn, advanceGame, assertDemoPreparationAllowed, prepareDemoQuiz, startGame, readyForNext } from './turnService';
 
-async function readSmallJson(request: Request): Promise<unknown> {
+export async function readSmallJson(request: Request): Promise<unknown> {
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
     throw new RoomError(415, 'JSON形式で送信してください。');
   }
