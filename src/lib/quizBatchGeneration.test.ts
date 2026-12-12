@@ -23,54 +23,107 @@ test('Retry-After が無い・日付形式なら既定の待ち時間', () => {
   assert.equal(retryDelayMs('Wed, 21 Oct 2026 07:28:00 GMT'), FILL_RETRY_DEFAULT_MS);
 });
 
-import { generateAllQuestions, QuizGenerationError } from './quizBatchGeneration.ts';
+import { assignBatchParts, generateAllQuestions, QuizGenerationError } from './quizBatchGeneration.ts';
 
-type Reply = { status: number; body: unknown; retryAfter?: string };
-function mockFetch(replies: Reply[]) {
+type Reply = { status: number; body: unknown; retryAfter?: string; delayMs?: number };
+// stage ごとに返答を用意する（同時に送るため、届く順番に頼らない）
+function mockFetch(repliesByStage: Record<string, Reply[]>) {
   const sent: FormData[] = [];
+  let inFlight = 0;
+  let maxInFlight = 0;
   globalThis.fetch = (async (_url: string, init: { body: FormData }) => {
     sent.push(init.body);
-    const r = replies.shift();
-    if (!r) throw new Error('unexpected fetch');
+    const key = `${init.body.get('stage')}${init.body.get('partIndex') ?? ''}`;
+    const r = repliesByStage[key]?.shift();
+    if (!r) throw new Error(`unexpected fetch: ${key}`);
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, r.delayMs ?? 5));
+    inFlight -= 1;
     return new Response(JSON.stringify(r.body), {
       status: r.status,
       headers: r.retryAfter ? { 'Retry-After': r.retryAfter } : {},
     });
   }) as unknown as typeof fetch;
-  return sent;
+  return { sent, maxInFlight: () => maxInFlight };
 }
 const q = (prompt: string) => ({ id: prompt, prompt, choices: ['a', 'b'], correctIndex: 0, pageNumber: 1, shortHint: '', evidence: '', stage: 'mob' });
-const build = (batch: { stage: string; count: number }, exclude: string[]) => {
+const build = (
+  batch: { stage: string; count: number },
+  exclude: string[],
+  part: { index: number; total: number } | null,
+) => {
   const fd = new FormData();
   fd.append('stage', batch.stage);
   fd.append('excludePrompts', JSON.stringify(exclude));
+  if (part) fd.append('partIndex', String(part.index));
   return fd;
 };
 
-test('全バッチを順番に作り、前の問題文を除外リストとして渡す', async () => {
-  const sent = mockFetch([
-    { status: 200, body: { questions: [q('A')], keyPoints: ['k'], model: 'm' } },
-    { status: 200, body: { questions: [q('B')] } },
-  ]);
+test('雑魚戦が2回以上なら資料の担当範囲を割り当て、ボス戦は全体から', () => {
+  assert.deepEqual(
+    assignBatchParts([
+      { stage: 'mob', count: 10 },
+      { stage: 'mob', count: 10 },
+      { stage: 'boss', count: 7 },
+    ]),
+    [{ index: 1, total: 2 }, { index: 2, total: 2 }, null],
+  );
+  assert.deepEqual(assignBatchParts([{ stage: 'mob', count: 10 }, { stage: 'boss', count: 5 }]), [null, null]);
+});
+
+test('全バッチを同時に送り、届いた順ではなくバッチ順（雑魚→ボス）で結合する', async () => {
+  const mock = mockFetch({
+    mob1: [{ status: 200, body: { questions: [q('A')], keyPoints: ['k'], model: 'm' }, delayMs: 30 }],
+    mob2: [{ status: 200, body: { questions: [q('B')] }, delayMs: 5 }],
+    boss: [{ status: 200, body: { questions: [q('C')] }, delayMs: 10 }],
+  });
   const progress: string[] = [];
   const r = await generateAllQuestions({
-    batches: [{ stage: 'mob', count: 1 }, { stage: 'boss', count: 1 }],
+    batches: [{ stage: 'mob', count: 1 }, { stage: 'mob', count: 1 }, { stage: 'boss', count: 1 }],
     buildFormData: build,
     onProgress: (d, t) => progress.push(`${d}/${t}`),
   });
-  assert.deepEqual(r.questions.map((x) => x.prompt), ['A', 'B']);
+  assert.equal(mock.maxInFlight(), 3);
+  assert.deepEqual(r.questions.map((x) => x.prompt), ['A', 'B', 'C']);
   assert.deepEqual(r.keyPoints, ['k']);
   assert.equal(r.model, 'm');
-  assert.equal(sent[1].get('excludePrompts'), JSON.stringify(['A']));
-  assert.deepEqual(progress, ['0/2', '1/2', '2/2']);
+  assert.deepEqual(progress, ['0/3', '1/3', '2/3', '3/3']);
 });
 
-test('混雑(429)はやり直し、それ以外の失敗はエラーで止める', async () => {
-  mockFetch([
-    { status: 429, body: { error: '混雑' }, retryAfter: '0' },
-    { status: 200, body: { questions: [q('A')] } },
-    { status: 400, body: { error: '形式エラー' } },
-  ]);
+test('同じ問題文はまとめて1問にする', async () => {
+  mockFetch({
+    mob: [{ status: 200, body: { questions: [q('A'), q('B')] } }],
+    boss: [{ status: 200, body: { questions: [q(' A '), q('C')] } }],
+  });
+  const r = await generateAllQuestions({
+    batches: [{ stage: 'mob', count: 2 }, { stage: 'boss', count: 2 }],
+    buildFormData: build,
+  });
+  assert.deepEqual(r.questions.map((x) => x.prompt), ['A', 'B', 'C']);
+});
+
+test('やり直すときは、届いている問題文を除外リストとして渡す', async () => {
+  const mock = mockFetch({
+    mob: [{ status: 200, body: { questions: [q('A')] }, delayMs: 1 }],
+    boss: [
+      { status: 429, body: { error: '混雑' }, retryAfter: '0', delayMs: 10 },
+      { status: 200, body: { questions: [q('C')] } },
+    ],
+  });
+  const r = await generateAllQuestions({
+    batches: [{ stage: 'mob', count: 1 }, { stage: 'boss', count: 1 }],
+    buildFormData: build,
+  });
+  assert.deepEqual(r.questions.map((x) => x.prompt), ['A', 'C']);
+  assert.equal(mock.sent.at(-1)?.get('excludePrompts'), JSON.stringify(['A']));
+});
+
+test('混雑以外の失敗はエラーで止める', async () => {
+  mockFetch({
+    mob: [{ status: 200, body: { questions: [q('A')] } }],
+    boss: [{ status: 400, body: { error: '形式エラー' } }],
+  });
   await assert.rejects(
     generateAllQuestions({
       batches: [{ stage: 'mob', count: 1 }, { stage: 'boss', count: 1 }],

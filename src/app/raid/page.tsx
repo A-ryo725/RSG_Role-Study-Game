@@ -476,7 +476,7 @@ export default function RaidCreatePage() {
     }
   };
 
-  // 1人用（NPCと協力）：問題を段階ごとに分けて全部作ってから、バトル画面へ進む
+  // 1人用（NPCと協力）：問題を段階ごとに分けて同時に作り、全部そろったらバトル画面へ進む
   const handleStartSolo = async () => {
     if (isBusy) return;
     if (!canSubmit) {
@@ -501,7 +501,8 @@ export default function RaidCreatePage() {
     const visionFiles = visionMaterials.map((m) => m.file);
     const buildFormData = (
       batch: { stage: 'mob' | 'boss'; count: number },
-      excludePrompts: string[]
+      excludePrompts: string[],
+      part: { index: number; total: number } | null
     ): FormData => {
       const fd = new FormData();
       fd.append('materialText', materialText);
@@ -511,6 +512,10 @@ export default function RaidCreatePage() {
       fd.append('stage', batch.stage);
       fd.append('count', String(batch.count));
       fd.append('excludePrompts', JSON.stringify(excludePrompts));
+      if (part) {
+        fd.append('partIndex', String(part.index));
+        fd.append('partTotal', String(part.total));
+      }
       for (const file of visionFiles) fd.append('files', file);
       return fd;
     };

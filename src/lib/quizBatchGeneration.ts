@@ -1,4 +1,4 @@
-// 1人用バトルの問題を、段階・問題数ごとに分けて順番に生成する（全部そろってからバトルを始める）
+// 1人用バトルの問題を、段階・問題数ごとに分けて同時に生成する（全部そろってからバトルを始める）
 import type { QuizQuestion, RanchWordItem } from '@/types';
 
 const FILL_REQUEST_TIMEOUT_MS = 75_000; // 1バッチあたりの待ち時間の上限
@@ -78,32 +78,79 @@ export class QuizGenerationError extends Error {
   }
 }
 
-// 全バッチを順番に生成する。前のバッチの問題文を渡して重複を避ける。1つでも失敗したら止める
+/** 各バッチの担当範囲。雑魚戦は資料を等分した範囲を1つずつ受け持ち、ボス戦は資料全体から作る */
+export interface BatchPart {
+  index: number; // 1始まり
+  total: number;
+}
+
+export function assignBatchParts(batches: GenerationBatch[]): (BatchPart | null)[] {
+  const mobTotal = batches.filter((b) => b.stage === 'mob').length;
+  let mobIndex = 0;
+  return batches.map((b) => {
+    if (b.stage !== 'mob' || mobTotal < 2) return null;
+    mobIndex += 1;
+    return { index: mobIndex, total: mobTotal };
+  });
+}
+
+const normalizePrompt = (prompt: string) => prompt.replace(/\s+/g, '').toLowerCase();
+
+/**
+ * 全バッチを同時に生成する（待ち時間がほぼ1回分になる）。
+ * 重複を防ぐため、雑魚戦の各バッチには資料の担当範囲を渡す。やり直すときは、その時点で届いている問題文を除外リストとして渡す。
+ * 1つでも失敗したら止める。完全に同じ問題文はまとめて1問にする。
+ */
 export async function generateAllQuestions(params: {
   batches: GenerationBatch[];
-  buildFormData: (batch: GenerationBatch, excludePrompts: string[]) => FormData;
+  buildFormData: (batch: GenerationBatch, excludePrompts: string[], part: BatchPart | null) => FormData;
   onProgress?: (doneBatches: number, totalBatches: number) => void;
 }): Promise<Required<Omit<BatchResult, 'ranchWords'>> & { ranchWords?: RanchWordItem[] }> {
   const { batches, buildFormData, onProgress } = params;
+  const parts = assignBatchParts(batches);
+  const results: (BatchResult | null)[] = batches.map(() => null);
+  const receivedPrompts = () =>
+    results.flatMap((r) => (r ? r.questions.map((q) => q.prompt) : []));
+  let done = 0;
+
+  const runBatch = async (index: number) => {
+    const batch = batches[index];
+    const part = parts[index];
+    const startedAt = Date.now();
+    let attempt = await requestBatch(buildFormData(batch, [], part));
+    for (let retry = 0; attempt.kind === 'retry' && retry < FILL_MAX_RETRIES; retry++) {
+      await wait(attempt.delayMs);
+      attempt = await requestBatch(buildFormData(batch, receivedPrompts(), part));
+    }
+    if (attempt.kind !== 'ok') throw new QuizGenerationError(attempt.reason);
+    console.info(
+      `[quizBatch] ${index + 1}/${batches.length} (${batch.stage} ${batch.count}問) ${attempt.model ?? '?'} ${((Date.now() - startedAt) / 1000).toFixed(1)}秒`
+    );
+    results[index] = attempt;
+    done += 1;
+    onProgress?.(done, batches.length);
+  };
+
+  onProgress?.(0, batches.length);
+  await Promise.all(batches.map((_, index) => runBatch(index)));
+
+  // バッチの並び順（雑魚→ボス）で結合する
   const questions: QuizQuestion[] = [];
+  const seen = new Set<string>();
   let keyPoints: string[] = [];
   let ranchWords: RanchWordItem[] | undefined;
   let model = '';
-
-  onProgress?.(0, batches.length);
-  for (const [index, batch] of batches.entries()) {
-    const prompts = () => questions.map((q) => q.prompt);
-    let attempt = await requestBatch(buildFormData(batch, prompts()));
-    for (let retry = 0; attempt.kind === 'retry' && retry < FILL_MAX_RETRIES; retry++) {
-      await wait(attempt.delayMs);
-      attempt = await requestBatch(buildFormData(batch, prompts()));
+  for (const result of results) {
+    if (!result) continue;
+    for (const q of result.questions) {
+      const key = normalizePrompt(q.prompt);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      questions.push(q);
     }
-    if (attempt.kind !== 'ok') throw new QuizGenerationError(attempt.reason);
-    questions.push(...attempt.questions);
-    if (keyPoints.length === 0 && attempt.keyPoints) keyPoints = attempt.keyPoints;
-    if (!ranchWords && attempt.ranchWords) ranchWords = attempt.ranchWords;
-    if (!model && attempt.model) model = attempt.model;
-    onProgress?.(index + 1, batches.length);
+    if (keyPoints.length === 0 && result.keyPoints) keyPoints = result.keyPoints;
+    if (!ranchWords && result.ranchWords) ranchWords = result.ranchWords;
+    if (!model && result.model) model = result.model;
   }
   return { questions, keyPoints, ranchWords, model };
 }

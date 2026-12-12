@@ -180,6 +180,8 @@ type ContentBlock =
   | ReturnType<typeof buildMediaContentBlocks>[number]
   | { type: 'text'; text: string };
 
+const secondsSince = (startedAt: number) => ((Date.now() - startedAt) / 1000).toFixed(1);
+
 async function callGeminiWithFallback(params: {
   systemInstruction: string;
   contentBlocks: ContentBlock[];
@@ -204,9 +206,11 @@ async function callGeminiWithFallback(params: {
   type InteractionResult = Awaited<ReturnType<typeof ai.interactions.create>>;
   let interaction: InteractionResult | null = null;
   let usedModel = modelCandidates[0];
+  const startedAt = Date.now();
 
   for (let i = 0; i < modelCandidates.length; i++) {
     const candidateModel = modelCandidates[i];
+    const attemptStartedAt = Date.now();
     const thinkingLevel = candidateModel.includes('flash-lite') ? 'minimal' : 'low';
     try {
       interaction = await ai.interactions.create(
@@ -233,12 +237,16 @@ async function callGeminiWithFallback(params: {
         }
       );
       usedModel = candidateModel;
+      // 計測用：使ったモデル・かかった秒数・切り替えの有無
+      console.info(
+        `[geminiQuiz] model=${candidateModel} 合計${secondsSince(startedAt)}秒 切替=${i > 0 ? `${i}回` : 'なし'}`
+      );
       break;
     } catch (err) {
       const hasNext = i < modelCandidates.length - 1;
       if (hasNext && isRetryableModelError(err)) {
         console.warn(
-          `[geminiQuiz] ${candidateModel} が混雑・タイムアウト等のため ${modelCandidates[i + 1]} へ自動切替します`
+          `[geminiQuiz] ${candidateModel} が混雑・タイムアウト等のため ${modelCandidates[i + 1]} へ自動切替します（${secondsSince(attemptStartedAt)}秒で失敗）`
         );
         continue;
       }
@@ -321,6 +329,8 @@ export async function generateQuizFromMaterials(params: {
   stage?: 'mob' | 'boss';
   count?: number;
   excludePrompts?: string[];
+  /** 同時に生成するときの担当範囲（資料を total 等分した index 番目、1始まり） */
+  part?: { index: number; total: number };
 }): Promise<{
   questions: QuizQuestion[];
   keyPoints: string[];
@@ -384,24 +394,37 @@ export async function generateQuizFromMaterials(params: {
           .join('\n')}\n</excluded_prompts>`
       : '';
 
+  const part =
+    params.part &&
+    Number.isInteger(params.part.index) &&
+    Number.isInteger(params.part.total) &&
+    params.part.total >= 2 &&
+    params.part.index >= 1 &&
+    params.part.index <= params.part.total
+      ? params.part
+      : null;
+  const partGuide = part
+    ? `この依頼は、同時に作る ${part.total} 回のうち ${part.index} 回目です。ほかの回と問題が重ならないよう、資料全体を先頭から ${part.total} 等分したうちの ${part.index} 番目の範囲を中心に出題してください（その範囲の内容が少ない場合は前後の範囲も使ってかまいません）。`
+    : '';
+
   const visionNote =
     visionFiles.length > 0
       ? `添付された視覚資料（${visionFiles.map((v) => v.fileName).join(', ')}）の内容も出題範囲に含めてください（単一画像ベースの質問は pageNumber を 1 にしてください）。`
       : '';
 
+  // 資料を先頭に毎回同じ形で置き、回ごとに違う指示を後ろに置く（暗黙的キャッシュが効きやすくなる）
   const instructionText = [
+    boundedText ? `<lecture_material>\n${boundedText}\n</lecture_material>\n` : '',
     `提供された講義資料（科目名: ${params.lectureTitle}）の内容だけに基づいて、日本語の学習クイズを作成してください。`,
     stageGuide,
+    partGuide,
     formatGuide,
     difficultyGuide,
     excludeGuide,
     visionNote,
-    '各問題には、根拠が書かれているスライド・資料のおおよそのページ番号(pageNumber: 1以上の整数、不明な場合は1)、回答前の短いヒント(shortHint)、回答後の根拠解説(evidence)を付けてください。',
+    '各問題には、根拠が書かれているスライド・資料のおおよそのページ番号(pageNumber: 1以上の整数、不明な場合は1)、回答前の短いヒント(shortHint: 1文)、回答後の根拠解説(evidence: 1〜2文)を付けてください。',
     'あわせて、この資料全体の試験対策3行まとめ(keyPoints: 3要素の文字列配列)を作成してください。',
     'さらに、バトル勝利後に牧場のちびモンスターが吹き出しで話す「重要ワードと一言復習セリフ」(ranchWords: 5要素の { word, line } 配列。word は資料内の重要な専門用語・キーワード15文字以内、line はちびモンスターが親しみやすく解説する35文字以内の一言セリフ)を作成してください。',
-    boundedText
-      ? `\n<lecture_material>\n${boundedText}\n</lecture_material>`
-      : '',
   ]
     .filter(Boolean)
     .join('\n');

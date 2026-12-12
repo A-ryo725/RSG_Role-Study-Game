@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { strToU8, zipSync } from 'fflate';
+import {
+  combineExtractedTexts,
+  compactSlideText,
+  extractMaterialFromBuffer,
+  extractSlideParagraphs,
+  isHiddenSlide,
+  resolveSlideOrder,
+} from './extractMaterials.ts';
+
+const slideXml = (paragraphs: string[], attrs = '') =>
+  `<?xml version="1.0"?><p:sld xmlns:a="a" xmlns:p="p"${attrs}><p:cSld><p:spTree>${paragraphs
+    .map((p) => `<a:p>${p}</a:p>`)
+    .join('')}</p:spTree></p:cSld></p:sld>`;
+
+test('段落の区切りを残し、見出しと本文がつながらない', () => {
+  const xml = slideXml(['<a:r><a:t>ネットワーク</a:t></a:r>', '<a:r><a:t>TCP</a:t></a:r><a:r><a:t>とは</a:t></a:r>']);
+  assert.equal(extractSlideParagraphs(xml), 'ネットワーク\nTCPとは');
+  assert.equal(compactSlideText(extractSlideParagraphs(xml)), 'ネットワーク / TCPとは');
+});
+
+test('段落内の改行(<a:br/>)と文字参照を戻す', () => {
+  const xml = slideXml(['<a:r><a:t>A &amp; B</a:t></a:r><a:br/><a:r><a:t>&lt;C&gt;</a:t></a:r>']);
+  assert.equal(extractSlideParagraphs(xml), 'A & B\n<C>');
+});
+
+test('<a:tab> などの <a:t で始まる別要素は拾わない', () => {
+  const xml = slideXml(['<a:r><a:t>X</a:t></a:r><a:tab/><a:tbl></a:tbl>']);
+  assert.equal(extractSlideParagraphs(xml), 'X');
+});
+
+test('非表示スライドを判定する', () => {
+  assert.equal(isHiddenSlide(slideXml([], ' show="0"')), true);
+  assert.equal(isHiddenSlide(slideXml([])), false);
+});
+
+const presentationXml = (rids: string[]) =>
+  `<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst>${rids
+    .map((id, i) => `<p:sldId id="${256 + i}" r:id="${id}"/>`)
+    .join('')}</p:sldIdLst></p:presentation>`;
+const relsXml = (map: Record<string, string>) =>
+  `<Relationships>${Object.entries(map)
+    .map(([id, target]) => `<Relationship Id="${id}" Type="slide" Target="${target}"/>`)
+    .join('')}<Relationship Id="rId1" Type="master" Target="slideMasters/slideMaster1.xml"/></Relationships>`;
+
+test('presentation.xml の並びから実際の表示順を引く', () => {
+  const order = resolveSlideOrder(
+    presentationXml(['rId9', 'rId7', 'rId8']),
+    relsXml({ rId7: 'slides/slide1.xml', rId8: 'slides/slide2.xml', rId9: '/ppt/slides/slide3.xml' })
+  );
+  assert.deepEqual(order, ['ppt/slides/slide3.xml', 'ppt/slides/slide1.xml', 'ppt/slides/slide2.xml']);
+  assert.equal(resolveSlideOrder('<p:presentation/>', relsXml({})), null);
+});
+
+test('PPTX全体：表示順に並べ、非表示スライドを除いて [p.番号] を付け直す', async () => {
+  const body = 'これはクイズの材料になる十分な長さの本文です。'.repeat(2);
+  const zip = zipSync({
+    'ppt/presentation.xml': strToU8(presentationXml(['rId3', 'rId2', 'rId4'])),
+    'ppt/_rels/presentation.xml.rels': strToU8(
+      relsXml({ rId2: 'slides/slide1.xml', rId3: 'slides/slide2.xml', rId4: 'slides/slide3.xml' })
+    ),
+    'ppt/slides/slide1.xml': strToU8(slideXml([`<a:r><a:t>二枚目</a:t></a:r>`, `<a:r><a:t>${body}</a:t></a:r>`])),
+    'ppt/slides/slide2.xml': strToU8(slideXml([`<a:r><a:t>一枚目</a:t></a:r>`, `<a:r><a:t>${body}</a:t></a:r>`])),
+    'ppt/slides/slide3.xml': strToU8(slideXml([`<a:r><a:t>隠し</a:t></a:r>`], ' show="0"')),
+  });
+  const result = await extractMaterialFromBuffer({
+    fileName: 'test.pptx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    buffer: Buffer.from(zip),
+  });
+  assert.equal(result.needsVision, false);
+  assert.equal(result.pageCount, 2);
+  const lines = result.extractedText.split('\n');
+  assert.ok(lines[1].startsWith('[p.1] 一枚目 / これは'));
+  assert.ok(lines[2].startsWith('[p.2] 二枚目 / これは'));
+  assert.ok(!result.extractedText.includes('隠し'));
+});
+
+test('上限内ならそのまま連結する', () => {
+  assert.equal(combineExtractedTexts(['a', ' b ', '']), 'a\n\nb');
+});
+
+test('上限を超えたら資料ごとに文字数に比例して削り、後ろの資料も残す', () => {
+  const a = 'A'.repeat(3000);
+  const b = 'B'.repeat(1000);
+  const out = combineExtractedTexts([a, b], 2000);
+  assert.ok(out.length <= 2000);
+  const [partA, partB] = out.split('\n\n');
+  assert.ok(partA.startsWith('AAA'));
+  assert.ok(partB.startsWith('BBB'));
+  // 3:1 の比で残る
+  const countA = (partA.match(/A/g) || []).length;
+  const countB = (partB.match(/B/g) || []).length;
+  assert.ok(countA > countB * 2.5 && countA < countB * 3.5, `${countA} / ${countB}`);
+});
