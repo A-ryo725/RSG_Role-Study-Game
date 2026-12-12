@@ -643,8 +643,13 @@ export default function RaidCreatePage() {
                 </button>
               </div>
 
-              {tab === 'create' ? (
-                <div className="space-y-2.5">
+              {/* 2つの画面を同じ場所に重ね、表示していない側は見えなくするだけにする（タブを切り替えても枠の高さとタブの位置が変わらない） */}
+              <div className="grid">
+                <div
+                  className={`space-y-2.5 [grid-area:1/1] ${tab === 'create' ? '' : 'pointer-events-none opacity-0'}`}
+                  aria-hidden={tab !== 'create'}
+                  inert={tab !== 'create'}
+                >
                   {/* 資料ドロップ枠（複数 PDF / PPTX / PNG ＋ ローカル軽量化） */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
@@ -977,8 +982,12 @@ export default function RaidCreatePage() {
                     1人で出撃（NPCの仲間と協力・3Dバトル）
                   </button>
                 </div>
-              ) : (
-                <form onSubmit={handleJoinByCode} className="space-y-3 py-2">
+                <form
+                  onSubmit={handleJoinByCode}
+                  className={`space-y-3 self-start py-2 [grid-area:1/1] ${tab === 'join' ? '' : 'pointer-events-none opacity-0'}`}
+                  aria-hidden={tab !== 'join'}
+                  inert={tab !== 'join'}
+                >
                   <div>
                     <label className="mb-1.5 block text-xs font-black text-[#3a210d]">
                       仲間の参加コード・招待リンクを入力して合流
@@ -1006,7 +1015,7 @@ export default function RaidCreatePage() {
                     このグループに参加する
                   </button>
                 </form>
-              )}
+              </div>
             </section>
 
             {/* 右カラム：オンライン集合ロビー */}
