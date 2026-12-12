@@ -959,7 +959,7 @@ export default function RaidCreatePage() {
                     {isGenerating
                       ? '資料を解析・クイズ生成中...'
                       : isExtracting
-                      ? '⚡ 資料からテキスト抽出中...'
+                      ? '資料からテキスト抽出中...'
                       : isSummarizing
                       ? '✨ 要点ノートへ凝縮中...'
                       : canSubmit
