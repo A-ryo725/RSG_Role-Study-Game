@@ -261,6 +261,11 @@ function HomePageContent() {
     }
   };
 
+  // 交換のメッセージは、次の交換か交換所を閉じるまで出しておく
+  useEffect(() => {
+    if (activeModal !== 'shop') setPurchaseToast(null);
+  }, [activeModal]);
+
   const handleBuy = (itemId: string, itemName: string) => {
     const ok = buyHelperItem(itemId);
     if (ok) {
@@ -270,7 +275,6 @@ function HomePageContent() {
       playSfx('wrong', soundEnabled);
       setPurchaseToast('単位Ptが足りません！レイドや復習で稼ごう！');
     }
-    setTimeout(() => setPurchaseToast(null), 2600);
   };
 
   const handleAddExam = (e: React.FormEvent) => {
@@ -729,7 +733,7 @@ function HomePageContent() {
 
               {purchaseToast && (
                 <div className="mt-3 rounded-xl border-2 border-[#4a2c14] bg-amber-200 px-3 py-2 text-xs font-black text-[#2d1807]">
-                  ✨ {purchaseToast}
+                  {purchaseToast}
                 </div>
               )}
 
