@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BattleMotion, BossStyle, RanchMotion } from '@/types';
@@ -12,6 +12,7 @@ import {
 } from './BossDefeatCrumble';
 import { MobDefeatSmoke } from './MobDefeatSmoke';
 import { DEFEAT_CHIBI_AT_MS, DEFEAT_CRUMBLE_AT_MS } from './defeatTiming';
+import { ChibiGlbModel, getChibiGlb, preloadChibiGlb } from './ChibiGlbModel';
 
 type DefeatPhase = 'none' | 'shake' | 'crumble' | 'chibi';
 
@@ -154,6 +155,11 @@ export function ProceduralVoxelBoss({
   const [crumble, setCrumble] = useState<CrumbleData | null>(null);
   const defeatStartRef = useRef<number | null>(null);
   const crumbleStartRef = useRef<number | null>(null);
+
+  // 撃破後に出すゆるキャラのモデルを先に読み込んでおく
+  useEffect(() => {
+    preloadChibiGlb(style);
+  }, [style]);
 
   // 撃破演出：震える → ぼろぼろ崩れる → ゆるキャラ登場
   useEffect(() => {
@@ -443,15 +449,32 @@ export function ProceduralVoxelBoss({
       {crumble && <VoxelCrumble data={crumble} />}
       {defeatPhase === 'chibi' && (
         <ChibiPopIn sparkleColor={accentColor}>
-          <ProceduralChibiMonster
-            style={style}
-            color={color}
-            accentColor={accentColor}
-            state="happy"
-          />
+          <DefeatChibi style={style} color={color} accentColor={accentColor} />
         </ChibiPopIn>
       )}
     </group>
+  );
+}
+
+/** 撃破後のゆるキャラ：GLB があればそれを、無い／読み込み中はプロシージャル版を表示 */
+function DefeatChibi({
+  style,
+  color,
+  accentColor,
+}: {
+  style: BossStyle;
+  color: string;
+  accentColor: string;
+}) {
+  const procedural = (
+    <ProceduralChibiMonster style={style} color={color} accentColor={accentColor} state="happy" />
+  );
+  const glb = getChibiGlb(style);
+  if (!glb) return procedural;
+  return (
+    <Suspense fallback={procedural}>
+      <ChibiGlbModel url={glb.url} height={glb.height} />
+    </Suspense>
   );
 }
 
