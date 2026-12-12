@@ -703,26 +703,6 @@ function HomePageContent() {
             </span>
           </Link>
 
-          {authMode === 'guest' && (
-            <button
-              type="button"
-              onClick={() => {
-                playSfx('click', soundEnabled);
-                setActiveModal('save');
-              }}
-              className="relative flex flex-col items-center gap-1 group"
-            >
-              <span className="absolute -right-1 -top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#2d1807] bg-rose-500 text-[10px] font-black text-white">
-                !
-              </span>
-              <div className="rpg-medallion flex h-12 w-12 items-center justify-center text-emerald-300 sm:h-14 sm:w-14">
-                <Save className="h-6 w-6" />
-              </div>
-              <span className="rounded-md border border-[#d4a64a] bg-rose-700 px-2 py-0.5 text-[11px] font-black text-white">
-                データ保存
-              </span>
-            </button>
-          )}
         </div>
 
         {/* 右下：2つのメイン冒険エンブレムボタン */}
