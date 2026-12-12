@@ -773,13 +773,13 @@ function HomePageContent() {
       {/* モーダル2：ゲスト→アカウント保存昇格 */}
       {/* ========================================= */}
       {activeModal === 'save' && (
-        <div role="dialog" aria-modal="true" aria-label="ゲストから正式アカウントへの登録" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+        <div role="dialog" aria-modal="true" aria-label="アカウント登録・ログイン" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
           <div className="rpg-wood-panel w-full max-w-md p-3">
             <div className="rpg-parchment max-h-[85dvh] space-y-4 overflow-y-auto p-5">
               <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-2">
                 <h2 className="flex items-center gap-1.5 text-lg font-black">
                   <Save className="h-5 w-5 text-emerald-700" />
-                  ゲストから正式アカウントへ
+                  アカウント登録・ログイン
                 </h2>
                 <button
                   type="button"
@@ -889,22 +889,39 @@ function HomePageContent() {
                 )}
               </section>
 
-              {/* ログアウト */}
+              {/* ゲストはログイン（保存画面を開く）、アカウントはログアウト */}
               <section className="space-y-2 border-t-2 border-[#c5a467] pt-3">
-                <h3 className="text-sm font-black text-[#8f1d1d]">ログアウト</h3>
-                {authMode === 'guest' && (
-                  <p className="text-[11px] font-bold text-[#694322]">
-                    ゲストのままログアウトすると、牧場やポイントは消えます。残したいときは先に「未保存(ゲスト)」から保存してください。
-                  </p>
+                {authMode === 'guest' ? (
+                  <>
+                    <h3 className="text-sm font-black text-[#8f1d1d]">ログイン</h3>
+                    <p className="text-[11px] font-bold text-[#694322]">
+                      新しく登録して今のデータを引き継ぐか、既存アカウントでログインできます。
+                    </p>
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => {
+                        playSfx('click', soundEnabled);
+                        setActiveModal('save');
+                      }}
+                      className="rpg-btn-gold w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      ログイン
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="text-sm font-black text-[#8f1d1d]">ログアウト</h3>
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => void handleSettingsLogout()}
+                      className="rpg-btn-crimson w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      ログアウト
+                    </button>
+                  </>
                 )}
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  onClick={() => void handleSettingsLogout()}
-                  className="rpg-btn-crimson w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  ログアウト
-                </button>
               </section>
             </div>
           </div>

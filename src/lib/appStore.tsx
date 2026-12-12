@@ -77,6 +77,8 @@ interface AppContextValue {
     nickname: string
   ) => Promise<AuthResult>;
   loginWithGoogle: () => Promise<AuthResult>;
+  /** ゲスト中でも連携せず、既存のGoogleアカウントへ切り替えてログインする */
+  loginWithGoogleAccount: () => Promise<AuthResult>;
   resetPassword: (email: string) => Promise<AuthResult>;
   hydrated: boolean;
   isLoggedIn: boolean;
@@ -632,6 +634,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
     });
 
+  const loginWithGoogleAccount = () =>
+    runAuth(async () => {
+      if (!firebaseEnabled)
+        throw new Error('GoogleログインにはFirebaseの設定が必要です。');
+      applyFirebaseUser(await signInGoogle(getFirebaseClient().auth, false));
+    });
+
   const loginAsGuest = () =>
     runAuth(async () => {
       if (firebaseEnabled)
@@ -896,6 +905,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         loginWithEmail,
         registerWithEmail,
         loginWithGoogle,
+        loginWithGoogleAccount,
         resetPassword,
         hydrated,
         isLoggedIn,
