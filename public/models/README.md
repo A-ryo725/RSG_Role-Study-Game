@@ -1,8 +1,18 @@
 # 3Dモデル (.glb) 配置フォルダ
 
-このフォルダに以下のファイル名で `.glb` モデルを配置すると、アプリ内のプロシージャル3Dキャラクターから自動的に差し替えて読み込まれます。
+バトルのボスと、ボス撃破後に出てくるゆるキャラの 3D モデルです（TRELLIS.2 で作成、ボーンなし）。
+どのモデルも Y が上・顔が +Z を向いている前提です。
 
-- `boss_dragon.glb` : バトル画面用の角張りボクセル風ドラゴン
-- `ranch_dragon.glb` : 牧場・浄化後用の丸ちびドラゴン
+| ファイル | 用途 |
+| --- | --- |
+| `boss_dragon.glb` | ボス：ドラゴン |
+| `boss_golem.glb` | ボス：ゴーレム |
+| `boss_slime.glb` | ボス：スライム |
+| `boss_ghost.glb` | ボス：ゴースト |
+| `chibi_golem.glb` | 撃破後のゆるキャラ：ゴーレム |
+| `chibi_ghost.glb` | 撃破後のゆるキャラ：ゴースト |
 
-※ 未配置の間は自動的に Three.js 製の軽量ローポリ／ボクセルモデルが表示されます。
+- 表示する高さ・位置は `src/components/three/bossModels.ts` で決めています。
+  変えたら `src/components/three/battleCamera.ts` の `ENEMY_EXTENTS_3D.boss`（画面のどこに映るか）も測り直してください。
+- 撃破時は、モデルの表面から色つきのキューブ破片を自動で作って崩します（`BossDefeatCrumble.tsx`）。
+- `.glb` がないスタイル（ドラゴン・スライムのゆるキャラ）や、読み込みに失敗したときは Three.js 製の簡易モデルを表示します。

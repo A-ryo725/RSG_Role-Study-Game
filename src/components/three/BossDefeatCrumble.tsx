@@ -3,6 +3,7 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 
 // ==========================================
 // ボス撃破演出：ボクセルがぼろぼろ崩れる破片 ＆ ゆるキャラ登場
@@ -25,9 +26,15 @@ export interface CrumbleData {
   colors: THREE.Color[];
 }
 
+/** .glb の表面から拾う点の数 */
+const SURFACE_SAMPLES = 12000;
+/** .glb から作る破片の上限（多すぎると重いので、超えたらキューブを大きくして作り直す） */
+const MAX_SURFACE_PIECES = 1200;
+
 /**
- * root 配下の BoxGeometry メッシュを小さなキューブ群に分割し、
- * frame 座標系での破片データを作る（呼び出し時点の見た目そのままの位置・回転）。
+ * ボスを小さなキューブ群に分割し、frame 座標系での破片データを作る（呼び出し時点の見た目そのままの位置・回転）。
+ * - BoxGeometry のメッシュ（簡易ボクセルモデル）は箱ごとに格子に分割する
+ * - それ以外のメッシュ（.glb）は表面から点を拾い、格子にそろえたキューブにする。色はテクスチャから読む
  */
 export function buildCrumblePieces(
   root: THREE.Object3D,
@@ -48,11 +55,16 @@ export function buildCrumblePieces(
   const s = new THREE.Vector3();
   const offset = new THREE.Vector3();
 
+  const surfaceMeshes: THREE.Mesh[] = [];
+
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh || !mesh.visible) return;
     const geo = mesh.geometry as THREE.BoxGeometry;
-    if (geo.type !== 'BoxGeometry') return;
+    if (geo.type !== 'BoxGeometry') {
+      surfaceMeshes.push(mesh);
+      return;
+    }
 
     rel.multiplyMatrices(inv, mesh.matrixWorld);
     rel.decompose(p, q, s);
@@ -92,6 +104,10 @@ export function buildCrumblePieces(
       }
     }
   });
+
+  if (surfaceMeshes.length > 0) {
+    addSurfacePieces(surfaceMeshes, inv, pos, size, quat, colors);
+  }
 
   const count = quat.length;
   let minY = Infinity;
@@ -144,6 +160,185 @@ export function buildCrumblePieces(
     quat,
     colors,
   };
+}
+
+interface SurfaceSample {
+  x: number;
+  y: number;
+  z: number;
+  color: THREE.Color;
+}
+
+/** .glb のメッシュの表面から点を拾い、格子にそろえたキューブ破片を足す */
+function addSurfacePieces(
+  meshes: THREE.Mesh[],
+  inv: THREE.Matrix4,
+  pos: number[],
+  size: number[],
+  quat: THREE.Quaternion[],
+  colors: THREE.Color[]
+) {
+  const rel = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+  const uv = new THREE.Vector2();
+  const samples: SurfaceSample[] = [];
+  const box = new THREE.Box3();
+
+  // 表面積の比で点の数を配る
+  const areas = meshes.map((m) => meshArea(m));
+  const totalArea = areas.reduce((a, b) => a + b, 0) || 1;
+
+  meshes.forEach((mesh, mi) => {
+    const n = Math.round((SURFACE_SAMPLES * areas[mi]) / totalArea);
+    if (n <= 0) return;
+    const sampler = new MeshSurfaceSampler(mesh).build();
+    const hasUv = !!mesh.geometry.getAttribute('uv');
+    const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as
+      | THREE.MeshStandardMaterial
+      | undefined;
+    const pixels = mat?.map ? readTexturePixels(mat.map) : null;
+    const tint = mat?.color ?? new THREE.Color('#ffffff');
+    rel.multiplyMatrices(inv, mesh.matrixWorld);
+
+    for (let i = 0; i < n; i++) {
+      sampler.sample(p, undefined, undefined, hasUv ? uv : undefined);
+      p.applyMatrix4(rel);
+      const color =
+        pixels && hasUv ? texelColor(pixels, mat!.map!, uv) : new THREE.Color('#ffffff');
+      color.multiply(tint);
+      samples.push({ x: p.x, y: p.y, z: p.z, color });
+      box.expandByPoint(p);
+    }
+  });
+  if (samples.length === 0) return;
+
+  // 大きさに合わせてキューブの一辺を決め、多すぎたら大きくして作り直す
+  const dims = box.getSize(new THREE.Vector3());
+  let cell = THREE.MathUtils.clamp(Math.max(dims.x, dims.y, dims.z) / 20, 0.1, 0.24);
+  let cells = voxelize(samples, cell);
+  while (cells.size > MAX_SURFACE_PIECES) {
+    cell *= 1.2;
+    cells = voxelize(samples, cell);
+  }
+
+  cells.forEach((c) => {
+    pos.push(c.x / c.n, c.y / c.n, c.z / c.n);
+    size.push(cell * 0.94, cell * 0.94, cell * 0.94);
+    quat.push(new THREE.Quaternion());
+    const color = new THREE.Color(c.r / c.n, c.g / c.n, c.b / c.n);
+    // ほんの少し明暗をばらつかせてブロック感を出す
+    colors.push(color.multiplyScalar(0.88 + Math.random() * 0.24));
+  });
+}
+
+interface Cell {
+  n: number;
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  g: number;
+  b: number;
+}
+
+/** 点を一辺 cell の格子に振り分け、マスごとに位置と色を平均する */
+function voxelize(samples: SurfaceSample[], cell: number): Map<string, Cell> {
+  const cells = new Map<string, Cell>();
+  for (const s of samples) {
+    const ix = Math.floor(s.x / cell);
+    const iy = Math.floor(s.y / cell);
+    const iz = Math.floor(s.z / cell);
+    const key = `${ix},${iy},${iz}`;
+    let c = cells.get(key);
+    if (!c) {
+      // 位置はマスの中心にそろえる（色だけ平均する）
+      c = { n: 0, x: 0, y: 0, z: 0, r: 0, g: 0, b: 0 };
+      cells.set(key, c);
+    }
+    c.n++;
+    c.x += (ix + 0.5) * cell;
+    c.y += (iy + 0.5) * cell;
+    c.z += (iz + 0.5) * cell;
+    c.r += s.color.r;
+    c.g += s.color.g;
+    c.b += s.color.b;
+  }
+  return cells;
+}
+
+/** メッシュの表面積（ワールド座標の大きさで） */
+function meshArea(mesh: THREE.Mesh): number {
+  const geo = mesh.geometry;
+  const posAttr = geo.getAttribute('position');
+  const index = geo.index;
+  const tri = new THREE.Triangle();
+  const s = new THREE.Vector3();
+  mesh.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), s);
+  const faces = index ? index.count / 3 : posAttr.count / 3;
+  let area = 0;
+  for (let f = 0; f < faces; f++) {
+    const a = index ? index.getX(f * 3) : f * 3;
+    const b = index ? index.getX(f * 3 + 1) : f * 3 + 1;
+    const c = index ? index.getX(f * 3 + 2) : f * 3 + 2;
+    tri.a.fromBufferAttribute(posAttr, a);
+    tri.b.fromBufferAttribute(posAttr, b);
+    tri.c.fromBufferAttribute(posAttr, c);
+    area += tri.getArea();
+  }
+  return area * Math.abs(s.x * s.y * s.z) ** (2 / 3);
+}
+
+interface TexturePixels {
+  data: Uint8ClampedArray;
+  width: number;
+  height: number;
+}
+
+/** テクスチャの色の読み取りは重いので、縮小した画素をテクスチャごとに覚えておく */
+const texturePixelCache = new WeakMap<THREE.Texture, TexturePixels | null>();
+const TEXTURE_READ_SIZE = 256;
+
+function readTexturePixels(texture: THREE.Texture): TexturePixels | null {
+  if (texturePixelCache.has(texture)) return texturePixelCache.get(texture)!;
+  let result: TexturePixels | null = null;
+  try {
+    const image = texture.image as CanvasImageSource & { width: number; height: number };
+    if (image && image.width && image.height) {
+      const scale = Math.min(1, TEXTURE_READ_SIZE / Math.max(image.width, image.height));
+      const width = Math.max(1, Math.round(image.width * scale));
+      const height = Math.max(1, Math.round(image.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        ctx.drawImage(image, 0, 0, width, height);
+        result = { data: ctx.getImageData(0, 0, width, height).data, width, height };
+      }
+    }
+  } catch {
+    // 読めないテクスチャ（別オリジンなど）は白で代用する
+    result = null;
+  }
+  texturePixelCache.set(texture, result);
+  return result;
+}
+
+const _uv = new THREE.Vector2();
+
+/** uv の位置の色（three の作業用の色空間に変換して返す） */
+function texelColor(px: TexturePixels, texture: THREE.Texture, uv: THREE.Vector2): THREE.Color {
+  _uv.copy(uv);
+  texture.transformUv(_uv);
+  const x = Math.min(px.width - 1, Math.max(0, Math.floor(_uv.x * px.width)));
+  const y = Math.min(px.height - 1, Math.max(0, Math.floor(_uv.y * px.height)));
+  const i = (y * px.width + x) * 4;
+  return new THREE.Color().setRGB(
+    px.data[i] / 255,
+    px.data[i + 1] / 255,
+    px.data[i + 2] / 255,
+    texture.colorSpace === THREE.SRGBColorSpace ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace
+  );
 }
 
 /** 破片を InstancedMesh で一括描画し、重力で崩れ落ちて床で跳ねて消える */

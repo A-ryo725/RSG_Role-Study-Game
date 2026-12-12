@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { BattleMotion, BossStyle } from '@/types';
 import { MOB_DEFEAT_VANISH_MS, ProceduralMobEnemy, ProceduralVoxelBoss } from './GlbOrFallback';
 import { BATTLE_CAMERA, BATTLE_CAMERA_FOV } from './battleCamera';
+import { BOSS_MODELS, CHIBI_MODELS } from './bossModels';
+import { preloadGlb } from './GlbModel';
 
 /** 敵の足元の暗い影（円）の濃さ */
 const FOOT_SHADOW_OPACITY = 0.65;
@@ -289,6 +291,13 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   accentColor: string;
   motion: BattleMotion;
 }) {
+  // ボスとゆるキャラのモデルは雑魚戦のあいだに読み込んでおく
+  useEffect(() => {
+    preloadGlb(BOSS_MODELS[bossStyle]);
+    const chibi = CHIBI_MODELS[bossStyle];
+    if (chibi) preloadGlb(chibi);
+  }, [bossStyle]);
+
   // カメラの初期値（作るときだけ使う。以降の動きは BattleCameraRig が決める）
   const [initialCamera] = useState(() => ({
     position: [...BATTLE_CAMERA[stage].position] as [number, number, number],

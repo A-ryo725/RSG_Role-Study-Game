@@ -12,6 +12,8 @@ import {
 } from './BossDefeatCrumble';
 import { MobDefeatSmoke } from './MobDefeatSmoke';
 import { DEFEAT_CHIBI_AT_MS, DEFEAT_CRUMBLE_AT_MS } from './defeatTiming';
+import { BOSS_MODELS, CHIBI_MODELS, GlbModelSpec } from './bossModels';
+import { FittedGlb } from './GlbModel';
 
 type DefeatPhase = 'none' | 'shake' | 'crumble' | 'chibi';
 
@@ -130,7 +132,7 @@ export function ProceduralMobEnemy({
 }
 
 // ==========================================
-// 2. ダンジョン用：角張りボクセル風ボス（ドラゴン等）
+// 2. ダンジョン用：ボス（public/models の .glb。読み込めないときは角張りボクセルの簡易モデル）
 // ==========================================
 export function ProceduralVoxelBoss({
   style = 'dragon',
@@ -147,7 +149,6 @@ export function ProceduralVoxelBoss({
   const leftWingRef = useRef<THREE.Group>(null);
   const rightWingRef = useRef<THREE.Group>(null);
   const jawRef = useRef<THREE.Mesh>(null);
-  const bodyMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const frameRef = useRef<THREE.Group>(null);
   const flashLightRef = useRef<THREE.PointLight>(null);
   const [defeatPhase, setDefeatPhase] = useState<DefeatPhase>('none');
@@ -188,18 +189,12 @@ export function ProceduralVoxelBoss({
       g.position.z = THREE.MathUtils.lerp(g.position.z, -1.35, delta * 14);
       g.position.x = Math.sin(t * 55) * 0.22;
       g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, -0.25, delta * 12);
-      if (bodyMatRef.current) {
-        bodyMatRef.current.emissive.set('#ffffff');
-        bodyMatRef.current.emissiveIntensity = 0.65;
-      }
+      tintEmissive(g, _hitColor, 0.45);
     } else if (motion === 'attack') {
       g.position.z = THREE.MathUtils.lerp(g.position.z, 2.3, delta * 10);
       g.position.y = 0.35 + Math.sin(t * 14) * 0.15;
       g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0.22, delta * 10);
-      if (bodyMatRef.current) {
-        bodyMatRef.current.emissive.set('#f97316');
-        bodyMatRef.current.emissiveIntensity = 0.4;
-      }
+      tintEmissive(g, _attackColor, 0.4);
     } else if (motion === 'defeat') {
       // 崩壊前：ガタガタ震えながら白く明滅する
       if (defeatStartRef.current === null) defeatStartRef.current = t;
@@ -210,7 +205,7 @@ export function ProceduralVoxelBoss({
       g.rotation.y = THREE.MathUtils.lerp(g.rotation.y, 0, delta * 8);
       g.position.x = Math.sin(t * 70) * 0.04 * (0.5 + k);
       g.rotation.z = Math.sin(t * 55) * 0.03 * (0.5 + k);
-      flashEmissive(g, 0.25 + Math.abs(Math.sin(t * (10 + k * 20))) * 0.6 * k);
+      tintEmissive(g, _hitColor, 0.25 + Math.abs(Math.sin(t * (10 + k * 20))) * 0.6 * k);
     } else {
       g.position.z = THREE.MathUtils.lerp(g.position.z, 0, delta * 6);
       g.position.x = THREE.MathUtils.lerp(g.position.x, 0, delta * 6);
@@ -218,10 +213,7 @@ export function ProceduralVoxelBoss({
       g.position.y = Math.sin(t * 2.2) * 0.14;
       g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, delta * 6);
       g.rotation.y = Math.sin(t * 1.1) * 0.16;
-      if (bodyMatRef.current) {
-        bodyMatRef.current.emissive.set('#000000');
-        bodyMatRef.current.emissiveIntensity = 0;
-      }
+      restoreEmissive(g);
     }
 
     // 崩壊の瞬間の閃光
@@ -249,14 +241,15 @@ export function ProceduralVoxelBoss({
 
   const bossVisible = defeatPhase === 'none' || defeatPhase === 'shake';
 
-  const voxelContent = (
-    <group ref={rootRef} visible={bossVisible}>
+  // .glb が読み込めないときに出す簡易ボクセルモデル
+  const proceduralBoss = (
+    <>
       {style === 'golem' ? (
         // ゴーレム型ボクセルボス
         <group position={[0, 0.9, 0]}>
           <mesh castShadow position={[0, 0.3, 0]}>
             <boxGeometry args={[1.9, 1.6, 1.3]} />
-            <meshStandardMaterial ref={bodyMatRef} color={color} roughness={0.7} />
+            <meshStandardMaterial color={color} roughness={0.7} />
           </mesh>
           {/* 岩肩パット */}
           <mesh castShadow position={[-1.25, 0.65, 0]}>
@@ -291,7 +284,7 @@ export function ProceduralVoxelBoss({
         <group position={[0, 0.75, 0]}>
           <mesh castShadow position={[0, 0.2, 0]}>
             <boxGeometry args={[2.1, 1.45, 1.8]} />
-            <meshStandardMaterial ref={bodyMatRef} color={color} roughness={0.35} />
+            <meshStandardMaterial color={color} roughness={0.35} />
           </mesh>
           <mesh castShadow position={[0, 1.1, 0]}>
             <boxGeometry args={[1.4, 0.55, 1.3]} />
@@ -316,7 +309,7 @@ export function ProceduralVoxelBoss({
         <group position={[0, 1.15, 0]}>
           <mesh castShadow position={[0, 0.2, 0]}>
             <boxGeometry args={[1.55, 1.75, 1.3]} />
-            <meshStandardMaterial ref={bodyMatRef} color={color} roughness={0.5} />
+            <meshStandardMaterial color={color} roughness={0.5} />
           </mesh>
           <mesh castShadow position={[-1.15, 0.3, 0.3]}>
             <boxGeometry args={[0.55, 0.55, 0.8]} />
@@ -341,7 +334,7 @@ export function ProceduralVoxelBoss({
           {/* 胴体 */}
           <mesh castShadow position={[0, 0.25, 0]}>
             <boxGeometry args={[1.45, 1.35, 1.25]} />
-            <meshStandardMaterial ref={bodyMatRef} color={color} roughness={0.5} />
+            <meshStandardMaterial color={color} roughness={0.5} />
           </mesh>
           {/* クリーム色の腹甲パーツ */}
           <mesh castShadow position={[0, 0.18, 0.56]}>
@@ -427,12 +420,16 @@ export function ProceduralVoxelBoss({
           </mesh>
         </group>
       )}
-    </group>
+    </>
   );
+
+  const chibiSpec = CHIBI_MODELS[style];
 
   return (
     <group ref={frameRef}>
-      {voxelContent}
+      <group ref={rootRef} visible={bossVisible}>
+        <FittedGlb spec={BOSS_MODELS[style]} fallback={proceduralBoss} />
+      </group>
       <pointLight
         ref={flashLightRef}
         position={[0, 1.6, 1.6]}
@@ -443,22 +440,53 @@ export function ProceduralVoxelBoss({
       {crumble && <VoxelCrumble data={crumble} />}
       {defeatPhase === 'chibi' && (
         <ChibiPopIn sparkleColor={accentColor}>
-          <ProceduralChibiMonster
-            style={style}
-            color={color}
-            accentColor={accentColor}
-            state="happy"
-          />
+          {chibiSpec ? (
+            <HappyGlbChibi
+              spec={chibiSpec}
+              fallback={
+                <ProceduralChibiMonster
+                  style={style}
+                  color={color}
+                  accentColor={accentColor}
+                  state="happy"
+                />
+              }
+            />
+          ) : (
+            <ProceduralChibiMonster
+              style={style}
+              color={color}
+              accentColor={accentColor}
+              state="happy"
+            />
+          )}
         </ChibiPopIn>
       )}
     </group>
   );
 }
 
-const _flashColor = new THREE.Color('#ffffff');
+const _hitColor = new THREE.Color('#ffffff');
+const _attackColor = new THREE.Color('#f97316');
 
-/** ボス全体のマテリアルを白く光らせる（元の発光色は userData に退避） */
-function flashEmissive(root: THREE.Object3D, intensity: number) {
+/** ゆるキャラ（.glb）：喜んでぴょんぴょん跳ねながら回る（ProceduralChibiMonster の happy と同じ動き） */
+function HappyGlbChibi({ spec, fallback }: { spec: GlbModelSpec; fallback: React.ReactNode }) {
+  const groupRef = useRef<THREE.Group>(null);
+  useFrame((state, delta) => {
+    const g = groupRef.current;
+    if (!g) return;
+    g.position.y = Math.abs(Math.sin(state.clock.elapsedTime * 4.5)) * 0.72;
+    g.rotation.y += delta * 4.5;
+  });
+  return (
+    <group ref={groupRef}>
+      <FittedGlb spec={spec} fallback={fallback} />
+    </group>
+  );
+}
+
+/** ボス全体のマテリアルを光らせる（元の発光色は userData に退避） */
+function tintEmissive(root: THREE.Object3D, color: THREE.Color, intensity: number) {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -468,12 +496,12 @@ function flashEmissive(root: THREE.Object3D, intensity: number) {
       mat.userData.origEmissive = mat.emissive.getHex();
       mat.userData.origEmissiveIntensity = mat.emissiveIntensity;
     }
-    mat.emissive.copy(_flashColor);
+    mat.emissive.copy(color);
     mat.emissiveIntensity = intensity;
   });
 }
 
-/** flashEmissive で変えた発光色を元に戻す */
+/** tintEmissive で変えた発光色を元に戻す */
 function restoreEmissive(root: THREE.Object3D | null) {
   root?.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
