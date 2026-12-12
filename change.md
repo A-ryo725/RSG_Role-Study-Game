@@ -1,5 +1,24 @@
 # 変更履歴
 
+## 2026-12-12 ホーム画面に BGM「道なりに」を追加（feature/battle）
+
+### 変更・追加したファイル
+- `public/audio/bgm-home-michinarini.ogg`（新規。届いた zip の曲「道なりに」制作：音楽の卵 http://ontama-m.com/ をそのまま入れた）
+- `public/audio/bgm-home-michinarini.m4a`（新規。Ogg を再生できない古い Safari 向けに AAC 128kbps へ変換したもの）
+- `src/components/HomeBgm.tsx`（新規）：ホーム画面にいる間だけ BGM をループ再生する
+- `src/lib/bgmLoop.ts`（新規）と `bgmLoop.test.ts`：曲に付いていたループ位置（サンプル数）を秒に直す
+- `src/app/page.tsx`：`<HomeBgm enabled={soundEnabled} />` を追加
+
+### 動き
+- 曲に付いていたループ位置（LOOPSTART 1253805・LOOPLENGTH 3072599）を使い、前奏のあと 約28.4秒〜98.1秒 の区間を途切れずに繰り返す
+- ブラウザが操作前の自動再生を止めたときは、最初のクリック・キー操作で鳴らし始める
+- 音OFF のときは 0.6秒で小さくして止める。音ON に戻すと再開。ホーム画面を離れると止める
+- 音量は `HOME_BGM_VOLUME`（0.35）
+
+### 確認
+- Playwright：曲を読み込み、ループ区間 28.43〜98.10秒 で再生、音OFF で停止、レイド準備画面へ移ると止まる。エラー0
+- 未確認：実際に耳で聞いたループのつなぎ目、iPhone の Safari での再生
+
 ## 2026-12-12 アプリ名を「RSG Role-Study-Game」に変更（feature/battle）
 
 ### 変更したファイル
