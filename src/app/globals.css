@@ -278,3 +278,367 @@ body {
 @media (min-width: 640px) {
   .guild-board-frame { border-image-width: 48px; }
 }
+
+/* ==========================================
+   箱庭ファンタジー育成RPG：牧場ゲームHUDスタイル
+   ========================================== */
+
+/* 立体ベベル＆木目質感の重厚な木製HUDフレーム */
+.rpg-hud-wood {
+  position: relative;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 166, 0.028) 0px,
+      rgba(255, 224, 166, 0.028) 2px,
+      transparent 2px,
+      transparent 10px
+    ),
+    linear-gradient(180deg, #6b4322 0%, #4b2c14 14%, #351d0c 72%, #241207 100%);
+  border: 2.5px solid #dfb153;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1.5px #221106,
+    0 6px 0 #1c0e05,
+    0 12px 24px rgba(15, 27, 45, 0.34),
+    inset 0 1.5px 0 rgba(255, 240, 194, 0.48),
+    inset 0 -2px 0 rgba(18, 8, 2, 0.78);
+}
+
+/* 羊皮紙の紙質感＆二重枠の冒険カルテ／巻物パネル */
+.rpg-hud-parchment {
+  position: relative;
+  background:
+    radial-gradient(rgba(139, 92, 36, 0.065) 1px, transparent 0) 0 0 / 10px 10px,
+    radial-gradient(ellipse at 50% 0%, rgba(255, 253, 244, 0.78) 0%, transparent 65%),
+    linear-gradient(180deg, #fef7e3 0%, #f5e5bd 58%, #e8ce96 100%);
+  border: 2px solid #593518;
+  border-radius: 12px;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(212, 166, 74, 0.65),
+    inset 0 2px 10px rgba(145, 95, 34, 0.14),
+    inset 0 -3px 8px rgba(122, 74, 24, 0.16);
+  color: #2f1a0a;
+}
+
+/* 真鍮リベット（四隅の鋲装飾） */
+.rpg-rivet {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 32% 28%,
+    #fff8d6 0%,
+    #ecc05d 42%,
+    #9c681c 80%,
+    #4c2c08 100%
+  );
+  border: 1px solid #2b1606;
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.65),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.65);
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* クエストバナーの左右クリムゾンリボン尾飾り */
+.rpg-quest-ribbon-shell {
+  position: relative;
+}
+.rpg-quest-ribbon-shell::before,
+.rpg-quest-ribbon-shell::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 22px;
+  height: 26px;
+  transform: translateY(-50%);
+  background: linear-gradient(180deg, #b8322c 0%, #861b17 65%, #5c0f0d 100%);
+  border: 2px solid #e6bc5c;
+  box-shadow: 0 3px 0 #260908;
+  z-index: -1;
+}
+.rpg-quest-ribbon-shell::before {
+  left: -15px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 34% 50%);
+}
+.rpg-quest-ribbon-shell::after {
+  right: -15px;
+  clip-path: polygon(0 0, 100% 0, 66% 50%, 100% 100%, 0 100%);
+}
+
+/* 緊急クエスト風アラートバー（光沢スイープ付き） */
+@keyframes hudShineSweep {
+  0% { transform: translateX(-140%) skewX(-22deg); }
+  55%, 100% { transform: translateX(260%) skewX(-22deg); }
+}
+
+.rpg-emergency-bar {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #d63632 0%, #a51d1b 55%, #7a1110 100%);
+  border: 2px solid #f5cf6e;
+  border-radius: 10px;
+  color: #fff9ec;
+  box-shadow:
+    0 0 0 1px #3b0807,
+    0 3px 0 #3b0807,
+    0 0 16px rgba(225, 45, 45, 0.55),
+    inset 0 1px 0 rgba(255, 224, 185, 0.5);
+  transition: transform 0.1s ease, filter 0.14s ease, box-shadow 0.1s ease;
+}
+.rpg-emergency-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 240, 200, 0.34) 50%,
+    transparent 100%
+  );
+  animation: hudShineSweep 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+.rpg-emergency-bar:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.rpg-emergency-bar:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 0 0 1px #3b0807,
+    0 1px 0 #3b0807;
+}
+
+/* 左上パーティ・ポートレート枠 */
+@keyframes hudRampagePulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1.5px #380909,
+      0 4px 0 #260808,
+      0 0 10px rgba(239, 68, 68, 0.65);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px #fca5a5,
+      0 4px 0 #260808,
+      0 0 22px rgba(239, 68, 68, 0.95);
+  }
+}
+
+@keyframes hudGoldAura {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1.5px #2a1406,
+      0 5px 0 #231105,
+      0 0 14px rgba(246, 203, 92, 0.72),
+      inset 0 1.5px 0 rgba(255, 246, 204, 0.7);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px #fff2be,
+      0 5px 0 #231105,
+      0 0 24px rgba(246, 203, 92, 0.95),
+      inset 0 1.5px 0 rgba(255, 246, 204, 0.85);
+  }
+}
+
+.rpg-portrait-slot {
+  position: relative;
+  background: linear-gradient(180deg, #5c391d 0%, #3d2310 55%, #271508 100%);
+  border: 2.5px solid #a87b3c;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1.5px #1c0e05,
+    0 4px 0 #1c0e05,
+    inset 0 1px 0 rgba(255, 232, 179, 0.35);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.rpg-portrait-slot:hover {
+  transform: translateX(4px);
+  border-color: #f3c864;
+}
+.rpg-portrait-slot:active {
+  transform: translateX(4px) translateY(2px);
+}
+.rpg-portrait-slot-selected {
+  background: linear-gradient(180deg, #c68642 0%, #925521 52%, #63340f 100%);
+  border-color: #ffe38f;
+  transform: translateX(8px) scale(1.04);
+  animation: hudGoldAura 2.4s ease-in-out infinite;
+}
+.rpg-portrait-slot-selected:hover {
+  transform: translateX(10px) scale(1.05);
+}
+.rpg-portrait-slot-rampage {
+  background: linear-gradient(180deg, #8b1e22 0%, #5b1115 60%, #3a090c 100%);
+  border-color: #ff7b7b;
+  animation: hudRampagePulse 1.2s ease-in-out infinite;
+}
+.rpg-portrait-slot-gone {
+  background: linear-gradient(180deg, #4b5563 0%, #334155 60%, #1e293b 100%);
+  border-color: #94a3b8;
+}
+
+/* RPG経験値／記憶定着率 金属ゲージ */
+.rpg-exp-trough {
+  position: relative;
+  background: linear-gradient(180deg, #160c05 0%, #2b180b 55%, #1d1007 100%);
+  border: 2px solid #c99941;
+  border-radius: 9999px;
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 235, 180, 0.35);
+  overflow: hidden;
+}
+
+.rpg-exp-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: inset 0 -2px 3px rgba(0, 0, 0, 0.3);
+}
+.rpg-exp-fill::after {
+  content: '';
+  position: absolute;
+  inset: 1px 2px 52% 2px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  pointer-events: none;
+}
+
+/* ゲームコマンドボタン（光沢＋物理押し込み感） */
+.rpg-cmd-btn {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+}
+.rpg-cmd-btn::before {
+  content: '';
+  position: absolute;
+  inset: 1px 2px 50% 2px;
+  border-radius: 9px 9px 4px 4px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.38) 0%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  pointer-events: none;
+}
+.rpg-cmd-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+.rpg-cmd-btn:active:not(:disabled) {
+  transform: translateY(3px);
+}
+
+.rpg-cmd-gold {
+  background: linear-gradient(180deg, #fbd36b 0%, #e1a12e 55%, #bc7a14 100%);
+  border: 2.5px solid #4a2a0b;
+  color: #2d1604;
+  text-shadow: 0 1px 0 rgba(255, 247, 214, 0.7);
+  box-shadow:
+    0 4px 0 #2d1604,
+    inset 0 1px 0 rgba(255, 250, 224, 0.85);
+}
+.rpg-cmd-gold:active:not(:disabled) {
+  box-shadow: 0 1px 0 #2d1604;
+}
+
+.rpg-cmd-forest {
+  background: linear-gradient(180deg, #49a459 0%, #2a743b 55%, #1c532a 100%);
+  border: 2.5px solid #f0c96d;
+  color: #fffef6;
+  text-shadow: 0 1px 2px rgba(10, 35, 16, 0.85);
+  box-shadow:
+    0 0 0 1px #102e18,
+    0 4px 0 #0e2d16,
+    inset 0 1px 0 rgba(226, 255, 214, 0.5);
+}
+.rpg-cmd-forest:active:not(:disabled) {
+  box-shadow: 0 0 0 1px #102e18, 0 1px 0 #0e2d16;
+}
+
+.rpg-cmd-crimson {
+  background: linear-gradient(180deg, #d8433c 0%, #a2201d 55%, #781312 100%);
+  border: 2.5px solid #f4ce72;
+  color: #fff9eb;
+  text-shadow: 0 1px 2px rgba(56, 8, 8, 0.85);
+  box-shadow:
+    0 0 0 1px #360807,
+    0 4px 0 #360807,
+    inset 0 1px 0 rgba(255, 228, 192, 0.5);
+}
+.rpg-cmd-crimson:active:not(:disabled) {
+  box-shadow: 0 0 0 1px #360807, 0 1px 0 #360807;
+}
+
+/* RPGトークウィンドウ内のマイクロインタラクション */
+@keyframes hudChibiPop {
+  0% { transform: translateY(0) scale(1, 1); }
+  22% { transform: translateY(2px) scale(1.12, 0.88); }
+  52% { transform: translateY(-10px) scale(0.94, 1.1); }
+  78% { transform: translateY(1px) scale(1.04, 0.96); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+.animate-hud-chibi-pop {
+  animation: hudChibiPop 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes hudCursorBob {
+  0%, 100% { transform: translateY(0px); opacity: 0.95; }
+  50% { transform: translateY(3px); opacity: 0.55; }
+}
+
+.animate-hud-cursor {
+  animation: hudCursorBob 1.1s ease-in-out infinite;
+}
+
+@keyframes hudHeartGlow {
+  0%, 100% { filter: drop-shadow(0 1px 2px rgba(225, 29, 72, 0.45)); }
+  50% { filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.82)); }
+}
+
+.rpg-heart-lit {
+  animation: hudHeartGlow 2.6s ease-in-out infinite;
+}
+
+/* 右上システムメダリオンボタン */
+.rpg-sys-medallion {
+  background: radial-gradient(circle at 32% 24%, #754b27 0%, #442812 68%, #261408 100%);
+  border: 2.5px solid #ecc05d;
+  border-radius: 9999px;
+  box-shadow:
+    0 0 0 1.5px #1e0f05,
+    0 4px 0 #1e0f05,
+    0 8px 16px rgba(15, 25, 40, 0.3),
+    inset 0 1.5px 0 rgba(255, 240, 190, 0.55);
+  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.12s ease;
+}
+.rpg-sys-medallion:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+.rpg-sys-medallion:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 0 0 1.5px #1e0f05,
+    0 1px 0 #1e0f05;
+}
+.rpg-sys-medallion-active {
+  background: radial-gradient(circle at 32% 24%, #fce088 0%, #d99b2a 70%, #a56a12 100%);
+  border-color: #fff4c8;
+}
