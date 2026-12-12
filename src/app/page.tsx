@@ -716,9 +716,6 @@ function HomePageContent() {
             <div className="rpg-parchment p-5">
               <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-3">
                 <div>
-                  <span className="text-[11px] font-black text-[#8f1d1d]">
-                    ギルド補給所（サブ機能）
-                  </span>
                   <h2 className="text-xl font-black text-[#2d1807]">
                     単位Pt 交換所 ── 所持: {profile.unitPoints.toLocaleString()} Pt
                   </h2>
