@@ -33,6 +33,15 @@ function parseExcludePrompts(value: FormDataEntryValue | null): string[] {
   }
 }
 
+/** 同時に生成するときの担当範囲（例: 4分割の2番目）。不正な値なら指定なし */
+function parsePart(indexField: FormDataEntryValue | null, totalField: FormDataEntryValue | null) {
+  const index = Number(indexField);
+  const total = Number(totalField);
+  if (!Number.isInteger(index) || !Number.isInteger(total)) return undefined;
+  if (total < 2 || total > 10 || index < 1 || index > total) return undefined;
+  return { index, total };
+}
+
 /** 1人用バトルの分割生成用。指定がなければ従来どおり難易度ごとの構成で作る。 */
 function parseBatchOptions(formData: FormData) {
   const stageField = formData.get('stage');
@@ -44,6 +53,7 @@ function parseBatchOptions(formData: FormData) {
     stage: stageField as 'mob' | 'boss',
     count: Number.isFinite(parsedCount) ? Math.min(10, Math.max(1, parsedCount)) : 10,
     excludePrompts: parseExcludePrompts(formData.get('excludePrompts')),
+    part: parsePart(formData.get('partIndex'), formData.get('partTotal')),
   };
 }
 

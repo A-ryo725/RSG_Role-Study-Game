@@ -16,14 +16,14 @@ const DEFAULT_MODEL_CHAIN = [
 
 const PER_MODEL_TIMEOUT_MS = 25_000;
 
-// 段階・問題数の指定がないとき(オンラインのルーム作成など)の、1回で作る問題構成
-const QUESTION_SPLIT_MAP: Record<
+// 段階・問題数の指定がないとき(オンラインのルーム作成など)の問題構成。雑魚用とボス用を同時に作る
+export const QUESTION_SPLIT_MAP: Record<
   Difficulty,
   { total: number; mob: number; boss: number }
 > = {
-  easy: { total: 3, mob: 1, boss: 2 },
-  normal: { total: 6, mob: 2, boss: 4 },
-  hard: { total: 9, mob: 3, boss: 6 },
+  easy: { total: 5, mob: 2, boss: 3 },
+  normal: { total: 10, mob: 3, boss: 7 },
+  hard: { total: 15, mob: 5, boss: 10 },
 };
 
 const MAX_EXCLUDE_PROMPTS = 60;
@@ -180,6 +180,8 @@ type ContentBlock =
   | ReturnType<typeof buildMediaContentBlocks>[number]
   | { type: 'text'; text: string };
 
+const secondsSince = (startedAt: number) => ((Date.now() - startedAt) / 1000).toFixed(1);
+
 async function callGeminiWithFallback(params: {
   systemInstruction: string;
   contentBlocks: ContentBlock[];
@@ -204,9 +206,11 @@ async function callGeminiWithFallback(params: {
   type InteractionResult = Awaited<ReturnType<typeof ai.interactions.create>>;
   let interaction: InteractionResult | null = null;
   let usedModel = modelCandidates[0];
+  const startedAt = Date.now();
 
   for (let i = 0; i < modelCandidates.length; i++) {
     const candidateModel = modelCandidates[i];
+    const attemptStartedAt = Date.now();
     const thinkingLevel = candidateModel.includes('flash-lite') ? 'minimal' : 'low';
     try {
       interaction = await ai.interactions.create(
@@ -233,12 +237,16 @@ async function callGeminiWithFallback(params: {
         }
       );
       usedModel = candidateModel;
+      // 計測用：使ったモデル・かかった秒数・切り替えの有無
+      console.info(
+        `[geminiQuiz] model=${candidateModel} 合計${secondsSince(startedAt)}秒 切替=${i > 0 ? `${i}回` : 'なし'}`
+      );
       break;
     } catch (err) {
       const hasNext = i < modelCandidates.length - 1;
       if (hasNext && isRetryableModelError(err)) {
         console.warn(
-          `[geminiQuiz] ${candidateModel} が混雑・タイムアウト等のため ${modelCandidates[i + 1]} へ自動切替します`
+          `[geminiQuiz] ${candidateModel} が混雑・タイムアウト等のため ${modelCandidates[i + 1]} へ自動切替します（${secondsSince(attemptStartedAt)}秒で失敗）`
         );
         continue;
       }
@@ -307,12 +315,7 @@ export async function summarizeMaterialsWithGemini(params: {
   };
 }
 
-/**
- * 軽量まとめテキスト＋必要な視覚資料からクイズを生成する。
- * stage を指定したときはその段階の問題を count 問だけ作る(1人用バトルの分割生成)。
- * 指定しないときは難易度ごとの 1:2（雑魚:ボス）構成で作る。
- */
-export async function generateQuizFromMaterials(params: {
+type QuizGenerationParams = {
   materialText?: string;
   visionFiles?: VisionFileInput[];
   lectureTitle: string;
@@ -321,12 +324,52 @@ export async function generateQuizFromMaterials(params: {
   stage?: 'mob' | 'boss';
   count?: number;
   excludePrompts?: string[];
-}): Promise<{
+  /** 同時に生成するときの担当範囲（資料を total 等分した index 番目、1始まり） */
+  part?: { index: number; total: number };
+};
+
+type QuizGenerationResult = {
   questions: QuizQuestion[];
   keyPoints: string[];
   ranchWords?: RanchWordItem[];
   model: string;
-}> {
+};
+
+/**
+ * 軽量まとめテキスト＋必要な視覚資料からクイズを生成する。
+ * stage を指定したときはその段階の問題を count 問だけ作る(1人用バトルの分割生成)。
+ * 指定しないときは難易度ごとの構成（QUESTION_SPLIT_MAP）で、雑魚用とボス用を同時に生成して結合する。
+ */
+export async function generateQuizFromMaterials(
+  params: QuizGenerationParams
+): Promise<QuizGenerationResult> {
+  if (params.stage === 'mob' || params.stage === 'boss') {
+    return generateQuizBatch({ ...params, stage: params.stage });
+  }
+
+  const safeDifficulty: Difficulty =
+    params.difficulty === 'easy' || params.difficulty === 'hard' ? params.difficulty : 'normal';
+  const split = QUESTION_SPLIT_MAP[safeDifficulty];
+  const [mob, boss] = await Promise.all([
+    generateQuizBatch({ ...params, stage: 'mob', count: split.mob, part: undefined }),
+    generateQuizBatch({ ...params, stage: 'boss', count: split.boss, part: undefined }),
+  ]);
+
+  const seen = new Set<string>();
+  const questions: QuizQuestion[] = [];
+  for (const q of [...mob.questions, ...boss.questions]) {
+    const key = q.prompt.replace(/\s+/g, '').toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    questions.push({ ...q, id: `ai-q${questions.length + 1}` });
+  }
+  return { questions, keyPoints: mob.keyPoints, ranchWords: mob.ranchWords, model: mob.model };
+}
+
+/** 指定した段階（雑魚用／ボス用）の問題を count 問だけ作る */
+async function generateQuizBatch(
+  params: QuizGenerationParams & { stage: 'mob' | 'boss' }
+): Promise<QuizGenerationResult> {
   const boundedText = combineExtractedTexts(
     params.materialText ? [params.materialText] : [],
     MAX_EXTRACTED_TEXT_CHARS
@@ -343,16 +386,12 @@ export async function generateQuizFromMaterials(params: {
       : 'normal';
   const safeFormat: AnswerFormat = params.format === 'ox' ? 'ox' : '4choice';
 
-  const batchStage: 'mob' | 'boss' | null =
-    params.stage === 'boss' || params.stage === 'mob' ? params.stage : null;
-  const split = QUESTION_SPLIT_MAP[safeDifficulty];
+  const batchStage = params.stage;
   const rawCount = Math.round(Number(params.count));
-  const count = batchStage
-    ? Math.min(
-        MAX_QUESTION_COUNT,
-        Math.max(MIN_QUESTION_COUNT, Number.isFinite(rawCount) ? rawCount : MAX_QUESTION_COUNT)
-      )
-    : split.total;
+  const count = Math.min(
+    MAX_QUESTION_COUNT,
+    Math.max(MIN_QUESTION_COUNT, Number.isFinite(rawCount) ? rawCount : MAX_QUESTION_COUNT)
+  );
   const excludePrompts = (params.excludePrompts || [])
     .filter((p): p is string => typeof p === 'string')
     .map((p) => p.replace(/\s+/g, ' ').trim().slice(0, MAX_EXCLUDE_PROMPT_CHARS))
@@ -371,9 +410,8 @@ export async function generateQuizFromMaterials(params: {
     ? '出題形式は〇×クイズです。prompt は「【〇×】〜である。」のような正誤判定文にし、choices は必ず ["〇（正しい）", "×（誤り）"] の2つにしてください。correctIndex は 0（〇）と 1（×）が偏らないようにしてください。'
     : '出題形式は4択クイズです。choices には正解1つと紛らわしい誤答3つの合計4つを必ず入れてください。correctIndex は 0〜3 の範囲で指定してください。';
 
-  const stageGuide = !batchStage
-    ? `問題構成は雑魚戦:ボス戦 = 1:2 とします。前半 ${split.mob} 問（1〜${split.mob}問目）は雑魚戦向けの基礎・用語確認問題、後半 ${split.boss} 問（${split.mob + 1}〜${split.total}問目）はボス戦向けの応用・理解・ひっかけ問題として、合計ちょうど ${split.total} 問を、複数の資料・範囲から偏りなく作成してください。`
-    : batchStage === 'boss'
+  const stageGuide =
+    batchStage === 'boss'
       ? `これはボス戦用の問題です。応用・理解・ひっかけを中心にした問題を、合計ちょうど ${count} 問、複数の資料・範囲から偏りなく作成してください。`
       : `これは雑魚戦用の問題です。基礎・用語確認を中心にした問題を、合計ちょうど ${count} 問、複数の資料・範囲から偏りなく作成してください。`;
 
@@ -384,24 +422,37 @@ export async function generateQuizFromMaterials(params: {
           .join('\n')}\n</excluded_prompts>`
       : '';
 
+  const part =
+    params.part &&
+    Number.isInteger(params.part.index) &&
+    Number.isInteger(params.part.total) &&
+    params.part.total >= 2 &&
+    params.part.index >= 1 &&
+    params.part.index <= params.part.total
+      ? params.part
+      : null;
+  const partGuide = part
+    ? `この依頼は、同時に作る ${part.total} 回のうち ${part.index} 回目です。ほかの回と問題が重ならないよう、資料全体を先頭から ${part.total} 等分したうちの ${part.index} 番目の範囲を中心に出題してください（その範囲の内容が少ない場合は前後の範囲も使ってかまいません）。`
+    : '';
+
   const visionNote =
     visionFiles.length > 0
       ? `添付された視覚資料（${visionFiles.map((v) => v.fileName).join(', ')}）の内容も出題範囲に含めてください（単一画像ベースの質問は pageNumber を 1 にしてください）。`
       : '';
 
+  // 資料を先頭に毎回同じ形で置き、回ごとに違う指示を後ろに置く（暗黙的キャッシュが効きやすくなる）
   const instructionText = [
+    boundedText ? `<lecture_material>\n${boundedText}\n</lecture_material>\n` : '',
     `提供された講義資料（科目名: ${params.lectureTitle}）の内容だけに基づいて、日本語の学習クイズを作成してください。`,
     stageGuide,
+    partGuide,
     formatGuide,
     difficultyGuide,
     excludeGuide,
     visionNote,
-    '各問題には、根拠が書かれているスライド・資料のおおよそのページ番号(pageNumber: 1以上の整数、不明な場合は1)、回答前の短いヒント(shortHint)、回答後の根拠解説(evidence)を付けてください。',
+    '各問題には、根拠が書かれているスライド・資料のおおよそのページ番号(pageNumber: 1以上の整数、不明な場合は1)、回答前の短いヒント(shortHint: 1文)、回答後の根拠解説(evidence: 1〜2文)を付けてください。',
     'あわせて、この資料全体の試験対策3行まとめ(keyPoints: 3要素の文字列配列)を作成してください。',
     'さらに、バトル勝利後に牧場のちびモンスターが吹き出しで話す「重要ワードと一言復習セリフ」(ranchWords: 5要素の { word, line } 配列。word は資料内の重要な専門用語・キーワード15文字以内、line はちびモンスターが親しみやすく解説する35文字以内の一言セリフ)を作成してください。',
-    boundedText
-      ? `\n<lecture_material>\n${boundedText}\n</lecture_material>`
-      : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -499,8 +550,7 @@ export async function generateQuizFromMaterials(params: {
       typeof q.evidence === 'string' && q.evidence.trim()
         ? q.evidence.trim()
         : `講義資料 p.${pageNumber} の内容に基づく出題です。`;
-    const stage: 'mob' | 'boss' =
-      batchStage ?? (questions.length < split.mob ? 'mob' : 'boss');
+    const stage = batchStage;
 
     if (isOx) {
       questions.push({
