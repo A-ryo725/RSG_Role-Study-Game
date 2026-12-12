@@ -52,7 +52,8 @@ export function subscribeToTurn(roomId: string, index: number, uid: string,
     const data = snapshot.data();
     onTurn({ index: data.index, status: data.status, question: data.question,
       startedAtMs: data.startedAt.toMillis(), deadlineAtMs: data.deadlineAt.toMillis(),
-      advanceAtMs: data.advanceAt?.toMillis() ?? null, answeredUids: data.answeredUids, result: data.result ?? null });
+      advanceAtMs: data.advanceAt?.toMillis() ?? null, answeredUids: data.answeredUids, result: data.result ?? null,
+      readyUids: data.readyUids ?? [], battleAtStart: data.battleAtStart });
   }, onError);
   const stopAnswer = onSnapshot(doc(ref, 'answers', uid), (snapshot) => onOwnAnswer(snapshot.data()?.choiceIndex ?? null), onError);
   return () => { stopTurn(); stopAnswer(); };

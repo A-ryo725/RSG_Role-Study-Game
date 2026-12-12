@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { gameRequest, RoomRequestError, subscribeToTurn, subscribeOnlineWallet } from '@/lib/firebase/rooms';
 import type { GameAction, LobbyMember, LobbyRoom, PublicTurn } from '@/lib/roomContracts';
 
-export function RoomTurnPanel({ room, members, uid }: { room: LobbyRoom; members: LobbyMember[]; uid: string }) {
+export function RoomTurnPanel({ room, members, uid, onTurnUpdate }: {
+  room: LobbyRoom; members: LobbyMember[]; uid: string;
+  onTurnUpdate?: (turn: PublicTurn | null, ownChoice: number | null) => void;
+}) {
   const [turn, setTurn] = useState<PublicTurn | null>(null);
   const [ownChoice, setOwnChoice] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -15,6 +18,8 @@ export function RoomTurnPanel({ room, members, uid }: { room: LobbyRoom; members
   const advancing = useRef(false);
   const host = room.hostUid === uid;
   const emulator = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
+
+  useEffect(() => { onTurnUpdate?.(turn, ownChoice); }, [turn, ownChoice, onTurnUpdate]);
 
   useEffect(() => {
     if (!room.battle) return;
@@ -66,8 +71,8 @@ export function RoomTurnPanel({ room, members, uid }: { room: LobbyRoom; members
   }
 
   const button = 'rounded-lg bg-amber-400 px-4 py-3 font-bold text-slate-950 disabled:opacity-40';
-  return <section className="space-y-4 rounded-2xl border border-amber-700 bg-slate-900/95 p-6" aria-label="ターン同期">
-    <h2 className="text-lg font-black">{room.status === 'finished' ? '全問題が終了しました' : 'ターン同期'}</h2>
+  return <section className="space-y-4 rounded-2xl border border-amber-700 bg-slate-900/95 p-6 text-amber-50" aria-label="ターン同期">
+    <h2 className="text-lg font-black">{room.status === 'finished' ? 'バトルが終了しました' : 'クイズ'}</h2>
     {room.battle && <div className="space-y-2 rounded-lg bg-slate-800 p-4">
       <p>味方HP {room.battle.teamHp} / 1000</p>
       <p>{room.battle.enemy.kind === 'mob' ? `第${room.battle.enemy.floor}階の雑魚` : 'ボス'} · 体力 {room.battle.enemy.hp} / {room.battle.enemy.maxHp}</p>

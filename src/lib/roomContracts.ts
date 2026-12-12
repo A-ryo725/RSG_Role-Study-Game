@@ -45,6 +45,8 @@ export interface PublicTurn {
   advanceAtMs: number | null;
   answeredUids: string[];
   result: TurnResult | null;
+  readyUids?: string[];
+  battleAtStart?: { enemy: OnlineBattle['enemy']; teamHp: number };
 }
 
 export interface LobbyMember {

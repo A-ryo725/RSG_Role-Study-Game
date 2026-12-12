@@ -50,6 +50,7 @@ import {
 import { BattleMotion, Difficulty, PlayerState, QuizQuestion, RaidRoom } from '@/types';
 import { DelayedHpBar } from '@/components/battle/DelayedHpBar';
 import { PlayerCard } from '@/components/battle/PlayerCard';
+import { OnlineBattleRoom } from '@/components/battle/OnlineBattleRoom';
 import { SlashEffect } from '@/components/battle/SlashEffect';
 import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/enemyStageLayout';
 import { computeRevealSpace } from '@/components/battle/revealSpace';
@@ -231,6 +232,8 @@ export default function BattleRoomPage() {
     () => (roomId ? getRoomById(roomId) : null),
     [getRoomById, roomId]
   );
+
+  if (/^[a-f0-9]{32}$/.test(roomId)) return <OnlineBattleRoom roomId={roomId} />;
 
   if (!room || room.questions.length === 0) {
     return (
