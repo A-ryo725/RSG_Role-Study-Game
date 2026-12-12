@@ -415,7 +415,7 @@ function HomePageContent() {
           {/* 上部中央リボン見出し */}
           <div className="absolute -top-4 left-1/2 z-20 w-max max-w-[94%] -translate-x-1/2">
             <div className="rpg-ribbon-crimson rounded-full px-3.5 py-1 text-center text-[11px] font-black tracking-wide text-amber-100 sm:px-5 sm:text-sm">
-              📅 ギルド学習作戦ボード ── 試験カウントダウン＆学習カレンダー
+              ギルド学習作戦ボード ── 試験カウントダウン＆学習カレンダー
             </div>
           </div>
 
@@ -426,7 +426,6 @@ function HomePageContent() {
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#8f1d1d]">
-                    <CalendarDays className="h-4 w-4" />
                     直近の試験カウントダウン
                   </span>
                   <span className="rounded-md border border-[#7c4d21] bg-amber-100 px-2 py-0.5 text-[10px] font-black text-[#5c3a21]">
@@ -498,7 +497,7 @@ function HomePageContent() {
                           className="flex items-center justify-between gap-2 rounded-lg border border-[#8c6b3f] bg-[#fffaf0]/90 px-2.5 py-1.5 text-[11px]"
                         >
                           <span className="min-w-0 truncate font-black text-[#2d1807]">
-                            📌 {exam.subject}
+                            {exam.subject}
                           </span>
                           <span className="shrink-0 rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-black text-[#5c3a21]">
                             {dLeft > 0
@@ -538,7 +537,7 @@ function HomePageContent() {
               <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-2.5">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
                   <span className="text-xs font-black text-[#2d1807]">
-                    🔥 週間学習カレンダー（直近7日間）
+                    週間学習カレンダー（直近7日間）
                   </span>
                   <span className="rounded-full border border-[#8f1d1d] bg-gradient-to-b from-amber-300 to-amber-400 px-2.5 py-0.5 text-[10px] font-black text-[#2d1807]">
                     連続防衛 {profile.streakDays} 日目達成中！
