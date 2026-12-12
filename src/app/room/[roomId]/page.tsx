@@ -55,6 +55,7 @@ import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/ene
 import { computeRevealSpace } from '@/components/battle/revealSpace';
 import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS } from '@/components/three/defeatTiming';
 import { helperItemText } from '@/lib/itemImages';
+import { resolveAvatar } from '@/lib/avatar';
 
 const BattleDungeonScene = dynamic(
   () =>
@@ -354,12 +355,14 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [activeHint, setActiveHint] = useState<string | null>(null);
   const [shieldActive, setShieldActive] = useState<boolean>(false);
 
+  // 自分の札はホームの設定で選んだアイコンを使う
+  const selfAvatar = resolveAvatar(profile.avatarEmoji, profile.avatarColor);
   const [players, setPlayers] = useState<PlayerState[]>(() => [
     {
       id: profile.uid,
       name: profile.nickname,
-      avatarEmoji: '🧑‍🎓',
-      avatarColor: '#facc15',
+      avatarEmoji: selfAvatar.emoji,
+      avatarColor: selfAvatar.color.to,
       isSelf: true,
       answeredIndex: null,
       answerTimeSec: null,

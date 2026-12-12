@@ -26,6 +26,7 @@ import { AuthForm } from '@/components/AuthForm';
 import { PanoramaBackground } from '@/components/PanoramaBackground';
 import { HomeBgm } from '@/components/HomeBgm';
 import { setAudioVolume, useAudioVolumes } from '@/lib/audioSettings';
+import { AVATAR_COLORS, AVATAR_EMOJIS, resolveAvatar } from '@/lib/avatar';
 import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
 import { RanchMonster } from '@/types';
 
@@ -118,6 +119,7 @@ function HomePageContent() {
     firebaseEnabled,
     authBusy,
     updateNickname,
+    updateAvatar,
     logout,
     helperItems,
     buyHelperItem,
@@ -229,8 +231,9 @@ function HomePageContent() {
   const goneMonsters = monsters.filter((m) => m.state === 'gone');
   const hasAlert = rampageMonsters.length > 0 || goneMonsters.length > 0;
 
-  // 設定画面：名前変更（入力中の値）とログアウト
+  // 設定画面：アイコン、名前変更（入力中の値）とログアウト
   const audioVolumes = useAudioVolumes();
+  const avatar = resolveAvatar(profile.avatarEmoji, profile.avatarColor);
   const [settingsName, setSettingsName] = useState(profile.nickname);
   const [settingsNameMessage, setSettingsNameMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const openSettings = () => {
@@ -308,8 +311,12 @@ function HomePageContent() {
         {/* 左上：木枠プレイヤー情報 ＋ えんじ垂れ幕戦績 */}
         <div className="space-y-1.5">
           <div className="rpg-wood-panel flex items-center gap-2.5 px-3.5 py-2 text-amber-50">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#f0c96d] bg-gradient-to-b from-sky-300 to-sky-500 text-xl shadow-[0_2px_0_#1c0f05]">
-              🧑‍🎓
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#f0c96d] text-xl shadow-[0_2px_0_#1c0f05]"
+              style={{ backgroundImage: `linear-gradient(to bottom, ${avatar.color.from}, ${avatar.color.to})` }}
+              aria-label="プレイヤーアイコン"
+            >
+              {avatar.emoji}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-200/85">
@@ -857,6 +864,57 @@ function HomePageContent() {
                     />
                   </label>
                 ))}
+              </section>
+
+              {/* アイコン（選んだらすぐ反映） */}
+              <section className="space-y-2 border-t-2 border-[#c5a467] pt-3">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-black text-[#8f1d1d]">アイコン</h3>
+                  <span
+                    className="ml-auto flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#4a2c14] text-lg"
+                    style={{ backgroundImage: `linear-gradient(to bottom, ${avatar.color.from}, ${avatar.color.to})` }}
+                    aria-hidden="true"
+                  >
+                    {avatar.emoji}
+                  </span>
+                </div>
+                <div className="grid grid-cols-6 gap-1.5" role="group" aria-label="アイコンの絵文字">
+                  {AVATAR_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      aria-pressed={avatar.emoji === emoji}
+                      aria-label={`絵文字 ${emoji}`}
+                      onClick={() => {
+                        playSfx('click', soundEnabled);
+                        updateAvatar(emoji, avatar.color.id);
+                      }}
+                      className={`flex aspect-square items-center justify-center rounded-lg border-2 text-xl transition-transform hover:-translate-y-0.5 ${
+                        avatar.emoji === emoji ? 'border-[#b45309] bg-amber-200' : 'border-[#c5a467] bg-white'
+                      }`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2" role="group" aria-label="アイコンの背景色">
+                  {AVATAR_COLORS.map((color) => (
+                    <button
+                      key={color.id}
+                      type="button"
+                      aria-pressed={avatar.color.id === color.id}
+                      aria-label={`背景色 ${color.id}`}
+                      onClick={() => {
+                        playSfx('click', soundEnabled);
+                        updateAvatar(avatar.emoji, color.id);
+                      }}
+                      className={`h-8 flex-1 rounded-lg border-2 ${
+                        avatar.color.id === color.id ? 'border-[#2d1807] ring-2 ring-[#b45309]' : 'border-[#c5a467]'
+                      }`}
+                      style={{ backgroundImage: `linear-gradient(to bottom, ${color.from}, ${color.to})` }}
+                    />
+                  ))}
+                </div>
               </section>
 
               {/* 名前変更 */}
