@@ -1,54 +1,28 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useAppStore } from '@/lib/appStore';
-import { joinOnlineRoom, subscribeToLobby } from '@/lib/firebase/rooms';
-import { LobbyMember, LobbyRoom } from '@/lib/roomContracts';
+import { useOnlineRoom } from '@/lib/firebase/useOnlineRoom';
+import { useRouter } from 'next/navigation';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
 
 export function OnlineRoomPanel({ roomId, inviteToken, onResumeGeneration, generationBusy = false }: {
   roomId: string; inviteToken?: string; onResumeGeneration?: () => void; generationBusy?: boolean;
 }) {
-  const { profile, firebaseEnabled } = useAppStore();
-  const [room, setRoom] = useState<LobbyRoom | null>(null);
-  const [members, setMembers] = useState<LobbyMember[]>([]);
-  const [error, setError] = useState('');
-  const [inviteUrl, setInviteUrl] = useState('');
+  const { profile } = useAppStore();
+  const { room, members, error, inviteUrl } = useOnlineRoom(roomId, inviteToken);
   const [copied, setCopied] = useState(false);
-  const disconnect = useRef<(() => void) | undefined>(undefined);
-
+  const router = useRouter();
+  const hasBattle = Boolean(room?.battle);
   useEffect(() => {
-    let active = true;
-    let stop: (() => void) | undefined;
-    setRoom(null); setMembers([]); setError(''); setInviteUrl(''); setCopied(false);
-    const fail = () => {
-      if (!active) return;
-      setRoom(null); setMembers([]);
-      setError('ルームを読み取れません。参加権限・期限・Firestoreルールを確認してください。');
-      stop?.();
-    };
-    if (!firebaseEnabled) { setError('Firebase認証の設定が必要です。'); return; }
-    const token = inviteToken;
-    joinOnlineRoom(roomId, profile.nickname, token).then(() => {
-      if (!active) return;
-      if (token && /^[\w-]{43}$/.test(token)) setInviteUrl(`${window.location.origin}/raid#room=${roomId}&invite=${token}`);
-      stop = subscribeToLobby(roomId, (value) => { if (active) setRoom(value); },
-        (value) => { if (active) setMembers(value); }, fail);
-      disconnect.current = stop;
-    }).catch((err) => {
-      if (active) setError(err instanceof Error ? err.message : '参加できませんでした。');
-    });
-    return () => { active = false; stop?.(); disconnect.current = undefined; };
-  }, [roomId, inviteToken, profile.uid, profile.nickname, firebaseEnabled]);
-
-  // 期限を過ぎた表示を出し続けない。最終的なアクセス可否はルールとAPIが判定する。
+    if (room?.quizReady) void import('@/components/three/BattleDungeonScene').catch(() => {});
+  }, [room?.quizReady]);
   useEffect(() => {
-    if (!room) return;
-    const timer = setTimeout(() => { disconnect.current?.(); setError('ルームの有効期限が切れています。'); setRoom(null); setMembers([]); }, Math.max(0, room.expiresAtMs - Date.now()));
-    return () => clearTimeout(timer);
-  }, [room]);
-
+    if (!hasBattle || !room || room.status === 'waiting' || error) return;
+    const manage = new URLSearchParams(window.location.hash.slice(1)).get('manage') === '1';
+    if (!manage) router.replace('/room/' + roomId);
+  }, [hasBattle, room?.status, roomId, router, error]);
   return <div className="space-y-5 rounded-xl bg-[#2c1a0d] p-4 text-amber-50">
     {error ? <p role="alert" className="rounded-xl border border-rose-500 bg-slate-900 p-5 text-rose-200">{error}</p> : !room ?
       <p role="status">ルームに接続しています…</p> : <>

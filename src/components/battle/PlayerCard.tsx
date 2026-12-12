@@ -39,7 +39,7 @@ export function PlayerCard({
         ? '準備OK'
         : '解説を確認中…'
       : hasAnswered
-      ? `回答 ${p.answerTimeSec?.toFixed(1)}s`
+      ? p.answerTimeSec === null ? '回答済み' : `回答 ${p.answerTimeSec.toFixed(1)}s`
       : '思考中…';
 
   return (

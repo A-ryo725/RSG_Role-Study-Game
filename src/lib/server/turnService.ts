@@ -39,12 +39,13 @@ async function loadMemberRoom(tx: Transaction, uid: string, roomId: string) {
   return { roomRef, data };
 }
 
-function publicTurn(question: PrivateQuestion, index: number, now: Timestamp, timeLimitSec: number) {
+function publicTurn(question: PrivateQuestion, index: number, now: Timestamp, timeLimitSec: number, battle?: OnlineBattle | null) {
   // プロパティを明示して、correctIndexやevidenceの混入を防ぐ。
   return { index, status: 'answering', question: {
     id: question.id, prompt: question.prompt, choices: question.choices,
     shortHint: question.shortHint, stage: question.stage,
-  }, startedAt: now, deadlineAt: Timestamp.fromMillis(now.toMillis() + timeLimitSec * 1000), answeredUids: [] };
+  }, startedAt: now, deadlineAt: Timestamp.fromMillis(now.toMillis() + timeLimitSec * 1000), answeredUids: [],
+    ...(battle ? { battleAtStart: { enemy: battle.enemy, teamHp: battle.teamHp } } : {}) };
 }
 
 function summarize(question: PrivateQuestion, uids: string[], answers: Map<string, DocumentData>): TurnResult {
@@ -96,7 +97,7 @@ export async function startGame(uid: string, roomId: string, raw: unknown) {
     const battle = data.battleVersion === 2 ? createOnlineBattle(data.difficulty, participantUids) : null;
     const first = battle ? questions.find(q => q.stage === 'mob') : questions[0];
     if (!first) throw new RoomError(409, '雑魚戦の問題を準備してください。');
-    tx.create(roomRef.collection('turns').doc('0'), publicTurn(first, 0, now, secret.data()!.timeLimitSec));
+    tx.create(roomRef.collection('turns').doc('0'), publicTurn(first, 0, now, secret.data()!.timeLimitSec, battle));
     if (battle) tx.update(secret.ref, { askedIds: [first.id], missedIds: [] });
     tx.update(roomRef, { status: 'answering', currentTurn: 0,
       participantUids, questionCount: questions.length, ...(battle ? { battle } : {}) });
@@ -207,7 +208,7 @@ export async function advanceGame(uid: string, roomId: string, raw: unknown) {
       if (!question) throw new RoomError(409, data.generationComplete ? 'この段階の問題を補充してください。' : '次の問題を生成しています。');
       tx.update(db.doc(`roomSecrets/${roomId}`), { askedIds: [...new Set([...(state.secret.askedIds ?? []), question.id])] });
     }
-    tx.create(roomRef.collection('turns').doc(String(nextIndex)), publicTurn(question, nextIndex, now, state.secret.timeLimitSec));
+    tx.create(roomRef.collection('turns').doc(String(nextIndex)), publicTurn(question, nextIndex, now, state.secret.timeLimitSec, data.battle));
     tx.update(roomRef, { status: 'answering', currentTurn: nextIndex });
     return { changed: true, status: 'answering', currentTurn: nextIndex };
   });
