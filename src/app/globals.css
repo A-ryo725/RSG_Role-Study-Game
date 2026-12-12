@@ -261,3 +261,20 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-panorama-scroll { animation: none; }
 }
+
+/*
+ * ギルド学習作戦ボードの木枠（画像）。
+ * 角の飾り（画像の端から170px）はそのまま、辺と中だけを伸ばす（border-image の9分割）。
+ * 枠の太さは見た目だけで、中身の余白はパネル側の padding で決める。
+ */
+.guild-board-frame {
+  border: 0 solid transparent;
+  border-image-source: url('/images/board-wood-frame.webp');
+  border-image-slice: 170 fill;
+  border-image-width: 40px;
+  border-image-repeat: stretch;
+  filter: drop-shadow(0 6px 0 rgba(31, 17, 7, 0.55));
+}
+@media (min-width: 640px) {
+  .guild-board-frame { border-image-width: 48px; }
+}

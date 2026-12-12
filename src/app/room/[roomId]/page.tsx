@@ -54,6 +54,7 @@ import { SlashEffect } from '@/components/battle/SlashEffect';
 import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/enemyStageLayout';
 import { computeRevealSpace } from '@/components/battle/revealSpace';
 import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS } from '@/components/three/defeatTiming';
+import { helperItemText } from '@/lib/itemImages';
 
 const BattleDungeonScene = dynamic(
   () =>
@@ -1515,11 +1516,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     type="button"
                     disabled={disabled}
                     onClick={() => handleUseHelper(item.id)}
-                    title={item.name}
+                    title={helperItemText(item).name}
                     className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-100 px-1 py-1 text-[11px] font-black text-slate-900 hover:bg-amber-200 disabled:opacity-45 sm:px-2.5"
                   >
                     <Icon className="h-3.5 w-3.5" />
-                    <span className="hidden lg:inline">{item.name}</span>
+                    <span className="hidden lg:inline">{helperItemText(item).name}</span>
                     <span className="rounded bg-slate-900 px-1 text-[10px] text-white">
                       ×{item.owned}
                     </span>

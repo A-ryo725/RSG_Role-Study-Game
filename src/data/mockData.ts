@@ -24,8 +24,8 @@ export const INITIAL_PROFILE: UserProfile = {
 export const INITIAL_HELPER_ITEMS: HelperItem[] = [
   {
     id: 'item-cut2',
-    name: '2択カットの巻物',
-    description: 'バトル中、誤答の選択肢を2つまで消去します（サブお助け機能）',
+    name: '2択カットの鋏',
+    description: 'バトル中、誤答の選択肢を2つまで消去します',
     cost: 120,
     icon: '✂️',
     owned: 0,
