@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { gameRequest, RoomRequestError, subscribeToTurn } from '@/lib/firebase/rooms';
+import { gameRequest, RoomRequestError, subscribeToTurn, subscribeOnlineWallet } from '@/lib/firebase/rooms';
 import type { GameAction, LobbyMember, LobbyRoom, PublicTurn } from '@/lib/roomContracts';
 
 export function RoomTurnPanel({ room, members, uid }: { room: LobbyRoom; members: LobbyMember[]; uid: string }) {
@@ -11,9 +11,15 @@ export function RoomTurnPanel({ room, members, uid }: { room: LobbyRoom; members
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now());
   const [limit, setLimit] = useState(10);
+  const [onlinePoints, setOnlinePoints] = useState<number | null>(null);
   const advancing = useRef(false);
   const host = room.hostUid === uid;
   const emulator = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
+
+  useEffect(() => {
+    if (!room.battle) return;
+    return subscribeOnlineWallet(uid, setOnlinePoints, () => setError('オンライン獲得Ptを読み取れません。'));
+  }, [uid, !!room.battle]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
@@ -62,7 +68,12 @@ export function RoomTurnPanel({ room, members, uid }: { room: LobbyRoom; members
   const button = 'rounded-lg bg-amber-400 px-4 py-3 font-bold text-slate-950 disabled:opacity-40';
   return <section className="space-y-4 rounded-2xl border border-amber-700 bg-slate-900/95 p-6" aria-label="ターン同期">
     <h2 className="text-lg font-black">{room.status === 'finished' ? '全問題が終了しました' : 'ターン同期'}</h2>
-    <p className="text-sm text-amber-100/80">同期の確認用パネルです。HP・クリティカル・牧場への報酬は次の段階で接続します。</p>
+    {room.battle && <div className="space-y-2 rounded-lg bg-slate-800 p-4">
+      <p>味方HP {room.battle.teamHp} / 1000</p>
+      <p>{room.battle.enemy.kind === 'mob' ? `第${room.battle.enemy.floor}階の雑魚` : 'ボス'} · 体力 {room.battle.enemy.hp} / {room.battle.enemy.maxHp}</p>
+      <p>自分の最大連続正解 {room.battle.players[uid]?.maxCombo ?? 0}回 · オンライン獲得Pt {onlinePoints ?? '読込中'}</p>
+      {room.battle.outcome && <p role="status">{room.battle.outcome === 'victory' ? 'ステージクリア！' : '敗北'} · 今回の報酬 {room.battle.players[uid]?.earnedPoints ?? 0}Pt</p>}
+    </div>}
     {room.status === 'waiting' ? <>
       {host ? <div className="flex flex-wrap items-center gap-3">
         {emulator && !room.quizReady && <>
@@ -75,7 +86,7 @@ export function RoomTurnPanel({ room, members, uid }: { room: LobbyRoom; members
         <p className="w-full text-sm">{room.quizReady ? `${room.questionCount}問を準備済みです。開始後は途中参加できません。` : emulator ? 'ホストがサンプル問題を準備してください。' : 'オンライン問題生成との接続待ちです。サンプル問題はEmulatorでのみ使えます。'}</p>
       </div> : <p>ホストが準備・開始するのを待っています。</p>}
     </> : !turn || turn.index !== room.currentTurn ? <p role="status">現在の問題を読み込んでいます…</p> : <>
-      <p className="font-bold">第{turn.index + 1}問 / {room.questionCount}問 · {turn.question.stage === 'mob' ? '雑魚戦' : 'ボス戦'}</p>
+      <p className="font-bold">第{turn.index + 1}問 · {room.questionCount}問を準備済み · {turn.question.stage === 'mob' ? '雑魚戦' : 'ボス戦'}</p>
       <h3 className="text-xl font-bold">{turn.question.prompt}</h3>
       {turn.status === 'answering' ? <>
         <p role="timer">残り約{Math.max(0, Math.ceil((turn.deadlineAtMs - now) / 1000))}秒 · 回答済み{turn.answeredUids.length}/{members.length}人</p>
@@ -92,7 +103,11 @@ export function RoomTurnPanel({ room, members, uid }: { room: LobbyRoom; members
         <ul>{turn.result.answers.map((answer) => <li key={answer.uid}>{members.find((member) => member.uid === answer.uid)?.nickname ?? '参加者'}：
           {answer.choiceIndex === null ? '時間切れ' : answer.correct ? '正解' : '不正解'}
           {answer.elapsedMs !== null && `（${(answer.elapsedMs / 1000).toFixed(1)}秒）`}</li>)}</ul>
-        {room.status !== 'finished' && <p>結果を3秒表示してから次の問題へ進みます。</p>}
+        {room.status !== 'finished' && (room.battle ? <>
+          <button className={button} disabled={busy} onClick={() => void act('ready', { turnIndex: turn.index })}>次へ</button>
+          <p>次の問題まで約{Math.max(0, Math.ceil(((turn.advanceAtMs ?? now) - now) / 1000))}秒</p>
+          {!room.generationComplete && <p>追加問題を生成中です。</p>}
+        </> : <p>結果を3秒表示してから次の問題へ進みます。</p>)}
       </div>}
       {room.status !== 'finished' && <button className="text-sm text-amber-300 underline" disabled={busy} onClick={() => void advance()}>進行を確認</button>}
     </>}

@@ -2,7 +2,7 @@ import 'server-only';
 import { RoomError } from '../roomContracts';
 import type { QuizQuestion } from '@/types';
 
-export interface PreparedQuiz { questions: QuizQuestion[]; timeLimitSec: 10 | 15 | 20 }
+export interface PreparedQuiz { questions: QuizQuestion[]; timeLimitSec: 10 | 15 | 20; difficulty?: 'easy' | 'normal' | 'hard' }
 
 /** AIの出力も未信頼の入力。保存する属性を選び、Firestoreの文書上限内に収める。 */
 export function validatePreparedQuiz(questions: QuizQuestion[], timeLimitSec: unknown): PreparedQuiz {

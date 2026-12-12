@@ -56,6 +56,12 @@ VercelのAPI内でsetTimeoutを待たせる方式には依存しない。表示�
 
 ## ローカルでの確認
 
+### 実Firebaseで問題だけを読み取れない場合
+
+ルームと参加者一覧は表示されるのに「問題を読み取れません」と表示される場合は、Firebase ConsoleのFirestore Database → ルールで、`rooms/{roomId}/turns/{turnId}`と、その配下の本人用`answers/{uid}`の閲覧ルールが配置されているか確認する。Gitのpullだけでは実Firebaseのルールは更新されない。プロジェクト管理者がリポジトリの`firestore.rules`を配置し、画面を再読み込みする。
+
+2026-12-12、接続中の実プロジェクトで古いロビールールが残っていたため、バックアップ後にリポジトリのルールを配置した。実Firebaseで参加者の問題・本人回答はHTTP 200、非参加者・他人の回答・非公開正解はHTTP 403を確認した。別のFirebaseプロジェクトを使う場合も、そのプロジェクトへのルール配置が必要。
+
 ```powershell
 npm run typecheck
 npm run test:rooms:emulator

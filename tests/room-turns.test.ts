@@ -11,6 +11,7 @@ import { prepareDemoQuiz } from '../src/lib/server/turnService';
 import { handleMaterialRoom } from '../src/lib/server/materialRoom';
 import { parseRoomInvite } from '../src/lib/roomInvite';
 import { validatePreparedQuiz } from '../src/lib/server/preparedQuiz';
+import { handleRoomGeneration } from '../src/lib/server/roomGeneration';
 import type { RoomAction } from '../src/lib/roomContracts';
 
 const projectId = 'demo-slide-raid-room-test';
@@ -49,8 +50,137 @@ async function game(count = 2, start = true) {
   return { host, players, roomId, inviteToken };
 }
 const roomRef = (id: string) => getAdminServices().db.doc(`rooms/${id}`);
-const generated = { questions: [{ id: 'generated', pageNumber: 1, prompt: '生成した検証問題',
-  choices: ['正しい', '誤り'], correctIndex: 0, shortHint: '検証用ヒント', evidence: '非公開の検証用根拠', stage: 'boss' as const }], keyPoints: [], model: 'test-double' };
+
+async function onlineGame(existingHost?: Actor) {
+  const host = existingHost ?? await actor(), guest = await actor();
+  const created = await handleMaterialRoom(materialRequest(host, { difficulty: 'hard' }), async () => generated);
+  assert.equal(created.status, 201);
+  const body = await created.json();
+  assert.equal((await api(guest, 'join', { nickname: 'ゲスト', inviteToken: body.inviteToken }, body.roomId)).status, 200);
+  return { host, guest, roomId: body.roomId };
+}
+
+const batchGenerator = async (form: FormData) => ({ ...generated,
+  questions: Array.from({ length: Number(form.get('count')) }, (_, i) => ({ ...generated.questions[0],
+    id: String(i), prompt: `${form.get('stage')}-${String(form.get('excludePrompts')).length}-${i}`,
+    stage: form.get('stage') as 'mob' | 'boss' })) });
+
+test('オンライン鬼ルームは追加生成で40問になり、ホスト以外や同時生成を拒否する', async () => {
+  const game = await onlineGame();
+  assert.equal((await handleRoomGeneration(materialRequest(game.guest), game.roomId, batchGenerator)).status, 403);
+  let entered!: () => void, release!: () => void;
+  const waiting = new Promise<void>(resolve => { entered = resolve; });
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const first = handleRoomGeneration(materialRequest(game.host), game.roomId, async form => { entered(); await gate; return batchGenerator(form); });
+  await waiting;
+  assert.equal((await handleRoomGeneration(materialRequest(game.host), game.roomId, batchGenerator)).status, 409);
+  release();
+  assert.equal((await first).status, 200);
+  for (let i = 0; i < 2; i++) {
+    const response = await handleRoomGeneration(materialRequest(game.host), game.roomId, batchGenerator);
+    assert.equal(response.status, 200);
+    const value = await response.json();
+    assert.equal('questions' in value, false);
+  }
+  const secret = (await getAdminServices().db.doc(`roomSecrets/${game.roomId}`).get()).data()!;
+  assert.equal(secret.questions.length, 40);
+  assert.equal(secret.questions.filter((q: { stage: string }) => q.stage === 'boss').length, 10);
+  assert.equal((await roomRef(game.roomId).get()).data()!.generationComplete, true);
+  assert.equal((await handleRoomGeneration(materialRequest(game.host), game.roomId, batchGenerator)).status, 200);
+  assert.equal((await getAdminServices().db.doc(`roomSecrets/${game.roomId}`).get()).data()!.questions.length, 40);
+});
+
+test('新ルールは個人コンボと敵体力を同期し、全員の次へで進み、ボス用生成を待つ', async () => {
+  const game = await onlineGame();
+  assert.equal((await api(game.host, 'start', {}, game.roomId)).status, 200);
+  assert.equal((await api(game.host, 'answer', { turnIndex: 0, choiceIndex: 0 }, game.roomId)).status, 200);
+  assert.equal((await api(game.guest, 'answer', { turnIndex: 0, choiceIndex: 0 }, game.roomId)).status, 200);
+  const room = (await roomRef(game.roomId).get()).data()!;
+  assert.equal(room.battle.enemy.hp, 2);
+  assert.equal(room.battle.players[game.host.uid].maxCombo, 1);
+  assert.equal(room.battle.teamHp, 1000);
+  assert.equal((await api(game.host, 'advance', { turnIndex: 0 }, game.roomId)).status, 409);
+  for (const user of [game.host, game.guest]) assert.equal((await api(user, 'ready', { turnIndex: 0 }, game.roomId)).status, 200);
+  // 次の敵がボスで、ボス問題が未生成なら雑魚用を流用しない。
+  await roomRef(game.roomId).update({ 'battle.enemy': { kind: 'boss', floor: 10, hp: 5, maxHp: 5 } });
+  assert.equal((await api(game.host, 'advance', { turnIndex: 0 }, game.roomId)).status, 409);
+  assert.equal((await roomRef(game.roomId).get()).data()!.currentTurn, 0);
+});
+
+async function finalBattle(outcome: 'victory' | 'defeat', existingHost?: Actor) {
+  const game = await onlineGame(existingHost);
+  assert.equal((await api(game.host, 'start', {}, game.roomId)).status, 200);
+  const room = (await roomRef(game.roomId).get()).data()!;
+  const battle = room.battle;
+  battle.enemy = { kind: 'boss', floor: 10, hp: 1, maxHp: 5 };
+  battle.teamHp = outcome === 'defeat' ? 100 : 1000;
+  for (const user of [game.host, game.guest]) battle.players[user.uid] = { combo: 4, maxCombo: 4, correctCount: 4, earnedPoints: 0 };
+  // 終端境界の検証用に、Admin SDKでボス最終一撃の状態を用意する。
+  await roomRef(game.roomId).update({ battle });
+  const secretRef = getAdminServices().db.doc(`roomSecrets/${game.roomId}`);
+  const secret = (await secretRef.get()).data()!;
+  secret.questions[0].stage = 'boss';
+  await secretRef.update({ questions: secret.questions });
+  await turnRef(game.roomId).update({ 'question.stage': 'boss' });
+  const choiceIndex = outcome === 'victory' ? 0 : 1;
+  const answers = await Promise.all([game.host, game.guest].map(user => api(user, 'answer', { turnIndex: 0, choiceIndex }, game.roomId)));
+  assert.ok(answers.every(response => response.status === 200));
+  return { ...game, choiceIndex };
+}
+
+test('勝利時の最高コンボ報酬は一度だけ加算し、再送・再接続相当の操作で重複しない', async () => {
+  const game = await finalBattle('victory');
+  const db = getAdminServices().db;
+  const ref = db.doc(`onlineWallets/${game.host.uid}`);
+  const receipt = ref.collection('rewards').doc(game.roomId);
+  assert.equal((await ref.get()).data()!.points, 375); // 150 + 5正解×35 + 最大5コンボ×10
+  assert.equal((await receipt.get()).data()!.maxCombo, 5);
+  for (let i = 0; i < 3; i++) {
+    await api(game.host, 'answer', { turnIndex: 0, choiceIndex: game.choiceIndex }, game.roomId);
+    await api(game.guest, 'advance', { turnIndex: 0 }, game.roomId);
+  }
+  assert.equal((await ref.get()).data()!.points, 375);
+  assert.equal((await ref.collection('rewards').get()).size, 1);
+  assert.equal((await clientRead(`onlineWallets/${game.host.uid}`, game.host)).status, 200);
+  assert.equal((await clientRead(`onlineWallets/${game.host.uid}`, game.guest)).status, 403);
+  const write = await fetch(`http://127.0.0.1:8080/v1/projects/${projectId}/databases/(default)/documents/onlineWallets/${game.host.uid}`, {
+    method: 'PATCH', headers: { Authorization: `Bearer ${game.host.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { points: { integerValue: '999999' } } }),
+  });
+  assert.equal(write.status, 403);
+});
+
+test('敗北時はコンボ追加報酬を付与しない', async () => {
+  const game = await finalBattle('defeat');
+  const battle = (await roomRef(game.roomId).get()).data()!.battle;
+  assert.equal(battle.outcome, 'defeat');
+  assert.equal(battle.players[game.host.uid].maxCombo, 4);
+  assert.equal((await getAdminServices().db.doc(`onlineWallets/${game.host.uid}`).get()).data()!.points, 40);
+});
+
+test('同じ参加者が別ルームで同時クリアしても残高の加算を失わない', async () => {
+  const host = await actor();
+  await Promise.all([finalBattle('victory', host), finalBattle('victory', host)]);
+  const wallet = getAdminServices().db.doc(`onlineWallets/${host.uid}`);
+  assert.equal((await wallet.get()).data()!.points, 750);
+  assert.equal((await wallet.collection('rewards').get()).size, 2);
+});
+
+test('不完全な追加生成は保存せず、生成ロックを解除して再試行できる', async () => {
+  const game = await onlineGame();
+  const failed = await handleRoomGeneration(materialRequest(game.host), game.roomId, async form => {
+    const result = await batchGenerator(form);
+    return { ...result, questions: result.questions.slice(0, 1) };
+  });
+  assert.equal(failed.status, 502);
+  const ref = getAdminServices().db.doc(`roomSecrets/${game.roomId}`);
+  assert.equal((await ref.get()).data()!.questions.length, 10);
+  assert.equal((await ref.get()).data()!.generationLease, null);
+  assert.equal((await handleRoomGeneration(materialRequest(game.host), game.roomId, batchGenerator)).status, 200);
+  assert.equal((await ref.get()).data()!.questions.length, 20);
+});
+const generated = { questions: Array.from({ length: 10 }, (_, i) => ({ id: String(i), pageNumber: 1, prompt: `生成した検証問題${i}`,
+  choices: ['正しい', '誤り'], correctIndex: 0, shortHint: '検証用ヒント', evidence: '非公開の検証用根拠', stage: 'mob' as const })), keyPoints: [], model: 'test-double' };
 function materialRequest(user?: Actor, changes: Record<string, string> = {}) {
   const form = new FormData();
   const fields = { lectureTitle: '生成問題の同期', nickname: 'ホスト', difficulty: 'easy', format: 'ox',
@@ -79,7 +209,7 @@ test('資料生成の結果は非公開保存し、招待参加から同期問�
   assert.equal((await api(host, 'answer', { turnIndex: 0, choiceIndex: 0 }, body.roomId)).status, 200);
   assert.equal((await api(guest, 'answer', { turnIndex: 0, choiceIndex: 1 }, body.roomId)).status, 200);
   assert.equal((await turnRef(body.roomId).get()).data()!.result.correctCount, 1);
-  assert.equal((await roomRef(body.roomId).get()).data()!.status, 'finished');
+  assert.equal((await roomRef(body.roomId).get()).data()!.status, 'result');
 });
 
 test('未認証・不正設定・上限超過ではAIを呼ばない', async () => {
@@ -231,7 +361,11 @@ test('時間切れでは未回答を不正解として確定し、遅れた回�
   await turnRef(created.roomId).update({ deadlineAt: Timestamp.fromMillis(Date.now() - 1000) });
   assert.equal((await api(created.players[1], 'answer', { turnIndex: 0, choiceIndex: 2 }, created.roomId)).status, 409);
   const closes = await Promise.all(created.players.map((user) => api(user, 'advance', { turnIndex: 0 }, created.roomId)));
-  assert.equal(closes.filter((response) => response.status === 200).length, 1);
+  assert.ok(closes.every((response) => response.status === 200 || response.status === 409));
+  const results = await Promise.all(closes.map((response) => response.json()));
+  // DB再試行が結果表示の3秒を超えると、別の要求が次問へ進めても正常。
+  // HTTP成功数ではなく、この問の集計が一度だけ確定したことを確認する。
+  assert.equal(results.filter((result) => result.changed && result.status === 'result' && result.currentTurn === 0).length, 1);
   const turn = (await turnRef(created.roomId).get()).data()!;
   assert.equal(turn.result.correctCount, 1);
   const missing = turn.result.answers.find((answer: { uid: string }) => answer.uid === created.players[1].uid);

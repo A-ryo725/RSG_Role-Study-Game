@@ -2,6 +2,11 @@ import 'server-only';
 import { Timestamp, type DocumentData, type Transaction } from 'firebase-admin/firestore';
 import { getAdminServices } from './firebaseAdmin';
 import { ROOM_CAPACITY, RoomError, type TurnResult, validateFields, validateRoomId } from '../roomContracts';
+import { createOnlineBattle, nextOnlineQuestion, settleOnlineBattle } from './onlineBattle';
+import type { OnlineBattle } from '../roomContracts';
+import type { QuizQuestion } from '@/types';
+import { getAdvanceDeadlineMs, shouldAdvance } from '../battle/advance';
+import { updateMissedQueue } from '../battle/questionQueue';
 
 // サーバー内の問題型。正解・根拠を含むのでクライアントの型と分離する。
 interface PrivateQuestion {
@@ -53,7 +58,7 @@ function summarize(question: PrivateQuestion, uids: string[], answers: Map<strin
 }
 
 function turnIndex(raw: unknown) {
-  if (!Number.isInteger(raw) || (raw as number) < 0 || (raw as number) > 99) throw new RoomError(400, 'ターン番号を確認してください。');
+  if (!Number.isInteger(raw) || (raw as number) < 0 || (raw as number) > 9999) throw new RoomError(400, 'ターン番号を確認してください。');
   return raw as number;
 }
 
@@ -87,9 +92,14 @@ export async function startGame(uid: string, roomId: string, raw: unknown) {
     if (!data.quizReady || !questions?.length) throw new RoomError(409, '先に問題を準備してください。');
     if (!members.size || members.size > ROOM_CAPACITY) throw new RoomError(409, '参加人数を確認してください。');
     const now = Timestamp.now();
-    tx.create(roomRef.collection('turns').doc('0'), publicTurn(questions[0], 0, now, secret.data()!.timeLimitSec));
+    const participantUids = members.docs.map(member => member.id);
+    const battle = data.battleVersion === 2 ? createOnlineBattle(data.difficulty, participantUids) : null;
+    const first = battle ? questions.find(q => q.stage === 'mob') : questions[0];
+    if (!first) throw new RoomError(409, '雑魚戦の問題を準備してください。');
+    tx.create(roomRef.collection('turns').doc('0'), publicTurn(first, 0, now, secret.data()!.timeLimitSec));
+    if (battle) tx.update(secret.ref, { askedIds: [first.id], missedIds: [] });
     tx.update(roomRef, { status: 'answering', currentTurn: 0,
-      participantUids: members.docs.map((member) => member.id), questionCount: questions.length });
+      participantUids, questionCount: questions.length, ...(battle ? { battle } : {}) });
     return { changed: true, status: 'answering', currentTurn: 0 };
   });
 }
@@ -106,17 +116,38 @@ async function loadTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentRefe
   if (!turn.exists) throw new RoomError(409, 'このターンはまだ始まっていません。');
   const answerMap = new Map<string, DocumentData>();
   answers.forEach((answer, i) => { if (answer.exists) answerMap.set(uids[i], answer.data()!); });
-  return { ref, turn: turn.data()!, secret: secret.data()!, uids, answers: answerMap };
+  const wallets = data.battle ? await Promise.all(uids.map(async uid => {
+    const wallet = db.collection('onlineWallets').doc(uid);
+    const receipt = wallet.collection('rewards').doc(roomRef.id);
+    return { uid, wallet, receipt, balance: (await tx.get(wallet)).data()?.points ?? 0, granted: (await tx.get(receipt)).exists };
+  })) : [];
+  return { ref, turn: turn.data()!, secret: secret.data()!, uids, answers: answerMap, wallets };
 }
 
 function finishTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentReference, data: DocumentData,
   state: Awaited<ReturnType<typeof loadTurn>>, now: Timestamp) {
-  const question = state.secret.questions[state.turn.index] as PrivateQuestion;
-  const final = state.turn.index === state.secret.questions.length - 1;
+  const question = (data.battle ? state.secret.questions.find((q: PrivateQuestion) => q.id === state.turn.question.id)
+    : state.secret.questions[state.turn.index]) as PrivateQuestion;
+  const result = summarize(question, state.uids, state.answers);
+  const battle = data.battle ? settleOnlineBattle(data.battle, result, state.secret.timeLimitSec) : null;
+  const final = battle ? battle.outcome !== null : state.turn.index === state.secret.questions.length - 1;
+  if (battle) {
+    const missedIds = state.secret.missedIds ?? [];
+    const missed = updateMissedQueue(missedIds, question.id, {
+      missed: result.correctCount < result.totalCount, fromMissed: missedIds.includes(question.id) });
+    tx.update(getAdminServices().db.doc(`roomSecrets/${roomRef.id}`), { missedIds: missed });
+    if (final) for (const wallet of state.wallets) {
+      if (wallet.granted) continue;
+      const player = battle.players[wallet.uid];
+      tx.create(wallet.receipt, { roomId: roomRef.id, points: player.earnedPoints,
+        maxCombo: player.maxCombo, outcome: battle.outcome, grantedAt: now });
+      tx.set(wallet.wallet, { points: wallet.balance + player.earnedPoints, updatedAt: now }, { merge: true });
+    }
+  }
   tx.update(state.ref, { status: 'result', closedAt: now,
-    advanceAt: Timestamp.fromMillis(now.toMillis() + REVEAL_MS), answeredUids: [...state.answers.keys()],
-    result: summarize(question, state.uids, state.answers) });
-  tx.update(roomRef, { status: final ? 'finished' : 'result' });
+    advanceAt: Timestamp.fromMillis(now.toMillis() + (battle ? 30_000 : REVEAL_MS)),
+    readyUids: [], firstReadyAt: null, answeredUids: [...state.answers.keys()], result });
+  tx.update(roomRef, { status: final ? 'finished' : 'result', ...(battle ? { battle } : {}) });
   return { changed: true, status: final ? 'finished' : 'result', currentTurn: data.currentTurn };
 }
 
@@ -163,10 +194,39 @@ export async function advanceGame(uid: string, roomId: string, raw: unknown) {
       if (now.toMillis() < state.turn.deadlineAt.toMillis()) throw new RoomError(409, '回答の受付中です。');
       return finishTurn(tx, roomRef, data, state, now);
     }
-    if (data.status !== 'result' || now.toMillis() < state.turn.advanceAt.toMillis()) throw new RoomError(409, '結果の表示中です。');
+    if (data.battle) {
+      if (data.status !== 'result' || !shouldAdvance({ readyCount: state.turn.readyUids?.length ?? 0,
+        playerCount: state.uids.length, nowMs: now.toMillis(), revealAtMs: state.turn.closedAt.toMillis(),
+        firstReadyAtMs: state.turn.firstReadyAt?.toMillis() ?? null })) throw new RoomError(409, '結果の表示中です。');
+    } else if (data.status !== 'result' || now.toMillis() < state.turn.advanceAt.toMillis()) throw new RoomError(409, '結果の表示中です。');
     const nextIndex = index + 1;
-    tx.create(roomRef.collection('turns').doc(String(nextIndex)), publicTurn(state.secret.questions[nextIndex], nextIndex, now, state.secret.timeLimitSec));
+    let question = state.secret.questions[nextIndex];
+    if (data.battle) {
+      question = nextOnlineQuestion(state.secret.questions as QuizQuestion[], (data.battle as OnlineBattle).enemy.kind,
+        state.secret.askedIds ?? [], state.secret.missedIds ?? []);
+      if (!question) throw new RoomError(409, data.generationComplete ? 'この段階の問題を補充してください。' : '次の問題を生成しています。');
+      tx.update(db.doc(`roomSecrets/${roomId}`), { askedIds: [...new Set([...(state.secret.askedIds ?? []), question.id])] });
+    }
+    tx.create(roomRef.collection('turns').doc(String(nextIndex)), publicTurn(question, nextIndex, now, state.secret.timeLimitSec));
     tx.update(roomRef, { status: 'answering', currentTurn: nextIndex });
     return { changed: true, status: 'answering', currentTurn: nextIndex };
+  });
+}
+
+export async function readyForNext(uid: string, roomId: string, raw: unknown) {
+  const index = turnIndex(validateFields(raw, ['turnIndex']).turnIndex);
+  const { db } = getAdminServices();
+  return db.runTransaction(async tx => {
+    const { roomRef, data } = await loadMemberRoom(tx, uid, roomId);
+    if (!data.participantUids?.includes(uid)) throw new RoomError(403, '参加権限がありません。');
+    if (!data.battle || data.status !== 'result' || data.currentTurn !== index) throw new RoomError(409, '結果表示中に操作してください。');
+    const ref = roomRef.collection('turns').doc(String(index));
+    const turn = (await tx.get(ref)).data()!;
+    const readyUids = [...new Set<string>([...(turn.readyUids ?? []), uid])];
+    const firstReadyAt = turn.firstReadyAt ?? Timestamp.now();
+    const deadline = readyUids.length === data.participantUids.length ? Date.now()
+      : getAdvanceDeadlineMs(turn.closedAt.toMillis(), firstReadyAt.toMillis());
+    tx.update(ref, { readyUids, firstReadyAt, advanceAt: Timestamp.fromMillis(deadline) });
+    return { ready: true };
   });
 }

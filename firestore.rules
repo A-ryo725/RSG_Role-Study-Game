@@ -25,6 +25,16 @@ service cloud.firestore {
         && request.time < get(/databases/$(database)/documents/rooms/$(roomId)).data.expiresAt;
     }
 
+    // オンライン獲得Ptとルーム別の付与記録は、サーバーだけが確定する。
+    match /onlineWallets/{uid} {
+      allow get: if isOwner(uid);
+      allow list, write: if false;
+      match /rewards/{roomId} {
+        allow get: if isOwner(uid);
+        allow list, write: if false;
+      }
+    }
+
     match /rooms/{roomId} {
       allow get: if isRoomMember(roomId);
       allow list, write: if false;

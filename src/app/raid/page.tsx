@@ -31,7 +31,7 @@ import { generateAllQuestions, QuizGenerationError } from '@/lib/quizBatchGenera
 
 import { getFirebaseClient } from '@/lib/firebase/client';
 import { getSessionIdToken, resetDemoSession } from '@/lib/firebase/auth';
-import { createOnlineRoom } from '@/lib/firebase/rooms';
+import { createOnlineRoom, generateOnlineBatch, RoomRequestError } from '@/lib/firebase/rooms';
 import { parseRoomInvite } from '@/lib/roomInvite';
 import { OnlineRoomPanel } from '@/components/OnlineRoomPanel';
 
@@ -90,6 +90,36 @@ export default function RaidCreatePage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [activeRoom, setActiveRoom] = useState<{ roomId: string; inviteToken?: string } | null>(null);
+  const generationSource = useRef<{ roomId: string; form: FormData } | null>(null);
+  const generationRunning = useRef(false);
+  const [generationError, setGenerationError] = useState('');
+  const [fillingQuestions, setFillingQuestions] = useState(false);
+
+  async function fillOnlineQuestions() {
+    const source = generationSource.current;
+    if (!source || generationRunning.current) return;
+    generationRunning.current = true;
+    setFillingQuestions(true); setGenerationError('');
+    try {
+      for (let batch = 0; batch < 4; batch++) {
+        let complete = false;
+        for (let retry = 0; ; retry++) {
+          try {
+            complete = (await generateOnlineBatch(source.roomId, source.form)).complete;
+            break;
+          } catch (error) {
+            if (error instanceof RoomRequestError && error.status === 410) return;
+            if (retry >= 2 || (error instanceof RoomRequestError && ![409, 429, 502, 503, 504].includes(error.status))) throw error;
+            await new Promise(resolve => setTimeout(resolve, 12_000));
+          }
+        }
+        if (complete) { generationSource.current = null; return; }
+      }
+      throw new Error('追加生成が完了しませんでした。再試行してください。');
+    } catch (error) {
+      setGenerationError(error instanceof Error ? error.message : '追加生成に失敗しました。');
+    } finally { generationRunning.current = false; setFillingQuestions(false); }
+  }
   const [tab, setTab] = useState<'create' | 'join'>('create');
   const [dragging, setDragging] = useState(false);
   const [attachedMaterials, setAttachedMaterials] = useState<AttachedMaterial[]>([]);
@@ -456,6 +486,8 @@ export default function RaidCreatePage() {
       }
 
       showRoom(data.roomId, data.inviteToken);
+      generationSource.current = { roomId: data.roomId, form: formData };
+      void fillOnlineQuestions();
       playSfx('correct', soundEnabled);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
@@ -1026,7 +1058,26 @@ export default function RaidCreatePage() {
                     key={activeRoom.roomId}
                     roomId={activeRoom.roomId}
                     inviteToken={activeRoom.inviteToken}
+                    generationBusy={fillingQuestions}
+                    onResumeGeneration={() => {
+                      if (generationSource.current?.roomId !== activeRoom.roomId) {
+                        if (!materialText.trim() && visionMaterials.length === 0) {
+                          setGenerationError('左側で同じ講義資料を選んでから、追加生成を再開してください。');
+                          return;
+                        }
+                        const form = new FormData();
+                        form.set('materialText', materialText);
+                        for (const material of visionMaterials) form.append('files', material.file);
+                        generationSource.current = { roomId: activeRoom.roomId, form };
+                      }
+                      void fillOnlineQuestions();
+                    }}
                   />
+                  {fillingQuestions && <p role="status" className="text-sm text-amber-200">残りの問題を生成しています。準備済みの問題から開始できます。</p>}
+                  {generationError && <div role="alert" className="space-y-2 text-sm text-rose-200">
+                    <p>{generationError}</p>
+                    {generationSource.current && <button type="button" className="rpg-btn-gold px-3 py-2" onClick={() => void fillOnlineQuestions()}>追加生成を再試行</button>}
+                  </div>}
                   <button
                     type="button"
                     className="text-sm font-bold text-amber-200 underline"
