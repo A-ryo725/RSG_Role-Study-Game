@@ -565,7 +565,7 @@ function HomePageContent() {
               <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-2.5">
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="text-xs font-black text-[#2d1807]">
-                    科目別・記憶定着度（弱点克服率）
+                    科目別・記憶定着度
                   </span>
                   {monsters.length > 0 && (
                     <span className="text-[10px] font-bold text-[#694322]">
