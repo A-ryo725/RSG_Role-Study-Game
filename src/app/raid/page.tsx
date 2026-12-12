@@ -598,7 +598,7 @@ export default function RaidCreatePage() {
                 レイド出撃準備（PDF / PPTX / PNG・グループ編成）
               </h1>
               <p className="truncate text-[11px] font-bold text-amber-200/80">
-                魔導書（講義PDF・PowerPoint・画像）をセットして仲間と合流し、ダンジョンの単位ボスへ突入しよう！
+                講義資料をセットして仲間と合流し、ダンジョンの単位ボスへ突入しよう！
               </p>
             </div>
           </div>
