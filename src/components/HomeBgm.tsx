@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { loopPointsToSeconds } from '@/lib/bgmLoop';
+import { useAudioVolumes } from '@/lib/audioSettings';
 
 // 曲：「道なりに」 制作：音楽の卵（http://ontama-m.com/）
 // Ogg を再生できない古い Safari 向けに AAC（m4a）も用意している
@@ -10,8 +11,9 @@ const BGM_SOURCES = ['/audio/bgm-home-michinarini.ogg', '/audio/bgm-home-michina
 const LOOP_START_SAMPLE = 1253805;
 const LOOP_LENGTH_SAMPLE = 3072599;
 const LOOP_SAMPLE_RATE = 44100;
-// 音量（0〜1）と、鳴らし始め・止めるときのフェード時間
-export const HOME_BGM_VOLUME = 0.35;
+// 設定の「BGMの大きさ」100 のときの音量（0〜1）。既定の 50 で 0.35 になる
+export const HOME_BGM_MAX_GAIN = 0.7;
+// 鳴らし始め・止めるときのフェード時間
 const BGM_FADE_SEC = 0.6;
 
 async function loadBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
@@ -37,6 +39,10 @@ export function HomeBgm({ enabled }: { enabled: boolean }) {
   const gainRef = useRef<GainNode | null>(null);
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
+  const { bgm } = useAudioVolumes();
+  const targetGain = HOME_BGM_MAX_GAIN * (bgm / 100);
+  const targetGainRef = useRef(targetGain);
+  targetGainRef.current = targetGain;
 
   // 読み込み・再生・後片付け（画面を離れたら止める）
   useEffect(() => {
@@ -79,7 +85,7 @@ export function HomeBgm({ enabled }: { enabled: boolean }) {
       source.connect(gain);
       source.start();
       if (enabledRef.current) {
-        fadeTo(HOME_BGM_VOLUME);
+        fadeTo(targetGainRef.current);
         ctx.resume().catch(() => {});
       } else {
         ctx.suspend().catch(() => {});
@@ -101,7 +107,7 @@ export function HomeBgm({ enabled }: { enabled: boolean }) {
     };
   }, []);
 
-  // 音ON/OFF の切り替え
+  // 音ON/OFF の切り替え・BGM の大きさの変更
   useEffect(() => {
     const ctx = ctxRef.current;
     const gain = gainRef.current;
@@ -111,14 +117,14 @@ export function HomeBgm({ enabled }: { enabled: boolean }) {
     gain.gain.setValueAtTime(gain.gain.value, now);
     if (enabled) {
       ctx.resume().catch(() => {});
-      gain.gain.linearRampToValueAtTime(HOME_BGM_VOLUME, now + BGM_FADE_SEC);
+      gain.gain.linearRampToValueAtTime(targetGain, now + BGM_FADE_SEC);
     } else {
       gain.gain.linearRampToValueAtTime(0, now + BGM_FADE_SEC);
       window.setTimeout(() => {
         if (!enabledRef.current && ctx.state === 'running') ctx.suspend().catch(() => {});
       }, BGM_FADE_SEC * 1000);
     }
-  }, [enabled]);
+  }, [enabled, targetGain]);
 
   return null;
 }

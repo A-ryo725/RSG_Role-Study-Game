@@ -9,8 +9,7 @@ import {
   Backpack,
   BookOpen,
   CalendarDays,
-  Check,
-  Edit3,
+  Settings,
   Flame,
   Plus,
   Save,
@@ -26,6 +25,7 @@ import { playSfx } from '@/lib/sound';
 import { AuthForm } from '@/components/AuthForm';
 import { PanoramaBackground } from '@/components/PanoramaBackground';
 import { HomeBgm } from '@/components/HomeBgm';
+import { setAudioVolume, useAudioVolumes } from '@/lib/audioSettings';
 import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
 import { RanchMonster } from '@/types';
 
@@ -118,6 +118,7 @@ function HomePageContent() {
     firebaseEnabled,
     authBusy,
     updateNickname,
+    logout,
     helperItems,
     buyHelperItem,
     monsters,
@@ -129,9 +130,7 @@ function HomePageContent() {
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
   }, []);
 
-  const [editing, setEditing] = useState(false);
-  const [draftName, setDraftName] = useState(profile.nickname);
-  const [activeModal, setActiveModal] = useState<'shop' | 'save' | 'exams' | null>(
+  const [activeModal, setActiveModal] = useState<'shop' | 'save' | 'exams' | 'settings' | null>(
     () => (modalParam === 'shop' ? 'shop' : null)
   );
   const [purchaseToast, setPurchaseToast] = useState<string | null>(null);
@@ -226,22 +225,37 @@ function HomePageContent() {
     }
   };
 
-  const [nameError, setNameError] = useState<string | null>(null);
-
   const rampageMonsters = monsters.filter((m) => m.state === 'rampage');
   const goneMonsters = monsters.filter((m) => m.state === 'gone');
   const hasAlert = rampageMonsters.length > 0 || goneMonsters.length > 0;
 
-  const handleSaveName = async (e: React.FormEvent) => {
+  // 設定画面：名前変更（入力中の値）とログアウト
+  const audioVolumes = useAudioVolumes();
+  const [settingsName, setSettingsName] = useState(profile.nickname);
+  const [settingsNameMessage, setSettingsNameMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const openSettings = () => {
+    playSfx('click', soundEnabled);
+    setSettingsName(profile.nickname);
+    setSettingsNameMessage(null);
+    setActiveModal('settings');
+  };
+  const handleSettingsSaveName = async (e: React.FormEvent) => {
     e.preventDefault();
-    const result = await updateNickname(draftName);
+    const result = await updateNickname(settingsName);
     if (!result.ok) {
-      setNameError(result.error || '名前を変更できませんでした。');
+      setSettingsNameMessage({ ok: false, text: result.error || '名前を変更できませんでした。' });
       return;
     }
-    setNameError(null);
-    setEditing(false);
+    setSettingsNameMessage({ ok: true, text: '名前を変更しました。' });
     playSfx('correct', soundEnabled);
+  };
+  const handleSettingsLogout = async () => {
+    playSfx('click', soundEnabled);
+    const result = await logout();
+    if (result.ok) {
+      setActiveModal(null);
+      router.push('/');
+    }
   };
 
   const handleBuy = (itemId: string, itemName: string) => {
@@ -316,45 +330,20 @@ function HomePageContent() {
                 )}
               </div>
 
-              {editing ? (
-                <form onSubmit={handleSaveName} className="mt-1 flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
-                    maxLength={16}
-                    className="w-36 rounded-lg border-2 border-[#f0c96d] bg-[#fffaf0] px-2 py-0.5 text-xs font-black text-[#2d1807] outline-none"
-                    autoFocus
-                  />
-                  <button
-                    type="submit"
-                    disabled={authBusy}
-                    className="rpg-btn-gold flex items-center gap-0.5 px-2 py-0.5 text-[11px] font-black"
-                  >
-                    <Check className="h-3 w-3" />
-                    保存
-                  </button>
-                </form>
-              ) : (
-                <div className="mt-0.5 flex items-center gap-2">
-                  <h1 className="truncate text-base font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
-                    {profile.nickname}
-                  </h1>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDraftName(profile.nickname);
-                      setEditing(true);
-                    }}
-                    className="rounded-md border border-[#b9934c] bg-[#4a2c14] px-1.5 py-0.5 text-[10px] font-black text-amber-200 hover:bg-[#613b1c]"
-                    title="ニックネーム変更"
-                  >
-                    <Edit3 className="inline h-3 w-3" />
-                  </button>
-                </div>
-              )}
-              {nameError && <p role="alert" className="mt-1 text-xs font-bold text-rose-200">{nameError}</p>}
+              <h1 className="mt-0.5 truncate text-base font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+                {profile.nickname}
+              </h1>
             </div>
+            {/* 設定（BGM・効果音の大きさ、名前変更、ログアウト） */}
+            <button
+              type="button"
+              onClick={openSettings}
+              className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#f0c96d] bg-[#4a2c14] text-amber-200 shadow-[0_2px_0_#1c0f05] transition-transform hover:-translate-y-0.5 hover:bg-[#613b1c]"
+              title="設定"
+              aria-label="設定"
+            >
+              <Settings className="h-5 w-5" />
+            </button>
           </div>
 
           {/* 垂れ幕風戦績ステータス */}
@@ -806,6 +795,117 @@ function HomePageContent() {
                   : 'ニックネームと合言葉を決めると、現在の牧場・ポイントをこのブラウザ内に保存できます。'}
               </p>
               <AuthForm upgrade onSuccess={() => setActiveModal(null)} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================= */}
+      {/* 設定：BGM・効果音の大きさ、名前変更、ログアウト */}
+      {/* ========================================= */}
+      {activeModal === 'settings' && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="設定"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+          onClick={() => setActiveModal(null)}
+        >
+          <div className="rpg-wood-panel w-full max-w-md p-3" onClick={(e) => e.stopPropagation()}>
+            <div className="rpg-parchment max-h-[85dvh] space-y-4 overflow-y-auto p-5 text-[#2d1807]">
+              <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-2">
+                <h2 className="text-lg font-black">設定</h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveModal(null)}
+                  className="rounded-lg border-2 border-[#4a2c14] bg-white p-1"
+                  aria-label="閉じる"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* 音量 */}
+              <section className="space-y-3">
+                <h3 className="text-sm font-black text-[#8f1d1d]">音量</h3>
+                {!soundEnabled && (
+                  <p className="text-[11px] font-bold text-[#694322]">
+                    いまは「音OFF」です。画面上の「音ON」を押すと鳴ります。
+                  </p>
+                )}
+                {([
+                  { kind: 'bgm', label: 'BGM' },
+                  { kind: 'sfx', label: '効果音' },
+                ] as const).map(({ kind, label }) => (
+                  <label key={kind} className="block">
+                    <div className="flex items-center justify-between text-xs font-black">
+                      <span>{label}</span>
+                      <span className="tabular-nums">{audioVolumes[kind]}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={audioVolumes[kind]}
+                      onChange={(e) => setAudioVolume(kind, Number(e.target.value))}
+                      // 効果音はつまみを離したときに試し音を鳴らす
+                      onPointerUp={() => kind === 'sfx' && playSfx('click', soundEnabled)}
+                      onKeyUp={() => kind === 'sfx' && playSfx('click', soundEnabled)}
+                      className="mt-1 w-full accent-[#b45309]"
+                      aria-label={`${label}の大きさ`}
+                    />
+                  </label>
+                ))}
+              </section>
+
+              {/* 名前変更 */}
+              <section className="space-y-2 border-t-2 border-[#c5a467] pt-3">
+                <h3 className="text-sm font-black text-[#8f1d1d]">名前変更</h3>
+                <form onSubmit={handleSettingsSaveName} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={settingsName}
+                    onChange={(e) => setSettingsName(e.target.value)}
+                    maxLength={16}
+                    className="min-w-0 flex-1 rounded-lg border-2 border-[#7c4d21] bg-white px-2 py-1.5 text-sm font-black outline-none focus:border-[#b45309]"
+                    aria-label="新しい名前"
+                  />
+                  <button
+                    type="submit"
+                    disabled={authBusy || !settingsName.trim() || settingsName === profile.nickname}
+                    className="rpg-btn-gold shrink-0 px-3 py-1.5 text-xs font-black disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    変更
+                  </button>
+                </form>
+                {settingsNameMessage && (
+                  <p
+                    role={settingsNameMessage.ok ? 'status' : 'alert'}
+                    className={`text-xs font-bold ${settingsNameMessage.ok ? 'text-emerald-800' : 'text-rose-700'}`}
+                  >
+                    {settingsNameMessage.text}
+                  </p>
+                )}
+              </section>
+
+              {/* ログアウト */}
+              <section className="space-y-2 border-t-2 border-[#c5a467] pt-3">
+                <h3 className="text-sm font-black text-[#8f1d1d]">ログアウト</h3>
+                {authMode === 'guest' && (
+                  <p className="text-[11px] font-bold text-[#694322]">
+                    ゲストのままログアウトすると、牧場やポイントは消えます。残したいときは先に「未保存(ゲスト)」から保存してください。
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => void handleSettingsLogout()}
+                  className="rpg-btn-crimson w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  ログアウト
+                </button>
+              </section>
             </div>
           </div>
         </div>

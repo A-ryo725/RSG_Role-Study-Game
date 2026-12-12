@@ -1,4 +1,5 @@
 // Web Audio API を用いた軽量効果音（外部ファイル不要）
+import { getAudioVolumes } from './audioSettings';
 
 let audioCtx: AudioContext | null = null;
 
@@ -23,6 +24,9 @@ function playTone(
   gainValue = 0.12,
   delay = 0
 ) {
+  // 設定画面の「効果音の大きさ」（0〜100）を掛ける
+  const volume = getAudioVolumes().sfx / 100;
+  if (volume <= 0) return;
   const ctx = getCtx();
   if (!ctx) return;
 
@@ -32,7 +36,7 @@ function playTone(
   osc.type = type;
   osc.frequency.setValueAtTime(freq, now);
 
-  gain.gain.setValueAtTime(gainValue, now);
+  gain.gain.setValueAtTime(gainValue * volume, now);
   gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
   osc.connect(gain);
