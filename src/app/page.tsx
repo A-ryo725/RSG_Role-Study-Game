@@ -396,7 +396,7 @@ function HomePageContent() {
       {/* 中央エリア：ギルド学習作戦ボード（試験カウントダウン＆学習カレンダー） */}
       {/* ========================================= */}
       <div className="relative z-10 mx-auto my-auto flex w-full max-w-5xl flex-col items-center justify-center px-4 py-2">
-        <div className="rpg-wood-panel relative w-full p-2.5 pt-5 sm:p-3 sm:pt-6">
+        <div className="guild-board-frame relative w-full p-3.5 pt-6 sm:p-[18px] sm:pt-7">
           {/* 上部中央リボン見出し */}
           <div className="absolute -top-4 left-1/2 z-20 w-max max-w-[94%] -translate-x-1/2">
             <div className="rpg-ribbon-crimson rounded-full px-3.5 py-1 text-center text-[11px] font-black tracking-wide text-amber-100 sm:px-5 sm:text-sm">
@@ -458,7 +458,7 @@ function HomePageContent() {
                           )}
                         </div>
                         <div className="mt-1 inline-block rounded-full border border-[#c5a467] bg-white/90 px-2.5 py-0.5 text-[10px] font-black text-[#5c3a21]">
-                          🗓️ 試験日：{formatDisplayDate(primaryExam.date)}
+                          試験日：{formatDisplayDate(primaryExam.date)}
                         </div>
                       </div>
                     );
