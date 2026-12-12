@@ -1,5 +1,17 @@
 # 変更履歴
 
+## 2026-12-12 アプリ名を「RSG Role-Study-Game」に変更（feature/battle）
+
+### 変更したファイル
+- `src/components/Navbar.tsx`：上部ナビのアプリ名
+- `src/components/AuthGate.tsx`：ログイン画面のタイトル（他担当のファイル。文言のみ）
+- `src/app/layout.tsx`：ブラウザのタブのタイトル
+
+### 変えていないもの
+- ナビのサブタイトル「講義PDFからボス召喚 × 協力レイドバトル」、ページの説明文（description）
+- 保存データのキー（`slide_raid_...`）・Firebase のプロジェクト名など内部の名前（変えると保存データが読めなくなるため）
+- README・docs の文書
+
 ## 2026-12-12 「試験日程を登録・編集」ボタンの歯車マークを削除（feature/battle）
 
 - `src/app/page.tsx`：ホーム画面の「試験日程を登録・編集」ボタンの歯車アイコンを削除（使わなくなった `Settings` の読み込みも削除）

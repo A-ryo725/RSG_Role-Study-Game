@@ -12,7 +12,7 @@ const notoSansJp = Noto_Sans_JP({
 });
 
 export const metadata: Metadata = {
-  title: '単位防衛スライド・レイド（SlideRaid）',
+  title: 'RSG Role-Study-Game',
   description:
     '講義スライドPDFから即座に3Dレイドボス＆4択・〇×クイズを生成し、みんなで単位を防衛する協力学習ゲーム',
 };
