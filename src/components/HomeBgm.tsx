@@ -11,8 +11,8 @@ const BGM_SOURCES = ['/audio/bgm-home-michinarini.ogg', '/audio/bgm-home-michina
 const LOOP_START_SAMPLE = 1253805;
 const LOOP_LENGTH_SAMPLE = 3072599;
 const LOOP_SAMPLE_RATE = 44100;
-// 設定の「BGMの大きさ」100 のときの音量（0〜1）。既定の 50 で 0.35 になる
-export const HOME_BGM_MAX_GAIN = 0.7;
+// 設定の「BGMの大きさ」100 のときの音量（0〜1）。既定の 50 で 0.25 になる
+export const HOME_BGM_MAX_GAIN = 0.5;
 // 鳴らし始め・止めるときのフェード時間
 const BGM_FADE_SEC = 0.6;
 
