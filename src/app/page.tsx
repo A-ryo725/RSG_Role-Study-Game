@@ -270,7 +270,7 @@ function HomePageContent() {
     const ok = buyHelperItem(itemId);
     if (ok) {
       playSfx('heal', soundEnabled);
-      setPurchaseToast(`「${itemName}」を入手しました！`);
+      setPurchaseToast(`「${itemName}」を交換しました！`);
     } else {
       playSfx('wrong', soundEnabled);
       setPurchaseToast('単位Ptが足りません！レイドや復習で稼ごう！');
