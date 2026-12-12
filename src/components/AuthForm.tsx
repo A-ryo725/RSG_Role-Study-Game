@@ -23,10 +23,14 @@ export function AuthForm({
     loginWithEmail,
     registerWithEmail,
     loginWithGoogle,
+    loginWithGoogleAccount,
     upgradeGuestToAccount,
     resetPassword,
   } = useAppStore();
   const id = useId();
+  // 保存画面で「既存アカウントでログイン」を選んだとき（ゲストのデータは引き継がない）
+  const [existing, setExisting] = useState(false);
+  const linking = upgrade && !existing;
   const [register, setRegister] = useState(upgrade);
   const [nickname, setNickname] = useState(upgrade ? profile.nickname : '');
   const [email, setEmail] = useState('');
@@ -41,7 +45,7 @@ export function AuthForm({
     setError(null);
     setNotice(null);
     try {
-      const result = upgrade
+      const result = linking
         ? await upgradeGuestToAccount(nickname, password, email)
         : !firebaseEnabled
           ? loginWithCredentials(nickname, password)
@@ -65,7 +69,9 @@ export function AuthForm({
     setError(null);
     setNotice(null);
     // クリックから直接呼び、ポップアップのブロックを避ける。
-    const result = await loginWithGoogle();
+    const result = upgrade && existing
+      ? await loginWithGoogleAccount()
+      : await loginWithGoogle();
     if (!result.ok) setError(result.error || 'Googleログインに失敗しました。');
     else onSuccess?.();
   };
@@ -112,6 +118,36 @@ export function AuthForm({
             </button>
           ))}
         </div>
+      )}
+      {upgrade && (
+        <div className="flex gap-2" aria-label="保存方法の切替">
+          {[
+            { value: false, label: '新しく登録して引き継ぐ' },
+            { value: true, label: '既存アカウントでログイン' },
+          ].map(({ value, label }) => (
+            <button
+              key={label}
+              type="button"
+              disabled={authBusy}
+              aria-pressed={existing === value}
+              onClick={() => {
+                setExisting(value);
+                setRegister(!value);
+                setError(null);
+                setNotice(null);
+                setPassword('');
+              }}
+              className={`flex-1 rounded-lg border-2 border-[#7c4d21] px-1 py-2 text-xs font-black ${existing === value ? 'bg-amber-200' : 'bg-white'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {upgrade && existing && (
+        <p className="rounded-lg border border-rose-700 bg-rose-50 p-2 text-xs font-bold text-rose-800">
+          既存アカウントのデータに切り替わります。今のゲストの牧場・ポイントは引き継がれず、消えます。
+        </p>
       )}
       <form onSubmit={submit} className="space-y-3">
         <fieldset disabled={authBusy} className="space-y-3 disabled:opacity-60">
@@ -182,12 +218,14 @@ export function AuthForm({
           >
             {authBusy
               ? '処理中…'
-              : upgrade
+              : linking
                 ? firebaseEnabled
                   ? 'メールで登録して引き継ぐ'
                   : 'デモのデータを保存する'
                 : !firebaseEnabled
-                  ? 'デモでログイン / 新規登録'
+                  ? upgrade
+                    ? 'デモでログイン'
+                    : 'デモでログイン / 新規登録'
                   : register
                     ? 'メールで新規登録'
                     : 'メールでログイン'}
@@ -210,7 +248,11 @@ export function AuthForm({
         onClick={google}
         className="w-full rounded-xl border-2 border-[#5c3a21] bg-white py-3 text-sm font-black text-[#2d1807] disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {upgrade ? 'Googleと連携して引き継ぐ' : 'Googleでログイン / 新規登録'}
+        {linking
+          ? 'Googleと連携して引き継ぐ'
+          : upgrade
+            ? 'Googleでログイン'
+            : 'Googleでログイン / 新規登録'}
       </button>
       {(error || authError) && (
         <p

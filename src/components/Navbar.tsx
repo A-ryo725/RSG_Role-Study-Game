@@ -70,7 +70,7 @@ export function Navbar() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-base font-black tracking-tight text-amber-50 drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
-                単位防衛スライド・レイド
+                RSG Role-Study-Game
               </span>
             </div>
             <p className="hidden md:block text-[10px] font-bold text-amber-200/80">

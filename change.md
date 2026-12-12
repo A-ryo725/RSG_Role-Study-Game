@@ -1,5 +1,66 @@
 # 変更履歴
 
+## 2026-12-12 ゲストは設定画面に「ログイン」、保存画面から既存アカウントにもログイン可能に
+
+### 変更したファイル
+- `src/app/page.tsx`：設定画面の一番下を、ゲストのときは「ログイン」ボタン（保存画面を開く）、アカウントのときは「ログアウト」ボタンに。保存画面の見出しを「アカウント登録・ログイン」に
+- `src/components/AuthForm.tsx`：保存画面に「新しく登録して引き継ぐ／既存アカウントでログイン」の切り替えを追加。既存アカウントを選ぶとゲストのデータは消える旨を表示
+- `src/lib/appStore.tsx`：`loginWithGoogleAccount` を追加（ゲスト中でも連携せず既存の Google アカウントでログイン）。既存の関数は変更なし
+
+### 動き
+- 既存アカウントでログイン：Firebase ありならメール／Google、デモならニックネーム＋合言葉
+- 上のメニューのログアウトボタンはそのまま
+
+## 2026-12-12 BGM の最大音量を小さく
+
+### 変更したファイル
+- `src/components/HomeBgm.tsx`：`HOME_BGM_MAX_GAIN` を 0.7 → 0.5 に（設定 100 のときの音量。既定の 50 では 0.35 → 0.25）
+
+## 2026-12-12 ホームに設定ボタン（BGM・効果音の音量、名前変更、ログアウト）
+
+### 変更したファイル
+- `設計メモ.md`：末尾に https://ontama-m.com/ongaku_rpg_machi.html を追記
+- `src/lib/audioSettings.ts`（新規）と `audioSettings.test.ts`：BGM・効果音の音量（0〜100）を localStorage に保存・読み出し。初期値は BGM 50、効果音 100（どちらも今までと同じ大きさ）
+- `src/lib/sound.ts`：効果音を音量設定に合わせて小さくする（0 なら鳴らさない）
+- `src/components/HomeBgm.tsx`：BGM の大きさを音量設定に合わせる
+- `src/app/page.tsx`：プレイヤー欄の右端に設定ボタンと設定画面を追加。もともとあった鉛筆の名前変更ボタンは削除（名前変更は設定画面に一本化）
+
+### 動き
+- 設定ボタン → BGM・効果音のスライダー、名前変更、ログアウト
+- 音量は端末ごとに保存される。サウンド OFF のときは注意書きを表示
+- ゲストのときはログアウトでデータが消えることを表示する
+
+## 2026-12-12 ホーム画面に BGM「道なりに」を追加（feature/battle）
+
+### 変更・追加したファイル
+- `public/audio/bgm-home-michinarini.ogg`（新規。届いた zip の曲「道なりに」制作：音楽の卵 http://ontama-m.com/ をそのまま入れた）
+- `public/audio/bgm-home-michinarini.m4a`（新規。Ogg を再生できない古い Safari 向けに AAC 128kbps へ変換したもの）
+- `src/components/HomeBgm.tsx`（新規）：ホーム画面にいる間だけ BGM をループ再生する
+- `src/lib/bgmLoop.ts`（新規）と `bgmLoop.test.ts`：曲に付いていたループ位置（サンプル数）を秒に直す
+- `src/app/page.tsx`：`<HomeBgm enabled={soundEnabled} />` を追加
+
+### 動き
+- 曲に付いていたループ位置（LOOPSTART 1253805・LOOPLENGTH 3072599）を使い、前奏のあと 約28.4秒〜98.1秒 の区間を途切れずに繰り返す
+- ブラウザが操作前の自動再生を止めたときは、最初のクリック・キー操作で鳴らし始める
+- 音OFF のときは 0.6秒で小さくして止める。音ON に戻すと再開。ホーム画面を離れると止める
+- 音量は `HOME_BGM_VOLUME`（0.35）
+
+### 確認
+- Playwright：曲を読み込み、ループ区間 28.43〜98.10秒 で再生、音OFF で停止、レイド準備画面へ移ると止まる。エラー0
+- 未確認：実際に耳で聞いたループのつなぎ目、iPhone の Safari での再生
+
+## 2026-12-12 アプリ名を「RSG Role-Study-Game」に変更（feature/battle）
+
+### 変更したファイル
+- `src/components/Navbar.tsx`：上部ナビのアプリ名
+- `src/components/AuthGate.tsx`：ログイン画面のタイトル（他担当のファイル。文言のみ）
+- `src/app/layout.tsx`：ブラウザのタブのタイトル
+
+### 変えていないもの
+- ナビのサブタイトル「講義PDFからボス召喚 × 協力レイドバトル」、ページの説明文（description）
+- 保存データのキー（`slide_raid_...`）・Firebase のプロジェクト名など内部の名前（変えると保存データが読めなくなるため）
+- README・docs の文書
+
 ## 2026-12-12 「試験日程を登録・編集」ボタンの歯車マークを削除（feature/battle）
 
 - `src/app/page.tsx`：ホーム画面の「試験日程を登録・編集」ボタンの歯車アイコンを削除（使わなくなった `Settings` の読み込みも削除）
