@@ -66,6 +66,10 @@ export interface UserProfile {
   streakDays: number;
   totalVictories: number;
   unitPoints: number;
+  /** プレイヤーアイコンの絵文字（未設定なら既定） */
+  avatarEmoji?: string;
+  /** プレイヤーアイコンの背景色 id（未設定なら既定） */
+  avatarColor?: string;
 }
 
 export interface HelperItem {
