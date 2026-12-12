@@ -35,6 +35,12 @@ service cloud.firestore {
       }
     }
 
+    // オンライン討伐の仲間・復習カードは所有者だけが読み、サーバーだけが保存する。
+    match /onlineRanches/{uid}/monsters/{monsterId} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
     match /rooms/{roomId} {
       allow get: if isRoomMember(roomId);
       allow list, write: if false;

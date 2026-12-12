@@ -108,6 +108,7 @@ function OnlineBattleView({ room, battle, members, uid }: {
           {member.nickname} · 正解 {battle.players[member.uid]?.correctCount ?? 0}問 · 最大コンボ {battle.players[member.uid]?.maxCombo ?? 0}
         </li>)}</ul>
         <Link href={back} className="rpg-btn-gold inline-block px-5 py-3">レイド準備へ</Link>
+        {battle.outcome === 'victory' && <Link href="/ranch?source=online" className="rpg-btn-gold ml-3 inline-block px-5 py-3">仲間を牧場で見る</Link>}
       </section>
     </main>;
   }

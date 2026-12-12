@@ -7,6 +7,8 @@ import type { OnlineBattle } from '../roomContracts';
 import type { QuizQuestion } from '@/types';
 import { getAdvanceDeadlineMs, shouldAdvance } from '../battle/advance';
 import { updateMissedQueue } from '../battle/questionQueue';
+import { buildOnlineMonster, onlineMonsterId } from './onlineRanch';
+import type { RanchMonster } from '@/types';
 
 // サーバー内の問題型。正解・根拠を含むのでクライアントの型と分離する。
 interface PrivateQuestion {
@@ -120,7 +122,9 @@ async function loadTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentRefe
   const wallets = data.battle ? await Promise.all(uids.map(async uid => {
     const wallet = db.collection('onlineWallets').doc(uid);
     const receipt = wallet.collection('rewards').doc(roomRef.id);
-    return { uid, wallet, receipt, balance: (await tx.get(wallet)).data()?.points ?? 0, granted: (await tx.get(receipt)).exists };
+    const monster = db.doc(`onlineRanches/${uid}/monsters/${onlineMonsterId(data.lectureTitle)}`);
+    return { uid, wallet, receipt, monster, previousMonster: (await tx.get(monster)).data()?.monster as RanchMonster | undefined,
+      balance: (await tx.get(wallet)).data()?.points ?? 0, granted: (await tx.get(receipt)).exists };
   })) : [];
   return { ref, turn: turn.data()!, secret: secret.data()!, uids, answers: answerMap, wallets };
 }
@@ -136,13 +140,25 @@ function finishTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentReferenc
     const missedIds = state.secret.missedIds ?? [];
     const missed = updateMissedQueue(missedIds, question.id, {
       missed: result.correctCount < result.totalCount, fromMissed: missedIds.includes(question.id) });
-    tx.update(getAdminServices().db.doc(`roomSecrets/${roomRef.id}`), { missedIds: missed });
+    const playerMistakes: Record<string, string[]> = { ...(state.secret.playerMistakes ?? {}) };
+    for (const answer of result.answers) {
+      if (!answer.correct) playerMistakes[answer.uid] = [...new Set([...(playerMistakes[answer.uid] ?? []), question.id])].slice(0, 3);
+    }
+    tx.update(getAdminServices().db.doc(`roomSecrets/${roomRef.id}`), { missedIds: missed, playerMistakes });
     if (final) for (const wallet of state.wallets) {
       if (wallet.granted) continue;
       const player = battle.players[wallet.uid];
       tx.create(wallet.receipt, { roomId: roomRef.id, points: player.earnedPoints,
         maxCombo: player.maxCombo, outcome: battle.outcome, grantedAt: now });
       tx.set(wallet.wallet, { points: wallet.balance + player.earnedPoints, updatedAt: now }, { merge: true });
+      if (battle.outcome === 'victory') {
+        const asked = (state.secret.askedIds ?? []) as string[];
+        const mistakes = (playerMistakes[wallet.uid] ?? []).filter(id => asked.includes(id));
+        const reviewIds = mistakes.length ? mistakes : asked;
+        const monster = buildOnlineMonster(data.lectureTitle, state.secret.questions as QuizQuestion[], reviewIds, wallet.previousMonster);
+        // 報酬記録と同じトランザクション・同じ再送判定で、仲間の二重追加も防ぐ。
+        tx.set(wallet.monster, { monster, sourceRoomId: roomRef.id, updatedAt: now });
+      }
     }
   }
   tx.update(state.ref, { status: 'result', closedAt: now,
