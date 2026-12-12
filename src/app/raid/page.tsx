@@ -961,8 +961,8 @@ export default function RaidCreatePage() {
                     <Users className="h-4 w-4 text-amber-200" />
                     {isGenerating
                       ? soloProgress
-                        ? `🤖 1人用の問題を作成中...（${soloProgress.done}/${soloProgress.total}）`
-                        : '🤖 Geminiが資料を解析・クイズ生成中...'
+                        ? `1人用の問題を作成中...（${soloProgress.done}/${soloProgress.total}）`
+                        : 'Geminiが資料を解析・クイズ生成中...'
                       : isExtracting
                       ? '⚡ 資料からテキスト抽出中...'
                       : isSummarizing
