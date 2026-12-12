@@ -26,6 +26,7 @@ import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { AuthForm } from '@/components/AuthForm';
 import { PanoramaBackground } from '@/components/PanoramaBackground';
+import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
 import { RanchMonster } from '@/types';
 
 interface ExamSchedule {
@@ -743,19 +744,29 @@ function HomePageContent() {
                   >
                     <div>
                       <div className="flex items-center justify-between">
-                        <span className="text-2xl">{item.icon}</span>
+                        {HELPER_ITEM_IMAGES[item.id] ? (
+                          <Image
+                            src={HELPER_ITEM_IMAGES[item.id]}
+                            alt=""
+                            width={48}
+                            height={48}
+                            className="h-12 w-12 object-contain drop-shadow-[0_2px_2px_rgb(0_0_0/25%)]"
+                          />
+                        ) : (
+                          <span className="text-2xl">{item.icon}</span>
+                        )}
                         <span className="rounded border border-[#7c4d21] bg-amber-100 px-2 py-0.5 text-[11px] font-black">
                           所持 {item.owned}
                         </span>
                       </div>
-                      <h3 className="mt-2 text-sm font-black">{item.name}</h3>
+                      <h3 className="mt-2 text-sm font-black">{helperItemText(item).name}</h3>
                       <p className="mt-1 text-[11px] font-bold text-[#694322]">
-                        {item.description}
+                        {helperItemText(item).description}
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleBuy(item.id, item.name)}
+                      onClick={() => handleBuy(item.id, helperItemText(item).name)}
                       className="rpg-btn-gold mt-3 w-full py-2 text-xs font-black"
                     >
                       {item.cost} Pt で交換
