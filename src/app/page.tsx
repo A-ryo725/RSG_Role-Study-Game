@@ -14,7 +14,6 @@ import {
   Flame,
   Plus,
   Save,
-  Settings,
   Sparkles,
   Swords,
   Trash2,
@@ -511,7 +510,6 @@ function HomePageContent() {
                 }}
                 className="rpg-btn-gold flex w-full items-center justify-center gap-1.5 py-2 text-xs font-black"
               >
-                <Settings className="h-3.5 w-3.5" />
                 試験日程を登録・編集
               </button>
             </div>
