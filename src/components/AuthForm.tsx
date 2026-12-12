@@ -272,7 +272,7 @@ export function AuthForm({
       )}
       {firebaseEnabled && (
         <p className="text-xs font-bold text-[#694322]">
-          認証はFirebase、牧場・ポイントはこのブラウザ内に保存します。
+          オンライン討伐の仲間・獲得Ptはアカウントに保存します。ソロ用の牧場・Ptはこのブラウザ内に保存します。
         </p>
       )}
     </div>

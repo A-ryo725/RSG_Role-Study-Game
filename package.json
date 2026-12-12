@@ -13,7 +13,7 @@
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "test:auth": "node --import tsx --test tests/firebase-auth.test.ts",
-    "test:rooms": "node --conditions=react-server --import tsx --test tests/room-lobby.test.ts tests/room-turns.test.ts tests/online-shop.test.ts",
+    "test:rooms": "node --conditions=react-server --import tsx --test tests/room-lobby.test.ts tests/room-turns.test.ts tests/online-shop.test.ts tests/online-ranch.test.ts",
     "test:rooms:emulator": "npx --yes --package=firebase-tools@15.39.0 firebase emulators:exec --only auth,firestore --project demo-slide-raid-room-test \"npm run test:rooms\"",
     "test:auth:emulator": "npx --yes --package=firebase-tools@15.39.0 firebase emulators:exec --only auth --project demo-slide-raid-auth-test \"npm run test:auth\""
   },

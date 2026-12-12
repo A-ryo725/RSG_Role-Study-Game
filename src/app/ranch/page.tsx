@@ -25,6 +25,8 @@ import { useAppStore } from '@/lib/appStore';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { RanchMotion, RanchWordItem } from '@/types';
+import { useOnlineRanch } from '@/lib/firebase/useOnlineRanch';
+import { OnlineRanch } from '@/components/OnlineRanch';
 
 interface StoredExamSchedule {
   id: string;
@@ -1104,10 +1106,25 @@ function RanchPageContent() {
   );
 }
 
+function RanchTabs() {
+  const { firebaseEnabled } = useAppStore();
+  const searchParams = useSearchParams();
+  const tab = searchParams.get('source') === 'solo' || searchParams.has('monster') ? 'solo' : 'online';
+  const online = useOnlineRanch();
+  if (!firebaseEnabled) return <RanchPageContent />;
+  return <>
+    <nav className="flex flex-wrap justify-center gap-3 bg-[#2c1a0d] p-3" aria-label="牧場の種類">
+      <Link className="rpg-btn-gold px-5 py-2 text-sm font-bold" aria-current={tab === 'online' ? 'page' : undefined} href="/ranch?source=online" scroll={false}>オンラインの仲間</Link>
+      <Link className="rpg-btn-gold px-5 py-2 text-sm font-bold" aria-current={tab === 'solo' ? 'page' : undefined} href="/ranch?source=solo" scroll={false}>ソロの仲間</Link>
+    </nav>
+    {tab === 'online' ? <OnlineRanch key={online.uid} monsters={online.monsters} loading={online.loading} error={online.error} /> : <RanchPageContent />}
+  </>;
+}
+
 export default function RanchPage() {
   return (
     <Suspense fallback={null}>
-      <RanchPageContent />
+      <RanchTabs />
     </Suspense>
   );
 }
