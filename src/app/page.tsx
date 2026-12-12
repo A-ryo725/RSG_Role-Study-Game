@@ -367,7 +367,7 @@ function HomePageContent() {
           </div>
         </div>
 
-        {/* 右上：イベント風バナー（暴走アラート or レイド開催告知） */}
+        {/* 右上：イベント風バナー（牧場モンスターの暴走・脱走があるときだけ） */}
         <div className="flex flex-col items-end gap-2">
           {hasAlert ? (
             <Link
@@ -387,23 +387,7 @@ function HomePageContent() {
                 </div>
               </div>
             </Link>
-          ) : (
-            <Link
-              href="/raid"
-              onClick={() => playSfx('click', soundEnabled)}
-              className="rpg-wood-panel flex max-w-md items-center gap-3 px-4 py-2 text-amber-50 transition-transform hover:-translate-y-0.5"
-            >
-              <span className="text-xl">📜</span>
-              <div>
-                <div className="text-[11px] font-black text-amber-300">
-                  単位防衛レイド開催中！
-                </div>
-                <div className="text-xs font-bold text-amber-50">
-                  講義PDFからボスを召喚して仲間と討伐しよう →
-                </div>
-              </div>
-            </Link>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -668,9 +652,10 @@ function HomePageContent() {
       </div>
 
       {/* ========================================= */}
-      {/* 下段HUD：左下メダリオンボタン ＋ 右下大型エンブレムボタン */}
+      {/* 下段HUD：左下メダリオンボタン ＋ 中央レイド出撃 ＋ 右下ボス牧場 */}
       {/* ========================================= */}
-      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-wrap items-end justify-between gap-4 px-4 pb-3.5">
+      {/* PC は3列（左・中央・右）でレイド出撃を画面の真ん中に、スマホは2列＋レイド出撃を下の段の中央に置く */}
+      <div className="relative z-10 mx-auto grid w-full max-w-7xl grid-cols-2 items-end gap-3 px-4 pb-3.5 sm:grid-cols-[1fr_auto_1fr] sm:gap-4">
         {/* 左下：丸型メダリオンメニュー */}
         <div className="flex flex-wrap items-end gap-3">
           <button
@@ -704,26 +689,25 @@ function HomePageContent() {
 
         </div>
 
-        {/* 右下：2つのメイン冒険エンブレムボタン */}
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/ranch"
-            onClick={() => playSfx('click', soundEnabled)}
-            className="rpg-btn-forest flex items-center gap-2.5 px-6 py-3 text-base font-black"
-          >
-            <Sparkles className="h-5 w-5 text-amber-200" />
-            <span>ボス牧場</span>
-          </Link>
+        {/* 中央：レイド出撃（大きめ） */}
+        <Link
+          href="/raid"
+          onClick={() => playSfx('click', soundEnabled)}
+          className="rpg-btn-crimson order-last col-span-2 flex items-center gap-3 justify-self-center px-10 py-4 text-xl font-black sm:order-none sm:col-span-1 sm:px-12 sm:text-2xl"
+        >
+          <Swords className="h-7 w-7 text-amber-200" />
+          <span>レイド出撃</span>
+        </Link>
 
-          <Link
-            href="/raid"
-            onClick={() => playSfx('click', soundEnabled)}
-            className="rpg-btn-crimson flex items-center gap-2.5 px-7 py-3 text-lg font-black"
-          >
-            <Swords className="h-6 w-6 text-amber-200" />
-            <span>レイド出撃</span>
-          </Link>
-        </div>
+        {/* 右下：ボス牧場 */}
+        <Link
+          href="/ranch"
+          onClick={() => playSfx('click', soundEnabled)}
+          className="rpg-btn-forest flex items-center gap-2.5 justify-self-end px-6 py-3 text-base font-black"
+        >
+          <Sparkles className="h-5 w-5 text-amber-200" />
+          <span>ボス牧場</span>
+        </Link>
       </div>
 
       {/* ========================================= */}
