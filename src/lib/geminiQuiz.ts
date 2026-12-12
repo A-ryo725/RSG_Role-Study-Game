@@ -16,14 +16,14 @@ const DEFAULT_MODEL_CHAIN = [
 
 const PER_MODEL_TIMEOUT_MS = 25_000;
 
-// 段階・問題数の指定がないとき(オンラインのルーム作成など)の、1回で作る問題構成
-const QUESTION_SPLIT_MAP: Record<
+// 段階・問題数の指定がないとき(オンラインのルーム作成など)の問題構成。雑魚用とボス用を同時に作る
+export const QUESTION_SPLIT_MAP: Record<
   Difficulty,
   { total: number; mob: number; boss: number }
 > = {
-  easy: { total: 3, mob: 1, boss: 2 },
-  normal: { total: 6, mob: 2, boss: 4 },
-  hard: { total: 9, mob: 3, boss: 6 },
+  easy: { total: 5, mob: 2, boss: 3 },
+  normal: { total: 10, mob: 3, boss: 7 },
+  hard: { total: 15, mob: 5, boss: 10 },
 };
 
 const MAX_EXCLUDE_PROMPTS = 60;
@@ -315,12 +315,7 @@ export async function summarizeMaterialsWithGemini(params: {
   };
 }
 
-/**
- * 軽量まとめテキスト＋必要な視覚資料からクイズを生成する。
- * stage を指定したときはその段階の問題を count 問だけ作る(1人用バトルの分割生成)。
- * 指定しないときは難易度ごとの 1:2（雑魚:ボス）構成で作る。
- */
-export async function generateQuizFromMaterials(params: {
+type QuizGenerationParams = {
   materialText?: string;
   visionFiles?: VisionFileInput[];
   lectureTitle: string;
@@ -331,12 +326,50 @@ export async function generateQuizFromMaterials(params: {
   excludePrompts?: string[];
   /** 同時に生成するときの担当範囲（資料を total 等分した index 番目、1始まり） */
   part?: { index: number; total: number };
-}): Promise<{
+};
+
+type QuizGenerationResult = {
   questions: QuizQuestion[];
   keyPoints: string[];
   ranchWords?: RanchWordItem[];
   model: string;
-}> {
+};
+
+/**
+ * 軽量まとめテキスト＋必要な視覚資料からクイズを生成する。
+ * stage を指定したときはその段階の問題を count 問だけ作る(1人用バトルの分割生成)。
+ * 指定しないときは難易度ごとの構成（QUESTION_SPLIT_MAP）で、雑魚用とボス用を同時に生成して結合する。
+ */
+export async function generateQuizFromMaterials(
+  params: QuizGenerationParams
+): Promise<QuizGenerationResult> {
+  if (params.stage === 'mob' || params.stage === 'boss') {
+    return generateQuizBatch({ ...params, stage: params.stage });
+  }
+
+  const safeDifficulty: Difficulty =
+    params.difficulty === 'easy' || params.difficulty === 'hard' ? params.difficulty : 'normal';
+  const split = QUESTION_SPLIT_MAP[safeDifficulty];
+  const [mob, boss] = await Promise.all([
+    generateQuizBatch({ ...params, stage: 'mob', count: split.mob, part: undefined }),
+    generateQuizBatch({ ...params, stage: 'boss', count: split.boss, part: undefined }),
+  ]);
+
+  const seen = new Set<string>();
+  const questions: QuizQuestion[] = [];
+  for (const q of [...mob.questions, ...boss.questions]) {
+    const key = q.prompt.replace(/\s+/g, '').toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    questions.push({ ...q, id: `ai-q${questions.length + 1}` });
+  }
+  return { questions, keyPoints: mob.keyPoints, ranchWords: mob.ranchWords, model: mob.model };
+}
+
+/** 指定した段階（雑魚用／ボス用）の問題を count 問だけ作る */
+async function generateQuizBatch(
+  params: QuizGenerationParams & { stage: 'mob' | 'boss' }
+): Promise<QuizGenerationResult> {
   const boundedText = combineExtractedTexts(
     params.materialText ? [params.materialText] : [],
     MAX_EXTRACTED_TEXT_CHARS
@@ -353,16 +386,12 @@ export async function generateQuizFromMaterials(params: {
       : 'normal';
   const safeFormat: AnswerFormat = params.format === 'ox' ? 'ox' : '4choice';
 
-  const batchStage: 'mob' | 'boss' | null =
-    params.stage === 'boss' || params.stage === 'mob' ? params.stage : null;
-  const split = QUESTION_SPLIT_MAP[safeDifficulty];
+  const batchStage = params.stage;
   const rawCount = Math.round(Number(params.count));
-  const count = batchStage
-    ? Math.min(
-        MAX_QUESTION_COUNT,
-        Math.max(MIN_QUESTION_COUNT, Number.isFinite(rawCount) ? rawCount : MAX_QUESTION_COUNT)
-      )
-    : split.total;
+  const count = Math.min(
+    MAX_QUESTION_COUNT,
+    Math.max(MIN_QUESTION_COUNT, Number.isFinite(rawCount) ? rawCount : MAX_QUESTION_COUNT)
+  );
   const excludePrompts = (params.excludePrompts || [])
     .filter((p): p is string => typeof p === 'string')
     .map((p) => p.replace(/\s+/g, ' ').trim().slice(0, MAX_EXCLUDE_PROMPT_CHARS))
@@ -381,9 +410,8 @@ export async function generateQuizFromMaterials(params: {
     ? '出題形式は〇×クイズです。prompt は「【〇×】〜である。」のような正誤判定文にし、choices は必ず ["〇（正しい）", "×（誤り）"] の2つにしてください。correctIndex は 0（〇）と 1（×）が偏らないようにしてください。'
     : '出題形式は4択クイズです。choices には正解1つと紛らわしい誤答3つの合計4つを必ず入れてください。correctIndex は 0〜3 の範囲で指定してください。';
 
-  const stageGuide = !batchStage
-    ? `問題構成は雑魚戦:ボス戦 = 1:2 とします。前半 ${split.mob} 問（1〜${split.mob}問目）は雑魚戦向けの基礎・用語確認問題、後半 ${split.boss} 問（${split.mob + 1}〜${split.total}問目）はボス戦向けの応用・理解・ひっかけ問題として、合計ちょうど ${split.total} 問を、複数の資料・範囲から偏りなく作成してください。`
-    : batchStage === 'boss'
+  const stageGuide =
+    batchStage === 'boss'
       ? `これはボス戦用の問題です。応用・理解・ひっかけを中心にした問題を、合計ちょうど ${count} 問、複数の資料・範囲から偏りなく作成してください。`
       : `これは雑魚戦用の問題です。基礎・用語確認を中心にした問題を、合計ちょうど ${count} 問、複数の資料・範囲から偏りなく作成してください。`;
 
@@ -522,8 +550,7 @@ export async function generateQuizFromMaterials(params: {
       typeof q.evidence === 'string' && q.evidence.trim()
         ? q.evidence.trim()
         : `講義資料 p.${pageNumber} の内容に基づく出題です。`;
-    const stage: 'mob' | 'boss' =
-      batchStage ?? (questions.length < split.mob ? 'mob' : 'boss');
+    const stage = batchStage;
 
     if (isOx) {
       questions.push({

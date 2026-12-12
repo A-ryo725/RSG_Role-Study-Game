@@ -31,13 +31,13 @@ test('defeating floor 1 mob moves to floor 2', () => {
 });
 
 test('defeating last mob spawns boss', () => {
-  const r = applyHitToEnemy({ kind: 'mob', floor: 8, hp: 1, maxHp: 2 }, normal);
-  assert.deepEqual(r.enemy, { kind: 'boss', floor: 9, hp: 4, maxHp: 4 });
+  const r = applyHitToEnemy({ kind: 'mob', floor: 3, hp: 1, maxHp: 2 }, normal);
+  assert.deepEqual(r.enemy, { kind: 'boss', floor: 4, hp: 4, maxHp: 4 });
   assert.equal(r.mobDefeated, true);
 });
 
 test('defeating boss', () => {
-  const r = applyHitToEnemy({ kind: 'boss', floor: 9, hp: 1, maxHp: 4 }, normal);
+  const r = applyHitToEnemy({ kind: 'boss', floor: 4, hp: 1, maxHp: 4 }, normal);
   assert.equal(r.bossDefeated, true);
   assert.equal(r.mobDefeated, false);
   assert.equal(r.enemy.hp, 0);
@@ -45,29 +45,31 @@ test('defeating boss', () => {
 });
 
 test('minimumHitsToClear', () => {
-  assert.equal(minimumHitsToClear(BATTLE_PLANS.easy), 10);
-  assert.equal(minimumHitsToClear(BATTLE_PLANS.normal), 20);
-  assert.equal(minimumHitsToClear(BATTLE_PLANS.hard), 30);
+  assert.equal(minimumHitsToClear(BATTLE_PLANS.easy), 5);
+  assert.equal(minimumHitsToClear(BATTLE_PLANS.normal), 10);
+  assert.equal(minimumHitsToClear(BATTLE_PLANS.hard), 15);
 });
 
 test('planGenerationBatches', () => {
   const m = { stage: 'mob', count: 10 };
-  assert.deepEqual(planGenerationBatches(BATTLE_PLANS.easy), [m, { stage: 'boss', count: 5 }]);
-  assert.deepEqual(planGenerationBatches(BATTLE_PLANS.normal), [m, m, { stage: 'boss', count: 7 }]);
-  assert.deepEqual(planGenerationBatches(BATTLE_PLANS.hard), [m, m, m, { stage: 'boss', count: 10 }]);
+  assert.deepEqual(planGenerationBatches(BATTLE_PLANS.easy), [{ stage: 'mob', count: 5 }, { stage: 'boss', count: 3 }]);
+  assert.deepEqual(planGenerationBatches(BATTLE_PLANS.normal), [m, { stage: 'boss', count: 4 }]);
+  assert.deepEqual(planGenerationBatches(BATTLE_PLANS.hard), [m, { stage: 'mob', count: 5 }, { stage: 'boss', count: 5 }]);
 });
 
-test('first 10 questions can always be mob questions', () => {
-  for (const p of Object.values(BATTLE_PLANS)) assert.ok(p.mobStageQuestions >= 10);
+test('出題数は難易度別に 5 / 10 / 15 問', () => {
+  assert.equal(BATTLE_PLANS.easy.mobStageQuestions, 5);
+  assert.equal(BATTLE_PLANS.normal.mobStageQuestions, 10);
+  assert.equal(BATTLE_PLANS.hard.mobStageQuestions, 15);
 });
 
 test('mob count is derived from main question count', () => {
-  assert.equal(BATTLE_PLANS.easy.mobCount, 7);
-  assert.equal(BATTLE_PLANS.normal.mobCount, 8);
-  assert.equal(BATTLE_PLANS.hard.mobCount, 9);
+  assert.equal(BATTLE_PLANS.easy.mobCount, 2);
+  assert.equal(BATTLE_PLANS.normal.mobCount, 3);
+  assert.equal(BATTLE_PLANS.hard.mobCount, 4);
   assert.equal(BATTLE_PLANS.hard.lastMobHp, 1);
-  assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 8), 3);
-  assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 9), 1);
+  assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 3), 3);
+  assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 4), 1);
 });
 
 test('all-hit run ends exactly at main question count', () => {
