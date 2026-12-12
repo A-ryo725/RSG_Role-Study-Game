@@ -107,7 +107,6 @@ export default function RaidCreatePage() {
   const [format, setFormat] = useState<AnswerFormat>('4choice');
   const [timeLimitSec, setTimeLimitSec] = useState<10 | 15 | 20>(15);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [soloProgress, setSoloProgress] = useState<{ done: number; total: number } | null>(null);
   const [generationNotice, setGenerationNotice] = useState<{
     source: 'gemini' | 'error' | 'info';
     message: string;
@@ -524,7 +523,6 @@ export default function RaidCreatePage() {
       const result = await generateAllQuestions({
         batches: planGenerationBatches(BATTLE_PLANS[difficulty]),
         buildFormData,
-        onProgress: (done, total) => setSoloProgress({ done, total }),
       });
       const room = createRoomFromRaidSetup({
         lectureTitle: finalTitle,
@@ -549,7 +547,6 @@ export default function RaidCreatePage() {
       });
     } finally {
       setIsGenerating(false);
-      setSoloProgress(null);
     }
   };
 
@@ -960,9 +957,7 @@ export default function RaidCreatePage() {
                   >
                     <Users className="h-4 w-4 text-amber-200" />
                     {isGenerating
-                      ? soloProgress
-                        ? `1人用の問題を作成中...（${soloProgress.done}/${soloProgress.total}）`
-                        : 'Geminiが資料を解析・クイズ生成中...'
+                      ? '資料を解析・クイズ生成中...'
                       : isExtracting
                       ? '⚡ 資料からテキスト抽出中...'
                       : isSummarizing
