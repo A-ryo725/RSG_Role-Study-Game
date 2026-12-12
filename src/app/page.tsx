@@ -25,6 +25,7 @@ import { playSfx } from '@/lib/sound';
 import { AuthForm } from '@/components/AuthForm';
 import { PanoramaBackground } from '@/components/PanoramaBackground';
 import { HomeBgm } from '@/components/HomeBgm';
+import { OnlineShopSection } from '@/components/OnlineShopSection';
 import { setAudioVolume, useAudioVolumes } from '@/lib/audioSettings';
 import { AVATAR_COLORS, AVATAR_EMOJIS, resolveAvatar } from '@/lib/avatar';
 import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
@@ -715,11 +716,11 @@ function HomePageContent() {
       {activeModal === 'shop' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
           <div className="rpg-wood-panel w-full max-w-2xl p-3">
-            <div className="rpg-parchment p-5">
+            <div className="rpg-parchment max-h-[85dvh] overflow-y-auto p-5">
               <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-3">
                 <div>
                   <h2 className="text-xl font-black text-[#2d1807]">
-                    単位Pt 交換所 ── 所持: {profile.unitPoints.toLocaleString()} Pt
+                    単位Pt 交換所 ── ソロ用: {profile.unitPoints.toLocaleString()} Pt
                   </h2>
                 </div>
                 <button
@@ -737,6 +738,7 @@ function HomePageContent() {
                 </div>
               )}
 
+              <p className="mt-3 text-xs font-bold">ソロ用のPt・道具はこのブラウザに保存されます。</p>
               <div className="mt-4 grid gap-3 sm:grid-cols-3">
                 {helperItems.map((item) => (
                   <div
@@ -775,6 +777,7 @@ function HomePageContent() {
                   </div>
                 ))}
               </div>
+              {firebaseEnabled && <OnlineShopSection />}
             </div>
           </div>
         </div>

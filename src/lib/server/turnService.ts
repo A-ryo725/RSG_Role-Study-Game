@@ -29,7 +29,7 @@ export function assertDemoPreparationAllowed() {
   }
 }
 
-async function loadMemberRoom(tx: Transaction, uid: string, roomId: string) {
+export async function loadMemberRoom(tx: Transaction, uid: string, roomId: string) {
   const { db } = getAdminServices();
   const roomRef = db.doc(`rooms/${validateRoomId(roomId)}`);
   const [room, member] = await Promise.all([tx.get(roomRef), tx.get(roomRef.collection('members').doc(uid))]);
@@ -43,7 +43,7 @@ function publicTurn(question: PrivateQuestion, index: number, now: Timestamp, ti
   // プロパティを明示して、correctIndexやevidenceの混入を防ぐ。
   return { index, status: 'answering', question: {
     id: question.id, prompt: question.prompt, choices: question.choices,
-    shortHint: question.shortHint, stage: question.stage,
+    shortHint: battle ? '' : question.shortHint, stage: question.stage,
   }, startedAt: now, deadlineAt: Timestamp.fromMillis(now.toMillis() + timeLimitSec * 1000), answeredUids: [],
     ...(battle ? { battleAtStart: { enemy: battle.enemy, teamHp: battle.teamHp } } : {}) };
 }
@@ -130,7 +130,7 @@ function finishTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentReferenc
   const question = (data.battle ? state.secret.questions.find((q: PrivateQuestion) => q.id === state.turn.question.id)
     : state.secret.questions[state.turn.index]) as PrivateQuestion;
   const result = summarize(question, state.uids, state.answers);
-  const battle = data.battle ? settleOnlineBattle(data.battle, result, state.secret.timeLimitSec) : null;
+  const battle = data.battle ? settleOnlineBattle(data.battle, result, state.secret.timeLimitSec, state.turn.shieldActive === true) : null;
   const final = battle ? battle.outcome !== null : state.turn.index === state.secret.questions.length - 1;
   if (battle) {
     const missedIds = state.secret.missedIds ?? [];

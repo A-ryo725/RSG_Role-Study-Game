@@ -46,6 +46,12 @@ service cloud.firestore {
         allow get: if isRoomMember(roomId)
           && resource.data.index <= get(/databases/$(database)/documents/rooms/$(roomId)).data.currentTurn;
         allow list, write: if false;
+        match /items/{uid} {
+          allow get: if isOwner(uid) && isRoomMember(roomId)
+            && get(/databases/$(database)/documents/rooms/$(roomId)/turns/$(turnId)).data.index
+              <= get(/databases/$(database)/documents/rooms/$(roomId)).data.currentTurn;
+          allow list, write: if false;
+        }
         match /answers/{uid} {
           allow get: if isOwner(uid) && isRoomMember(roomId)
             && get(/databases/$(database)/documents/rooms/$(roomId)/turns/$(turnId)).data.index
