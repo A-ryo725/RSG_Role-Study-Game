@@ -523,9 +523,6 @@ function HomePageContent() {
                   <span className="text-xs font-black text-[#2d1807]">
                     週間学習カレンダー（直近7日間）
                   </span>
-                  <span className="rounded-full border border-[#8f1d1d] bg-gradient-to-b from-amber-300 to-amber-400 px-2.5 py-0.5 text-[10px] font-black text-[#2d1807]">
-                    連続防衛 {profile.streakDays} 日目達成中！
-                  </span>
                 </div>
 
                 <div className="grid grid-cols-7 gap-1.5">
