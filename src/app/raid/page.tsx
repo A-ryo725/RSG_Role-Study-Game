@@ -476,7 +476,7 @@ export default function RaidCreatePage() {
     }
   };
 
-  // 1人用（NPCと協力）：問題を段階ごとに分けて全部作ってから、バトル画面へ進む
+  // 1人用（NPCと協力）：問題を段階ごとに分けて同時に作り、全部そろったらバトル画面へ進む
   const handleStartSolo = async () => {
     if (isBusy) return;
     if (!canSubmit) {
@@ -501,7 +501,8 @@ export default function RaidCreatePage() {
     const visionFiles = visionMaterials.map((m) => m.file);
     const buildFormData = (
       batch: { stage: 'mob' | 'boss'; count: number },
-      excludePrompts: string[]
+      excludePrompts: string[],
+      part: { index: number; total: number } | null
     ): FormData => {
       const fd = new FormData();
       fd.append('materialText', materialText);
@@ -511,6 +512,10 @@ export default function RaidCreatePage() {
       fd.append('stage', batch.stage);
       fd.append('count', String(batch.count));
       fd.append('excludePrompts', JSON.stringify(excludePrompts));
+      if (part) {
+        fd.append('partIndex', String(part.index));
+        fd.append('partTotal', String(part.total));
+      }
       for (const file of visionFiles) fd.append('files', file);
       return fd;
     };
@@ -593,7 +598,7 @@ export default function RaidCreatePage() {
                 レイド出撃準備（PDF / PPTX / PNG・グループ編成）
               </h1>
               <p className="truncate text-[11px] font-bold text-amber-200/80">
-                魔導書（講義PDF・PowerPoint・画像）をセットして仲間と合流し、ダンジョンの単位ボスへ突入しよう！
+                講義資料をセットして仲間と合流し、ダンジョンの単位ボスへ突入しよう！
               </p>
             </div>
           </div>
@@ -638,8 +643,13 @@ export default function RaidCreatePage() {
                 </button>
               </div>
 
-              {tab === 'create' ? (
-                <div className="space-y-2.5">
+              {/* 2つの画面を同じ場所に重ね、表示していない側は見えなくするだけにする（タブを切り替えても枠の高さとタブの位置が変わらない） */}
+              <div className="grid">
+                <div
+                  className={`space-y-2.5 [grid-area:1/1] ${tab === 'create' ? '' : 'pointer-events-none opacity-0'}`}
+                  aria-hidden={tab !== 'create'}
+                  inert={tab !== 'create'}
+                >
                   {/* 資料ドロップ枠（複数 PDF / PPTX / PNG ＋ ローカル軽量化） */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
@@ -969,11 +979,15 @@ export default function RaidCreatePage() {
                     className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2 text-xs font-black disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Swords className="h-4 w-4" />
-                    1人で出撃（NPCの仲間と協力・3Dバトル）
+                    1人で出撃（NPCの仲間と協力）
                   </button>
                 </div>
-              ) : (
-                <form onSubmit={handleJoinByCode} className="space-y-3 py-2">
+                <form
+                  onSubmit={handleJoinByCode}
+                  className={`space-y-3 self-start py-2 [grid-area:1/1] ${tab === 'join' ? '' : 'pointer-events-none opacity-0'}`}
+                  aria-hidden={tab !== 'join'}
+                  inert={tab !== 'join'}
+                >
                   <div>
                     <label className="mb-1.5 block text-xs font-black text-[#3a210d]">
                       仲間の参加コード・招待リンクを入力して合流
@@ -1001,7 +1015,7 @@ export default function RaidCreatePage() {
                     このグループに参加する
                   </button>
                 </form>
-              )}
+              </div>
             </section>
 
             {/* 右カラム：オンライン集合ロビー */}
