@@ -979,7 +979,7 @@ export default function RaidCreatePage() {
                     className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2 text-xs font-black disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Swords className="h-4 w-4" />
-                    1人で出撃（NPCの仲間と協力・3Dバトル）
+                    1人で出撃（NPCの仲間と協力）
                   </button>
                 </div>
                 <form
