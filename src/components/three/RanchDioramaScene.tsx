@@ -1,19 +1,42 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { Billboard, OrbitControls, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { BossStyle, RanchMonster, RanchMotion, RanchWordItem } from '@/types';
 
 const ISLAND_POSITIONS: [number, number, number][] = [
-  [-2.75, 0.25, 1.35],
-  [2.15, 0.25, 1.15],
-  [-1.65, 0.25, -1.05],
-  [2.25, 0.25, -1.25],
-  [-0.25, 0.25, 2.75],
+  [-2.95, 0.25, 1.55],
+  [2.35, 0.25, 1.45],
+  [-1.75, 0.25, -0.85],
+  [2.65, 0.25, -0.95],
+  [-0.15, 0.25, 3.15],
 ];
+
+// 木柵（r=6.68）および奥の納屋・風車・池の内側に収める牧草地クランプ
+const PASTURE_MAX_RADIUS = 5.45;
+const PASTURE_MIN_Z = -2.25;
+
+function clampToPasture(x: number, z: number): [number, number] {
+  let cx = x;
+  let cz = Math.max(PASTURE_MIN_Z, z);
+  const dist = Math.hypot(cx, cz);
+  if (dist > PASTURE_MAX_RADIUS) {
+    const ratio = PASTURE_MAX_RADIUS / dist;
+    cx *= ratio;
+    cz *= ratio;
+    if (cz < PASTURE_MIN_Z) {
+      cz = PASTURE_MIN_Z;
+      const maxX = Math.sqrt(
+        Math.max(0, PASTURE_MAX_RADIUS * PASTURE_MAX_RADIUS - cz * cz)
+      );
+      cx = THREE.MathUtils.clamp(cx, -maxX, maxX);
+    }
+  }
+  return [cx, cz];
+}
 
 // 事前透過済みゆるキャラ画像を 3D ビルボードとして描画
 function ChibiSpritePlane({
@@ -313,6 +336,8 @@ function RanchMonsterActor({
   activeSpeech,
   onNextSpeech,
   onSelect,
+  onOrbitLockChange,
+  islandRef,
 }: {
   monster: RanchMonster;
   basePosition: [number, number, number];
@@ -321,48 +346,266 @@ function RanchMonsterActor({
   activeSpeech?: RanchWordItem | null;
   onNextSpeech?: () => void;
   onSelect: () => void;
+  onOrbitLockChange: (locked: boolean) => void;
+  islandRef: React.RefObject<THREE.Group | null>;
 }) {
+  const { camera, gl } = useThree();
   const actorRef = useRef<THREE.Group>(null);
+  const liftGroupRef = useRef<THREE.Group>(null);
   const motionGroupRef = useRef<THREE.Group>(null);
+  const shadowRef = useRef<THREE.Mesh>(null);
   const starGroupRef = useRef<THREE.Group>(null);
   const fireGroupRef = useRef<THREE.Group>(null);
+
+  // ドラッグ移動後の新しいホーム基準位置（離した場所からお散歩再開）
+  const anchorRef = useRef<[number, number, number]>([...basePosition]);
+  const walkOriginTimeRef = useRef<number | null>(null);
+  const isHoveredRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const landingBounceRef = useRef(0);
+  const clockElapsedRef = useRef(0);
+  const cleanupDragRef = useRef<(() => void) | null>(null);
+
+  // レイキャスト用の一時オブジェクト（毎フレーム生成を避ける）
+  const raycasterRef = useRef(new THREE.Raycaster());
+  const ndcRef = useRef(new THREE.Vector2());
+  const groundPlaneRef = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.25));
+  const hitPointRef = useRef(new THREE.Vector3());
 
   const isHappy = monster.state === 'happy';
   const isRampage = monster.state === 'rampage';
   const isGone = monster.state === 'gone';
 
+  // アンマウント時にドラッグ状態やカーソルが残らないように掃除
+  useEffect(() => {
+    return () => {
+      cleanupDragRef.current?.();
+      if (isHoveredRef.current || isDraggingRef.current) {
+        gl.domElement.style.cursor = 'auto';
+      }
+    };
+  }, [gl]);
+
+  const intersectGround = useCallback(
+    (clientX: number, clientY: number): THREE.Vector3 | null => {
+      const rect = gl.domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      ndcRef.current.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      const islandY = islandRef.current?.position.y ?? 0;
+      groundPlaneRef.current.constant = -(0.25 + islandY);
+      raycasterRef.current.setFromCamera(ndcRef.current, camera);
+      const hit = raycasterRef.current.ray.intersectPlane(
+        groundPlaneRef.current,
+        hitPointRef.current
+      );
+      return hit ? hit.clone() : null;
+    },
+    [camera, gl, islandRef]
+  );
+
+  const handlePointerDown = useCallback(
+    (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation();
+      cleanupDragRef.current?.();
+
+      const startClientX = e.clientX;
+      const startClientY = e.clientY;
+      let didDrag = false;
+
+      // 現在の地面位置とのオフセットを計算し、掴んだ瞬間のガクつきを防止
+      const currentX = actorRef.current?.position.x ?? anchorRef.current[0];
+      const currentZ = actorRef.current?.position.z ?? anchorRef.current[2];
+      const initialHit = intersectGround(startClientX, startClientY);
+      const grabOffsetX = initialHit ? currentX - initialHit.x : 0;
+      const grabOffsetZ = initialHit ? currentZ - initialHit.z : 0;
+
+      // 掴み始めた瞬間に OrbitControls を同期停止してカメラ競合を防ぐ
+      onOrbitLockChange(true);
+      gl.domElement.style.cursor = 'grabbing';
+
+      const handleWindowMove = (ev: PointerEvent) => {
+        const distPx = Math.hypot(
+          ev.clientX - startClientX,
+          ev.clientY - startClientY
+        );
+        if (!didDrag && distPx > 6) {
+          didDrag = true;
+          isDraggingRef.current = true;
+          landingBounceRef.current = 0;
+          gl.domElement.style.cursor = 'grabbing';
+        }
+        if (didDrag) {
+          const hit = intersectGround(ev.clientX, ev.clientY);
+          if (hit) {
+            const [clampedX, clampedZ] = clampToPasture(
+              hit.x + grabOffsetX,
+              hit.z + grabOffsetZ
+            );
+            anchorRef.current = [clampedX, 0.25, clampedZ];
+          }
+        }
+      };
+
+      const finishPointer = () => {
+        window.removeEventListener('pointermove', handleWindowMove);
+        window.removeEventListener('pointerup', finishPointer);
+        window.removeEventListener('pointercancel', finishPointer);
+        cleanupDragRef.current = null;
+
+        onOrbitLockChange(false);
+        gl.domElement.style.cursor = isHoveredRef.current ? 'grab' : 'auto';
+
+        if (didDrag) {
+          isDraggingRef.current = false;
+          landingBounceRef.current = 1.0;
+          walkOriginTimeRef.current = clockElapsedRef.current;
+        } else {
+          // 短いクリックは従来どおりキャラ選択＆重要ワード吹き出し切替
+          onSelect();
+        }
+      };
+
+      window.addEventListener('pointermove', handleWindowMove);
+      window.addEventListener('pointerup', finishPointer);
+      window.addEventListener('pointercancel', finishPointer);
+
+      cleanupDragRef.current = () => {
+        window.removeEventListener('pointermove', handleWindowMove);
+        window.removeEventListener('pointerup', finishPointer);
+        window.removeEventListener('pointercancel', finishPointer);
+        isDraggingRef.current = false;
+        onOrbitLockChange(false);
+      };
+    },
+    [gl, intersectGround, onOrbitLockChange, onSelect]
+  );
+
+  const handlePointerOver = useCallback(
+    (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation();
+      isHoveredRef.current = true;
+      if (!isDraggingRef.current) {
+        gl.domElement.style.cursor = 'grab';
+      }
+    },
+    [gl]
+  );
+
+  const handlePointerOut = useCallback(() => {
+    isHoveredRef.current = false;
+    if (!isDraggingRef.current) {
+      gl.domElement.style.cursor = 'auto';
+    }
+  }, [gl]);
+
   useFrame((clockState, delta) => {
     const actor = actorRef.current;
+    const lift = liftGroupRef.current;
     const g = motionGroupRef.current;
-    if (!actor || !g) return;
-    const t = clockState.clock.elapsedTime + index * 1.4;
+    if (!actor || !lift || !g) return;
 
-    if (monster.state === 'walk') {
-      // 広くなった草原をのびのびお散歩
-      actor.position.x = basePosition[0] + Math.sin(t * 0.48) * 0.62;
-      actor.position.z = basePosition[2] + Math.cos(t * 0.39) * 0.48;
-      g.position.y = Math.abs(Math.sin(t * 3.6)) * 0.14;
+    const elapsed = clockState.clock.elapsedTime;
+    clockElapsedRef.current = elapsed;
+    const t = elapsed + index * 1.4;
+    const [ax, , az] = anchorRef.current;
+
+    if (isDraggingRef.current) {
+      // ドラッグ中：マウス位置へ滑らかに追従しつつ空中に持ち上げ＆バタバタ揺れ
+      actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 22));
+      actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 22));
+      lift.position.y = THREE.MathUtils.lerp(lift.position.y, 1.08, Math.min(1, delta * 16));
+      g.position.x = Math.sin(elapsed * 24) * 0.04;
+      g.rotation.z = Math.sin(elapsed * 20) * 0.22;
+      g.scale.x = THREE.MathUtils.lerp(g.scale.x, 0.94, Math.min(1, delta * 14));
+      g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1.09, Math.min(1, delta * 14));
+
+      if (shadowRef.current) {
+        shadowRef.current.scale.setScalar(
+          THREE.MathUtils.lerp(shadowRef.current.scale.x, 0.68, Math.min(1, delta * 14))
+        );
+      }
+    } else if (landingBounceRef.current > 0) {
+      // 離した直後：地面にポヨンと着地するバウンス演出
+      landingBounceRef.current = Math.max(0, landingBounceRef.current - delta * 2.5);
+      const p = 1 - landingBounceRef.current; // 0 -> 1
+      actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 16));
+      actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 16));
+
+      // 0〜0.35 で着地、0.35〜1.0 でポヨンと小さく跳ねる
+      let bounceY = 0;
+      let sx = 1;
+      let sy = 1;
+      if (p < 0.35) {
+        const fall = 1 - p / 0.35;
+        bounceY = fall * fall * 0.95;
+        sx = 0.95 + (1 - fall) * 0.22;
+        sy = 1.06 - (1 - fall) * 0.22;
+      } else {
+        const hop = (p - 0.35) / 0.65;
+        bounceY = Math.sin(hop * Math.PI) * 0.28 * (1 - hop * 0.45);
+        const squash = Math.sin(hop * Math.PI * 2) * 0.08 * (1 - hop);
+        sx = 1 - squash;
+        sy = 1 + squash;
+      }
+      lift.position.y = bounceY;
       g.position.x = 0;
-      g.rotation.z = Math.sin(t * 3.6) * 0.05;
-    } else if (monster.state === 'happy') {
-      actor.position.x = THREE.MathUtils.lerp(actor.position.x, basePosition[0], delta * 6);
-      actor.position.z = THREE.MathUtils.lerp(actor.position.z, basePosition[2], delta * 6);
-      g.position.y = Math.abs(Math.sin(t * 4.8)) * 0.72;
-      g.position.x = 0;
-      g.rotation.z = Math.sin(t * 4.8) * 0.08;
-    } else if (monster.state === 'rampage') {
-      actor.position.x = THREE.MathUtils.lerp(actor.position.x, basePosition[0], delta * 8);
-      actor.position.z = THREE.MathUtils.lerp(actor.position.z, basePosition[2], delta * 8);
-      g.position.x = Math.sin(t * 38) * 0.07;
-      g.position.y = Math.abs(Math.sin(t * 14)) * 0.16;
-      g.rotation.z = Math.sin(t * 30) * 0.09;
+      g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, 0, Math.min(1, delta * 14));
+      g.scale.set(sx, sy, 1);
+
+      if (shadowRef.current) {
+        shadowRef.current.scale.setScalar(
+          THREE.MathUtils.lerp(shadowRef.current.scale.x, 1, Math.min(1, delta * 14))
+        );
+      }
     } else {
-      // gone
-      actor.position.x = basePosition[0];
-      actor.position.z = basePosition[2];
-      g.position.y = 0.22 + Math.sin(t * 2.0) * 0.1;
-      g.position.x = 0;
-      g.rotation.z = 0;
+      // 通常モーション（離した新しい基準位置からお散歩・喜び・暴走・脱走を継続）
+      g.scale.x = THREE.MathUtils.lerp(g.scale.x, 1, Math.min(1, delta * 12));
+      g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1, Math.min(1, delta * 12));
+      if (shadowRef.current) {
+        shadowRef.current.scale.setScalar(
+          THREE.MathUtils.lerp(shadowRef.current.scale.x, 1, Math.min(1, delta * 12))
+        );
+      }
+
+      if (monster.state === 'walk') {
+        const walkT =
+          walkOriginTimeRef.current !== null
+            ? elapsed - walkOriginTimeRef.current
+            : t;
+        const dx = Math.sin(walkT * 0.48) * 0.72;
+        const dz =
+          walkOriginTimeRef.current !== null
+            ? (Math.cos(walkT * 0.39) - 1) * 0.52
+            : Math.cos(walkT * 0.39) * 0.56;
+        const [wx, wz] = clampToPasture(ax + dx, az + dz);
+        actor.position.x = THREE.MathUtils.lerp(actor.position.x, wx, Math.min(1, delta * 8));
+        actor.position.z = THREE.MathUtils.lerp(actor.position.z, wz, Math.min(1, delta * 8));
+        lift.position.y = Math.abs(Math.sin(t * 3.6)) * 0.14;
+        g.position.x = 0;
+        g.rotation.z = Math.sin(t * 3.6) * 0.05;
+      } else if (monster.state === 'happy') {
+        actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 6));
+        actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 6));
+        lift.position.y = Math.abs(Math.sin(t * 4.8)) * 0.72;
+        g.position.x = 0;
+        g.rotation.z = Math.sin(t * 4.8) * 0.08;
+      } else if (monster.state === 'rampage') {
+        actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 8));
+        actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 8));
+        g.position.x = Math.sin(t * 38) * 0.07;
+        lift.position.y = Math.abs(Math.sin(t * 14)) * 0.16;
+        g.rotation.z = Math.sin(t * 30) * 0.09;
+      } else {
+        // gone
+        actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 6));
+        actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 6));
+        lift.position.y = 0.22 + Math.sin(t * 2.0) * 0.1;
+        g.position.x = 0;
+        g.rotation.z = 0;
+      }
     }
 
     if (starGroupRef.current) {
@@ -383,16 +626,9 @@ function RanchMonsterActor({
     : monster.name;
 
   return (
-    <group
-      ref={actorRef}
-      position={basePosition}
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect();
-      }}
-    >
-      {/* 足元の地面影 */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+    <group ref={actorRef} position={basePosition}>
+      {/* 足元の地面影（持ち上げ中は小さく薄くなる） */}
+      <mesh ref={shadowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <circleGeometry args={[0.56, 20]} />
         <meshBasicMaterial color="#0b2914" transparent opacity={isGone ? 0.16 : 0.35} />
       </mesh>
@@ -410,77 +646,85 @@ function RanchMonsterActor({
         </mesh>
       )}
 
-      {/* キャラクター本体＋モーション */}
-      <group ref={motionGroupRef}>
-        <Suspense fallback={null}>
-          <ChibiSpritePlane style={monster.style} state={monster.state} />
-        </Suspense>
+      {/* 持ち上げ・バウンス用リグ（キャラ本体＋頭上木札・吹き出しが一緒に浮く） */}
+      <group ref={liftGroupRef}>
+        {/* キャラクター本体＋揺れ・拡縮モーション（クリック＆ドラッグ判定対象） */}
+        <group
+          ref={motionGroupRef}
+          onPointerDown={handlePointerDown}
+          onPointerOver={handlePointerOver}
+          onPointerOut={handlePointerOut}
+        >
+          <Suspense fallback={null}>
+            <ChibiSpritePlane style={monster.style} state={monster.state} />
+          </Suspense>
 
-        {/* 喜び：3D黄金星 */}
-        {isHappy && (
-          <group ref={starGroupRef} position={[0, 1.55, 0]}>
-            {[0, 1, 2, 3].map((idx) => {
-              const angle = (idx * Math.PI) / 2;
-              return (
-                <mesh
-                  key={idx}
-                  position={[Math.cos(angle) * 0.72, 0, Math.sin(angle) * 0.72]}
-                >
-                  <octahedronGeometry args={[0.13, 0]} />
-                  <meshStandardMaterial
-                    color="#fde047"
-                    emissive="#facc15"
-                    emissiveIntensity={0.65}
-                  />
-                </mesh>
-              );
-            })}
-          </group>
-        )}
+          {/* 喜び：3D黄金星 */}
+          {isHappy && (
+            <group ref={starGroupRef} position={[0, 1.55, 0]}>
+              {[0, 1, 2, 3].map((idx) => {
+                const angle = (idx * Math.PI) / 2;
+                return (
+                  <mesh
+                    key={idx}
+                    position={[Math.cos(angle) * 0.72, 0, Math.sin(angle) * 0.72]}
+                  >
+                    <octahedronGeometry args={[0.13, 0]} />
+                    <meshStandardMaterial
+                      color="#fde047"
+                      emissive="#facc15"
+                      emissiveIntensity={0.65}
+                    />
+                  </mesh>
+                );
+              })}
+            </group>
+          )}
 
-        {/* 暴走：3D炎パーティクル */}
-        {isRampage && (
-          <group ref={fireGroupRef} position={[0, 0.5, 0]}>
-            {[0, 1, 2, 3, 4].map((idx) => {
-              const angle = (idx * Math.PI * 2) / 5;
-              return (
-                <mesh
-                  key={idx}
-                  position={[
-                    Math.cos(angle) * 0.74,
-                    (idx % 2) * 0.26,
-                    Math.sin(angle) * 0.74,
-                  ]}
-                >
-                  <coneGeometry args={[0.14, 0.38, 5]} />
-                  <meshStandardMaterial
-                    color={idx % 2 === 0 ? '#ef4444' : '#f97316'}
-                    emissive="#ef4444"
-                    emissiveIntensity={0.75}
-                  />
-                </mesh>
-              );
-            })}
-          </group>
+          {/* 暴走：3D炎パーティクル */}
+          {isRampage && (
+            <group ref={fireGroupRef} position={[0, 0.5, 0]}>
+              {[0, 1, 2, 3, 4].map((idx) => {
+                const angle = (idx * Math.PI * 2) / 5;
+                return (
+                  <mesh
+                    key={idx}
+                    position={[
+                      Math.cos(angle) * 0.74,
+                      (idx % 2) * 0.26,
+                      Math.sin(angle) * 0.74,
+                    ]}
+                  >
+                    <coneGeometry args={[0.14, 0.38, 5]} />
+                    <meshStandardMaterial
+                      color={idx % 2 === 0 ? '#ef4444' : '#f97316'}
+                      emissive="#ef4444"
+                      emissiveIntensity={0.75}
+                    />
+                  </mesh>
+                );
+              })}
+            </group>
+          )}
+        </group>
+
+        {/* 頭上ラベル木札（軽量 3D ビルボード） */}
+        <NameplateBillboard
+          label={badgeLabel}
+          state={monster.state}
+          selected={selected}
+          onSelect={onSelect}
+        />
+
+        {/* 選択中モンスターの頭上重要ワード吹き出し */}
+        {selected && activeSpeech && (
+          <SpeechBubbleBillboard
+            speech={activeSpeech}
+            state={monster.state}
+            onClick={onNextSpeech}
+          />
         )}
       </group>
-
-      {/* 頭上ラベル木札（軽量 3D ビルボード） */}
-      <NameplateBillboard
-        label={badgeLabel}
-        state={monster.state}
-        selected={selected}
-        onSelect={onSelect}
-      />
-
-      {/* 選択中モンスターの頭上重要ワード吹き出し */}
-      {selected && activeSpeech && (
-        <SpeechBubbleBillboard
-          speech={activeSpeech}
-          state={monster.state}
-          onClick={onNextSpeech}
-        />
-      )}
     </group>
   );
 }
@@ -604,13 +848,13 @@ function PondAndWaterfall() {
     }
   });
 
-  // ローカル座標で +X 方向が「池 → 島の縁（r=6.25）→ 岩盤側面」になるよう統一回転
+  // ローカル座標で +X 方向が「池 → 島の縁（r=7.1）→ 岩盤側面」になるよう統一回転
   return (
     <group rotation={[0, -WATERFALL_ANGLE, 0]}>
       {/* 青く澄んだ池 ＋ 縁石 */}
-      <group position={[4.35, 0.25, 0]}>
+      <group position={[5.15, 0.25, 0]}>
         <mesh rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[1.22, 24]} />
+          <circleGeometry args={[1.28, 24]} />
           <meshStandardMaterial
             color="#38bdf8"
             emissive="#0284c7"
@@ -619,14 +863,14 @@ function PondAndWaterfall() {
           />
         </mesh>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
-          <ringGeometry args={[1.18, 1.36, 24]} />
+          <ringGeometry args={[1.24, 1.44, 24]} />
           <meshStandardMaterial color="#cbd5e1" roughness={0.88} />
         </mesh>
       </group>
 
       {/* 池から島の縁へ直接繋がる幅広の小川 */}
-      <mesh position={[5.62, 0.256, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[1.28, 1.18]} />
+      <mesh position={[6.44, 0.256, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[1.34, 1.24]} />
         <meshStandardMaterial
           color="#38bdf8"
           emissive="#0284c7"
@@ -637,34 +881,34 @@ function PondAndWaterfall() {
         />
       </mesh>
       {/* 小川の明るい水流ライン */}
-      <mesh position={[5.65, 0.262, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[1.14, 0.62]} />
+      <mesh position={[6.48, 0.262, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[1.2, 0.66]} />
         <meshBasicMaterial color="#bae6fd" transparent opacity={0.55} />
       </mesh>
 
       {/* 川の両岸の岩（水流を挟み込む自然な縁取り） */}
-      <mesh position={[5.82, 0.3, -0.74]} rotation={[0.2, 0.5, 0.1]}>
-        <dodecahedronGeometry args={[0.34, 0]} />
+      <mesh position={[6.64, 0.3, -0.78]} rotation={[0.2, 0.5, 0.1]}>
+        <dodecahedronGeometry args={[0.36, 0]} />
         <meshStandardMaterial color="#94a3b8" roughness={0.9} flatShading />
       </mesh>
-      <mesh position={[5.78, 0.3, 0.74]} rotation={[0.4, 0.2, 0.3]}>
-        <dodecahedronGeometry args={[0.36, 0]} />
+      <mesh position={[6.6, 0.3, 0.78]} rotation={[0.4, 0.2, 0.3]}>
+        <dodecahedronGeometry args={[0.38, 0]} />
         <meshStandardMaterial color="#94a3b8" roughness={0.9} flatShading />
       </mesh>
 
       {/* 滝の背後に密着する岩盤の張り出し（滝を支える崖面） */}
-      <mesh position={[5.62, -0.95, 0]} rotation={[0, 0, -0.2]}>
-        <boxGeometry args={[1.05, 1.65, 1.72]} />
+      <mesh position={[6.45, -1.0, 0]} rotation={[0, 0, -0.2]}>
+        <boxGeometry args={[1.15, 1.8, 1.82]} />
         <meshStandardMaterial color="#854d27" roughness={0.95} flatShading />
       </mesh>
-      <mesh position={[5.05, -2.25, 0]} rotation={[0, 0, -0.26]}>
-        <boxGeometry args={[1.15, 1.55, 1.56]} />
+      <mesh position={[5.82, -2.4, 0]} rotation={[0, 0, -0.26]}>
+        <boxGeometry args={[1.22, 1.65, 1.64]} />
         <meshStandardMaterial color="#6b3a19" roughness={0.95} flatShading />
       </mesh>
 
       {/* 島の縁で滑らかに折れ曲がる落ち口カーブ＋白泡 */}
-      <mesh position={[6.22, 0.17, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.18, 0.18, 1.18, 12]} />
+      <mesh position={[7.08, 0.17, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.19, 0.19, 1.24, 12]} />
         <meshStandardMaterial
           color="#7dd3fc"
           emissive="#0ea5e9"
@@ -674,9 +918,9 @@ function PondAndWaterfall() {
           opacity={0.86}
         />
       </mesh>
-      {[-0.42, -0.14, 0.14, 0.42].map((zOff, idx) => (
-        <mesh key={idx} position={[6.28, 0.24, zOff]}>
-          <sphereGeometry args={[0.16, 8, 8]} />
+      {[-0.44, -0.15, 0.15, 0.44].map((zOff, idx) => (
+        <mesh key={idx} position={[7.14, 0.24, zOff]}>
+          <sphereGeometry args={[0.17, 8, 8]} />
           <meshStandardMaterial
             color="#f0f9ff"
             roughness={0.45}
@@ -687,10 +931,10 @@ function PondAndWaterfall() {
       ))}
 
       {/* 岩盤の側面に沿って下に流れ落ちる幅広の滝 */}
-      <group position={[6.22, 0.14, 0]} rotation={[0, 0, -0.16]}>
+      <group position={[7.08, 0.14, 0]} rotation={[0, 0, -0.16]}>
         {/* メイン水流（半透明水色・幅広） */}
-        <mesh position={[0.04, -2.15, 0]}>
-          <boxGeometry args={[0.25, 4.35, 1.16]} />
+        <mesh position={[0.04, -2.25, 0]}>
+          <boxGeometry args={[0.26, 4.55, 1.22]} />
           <meshStandardMaterial
             color="#38bdf8"
             emissive="#0ea5e9"
@@ -702,8 +946,8 @@ function PondAndWaterfall() {
         </mesh>
 
         {/* 外側の明るい水流シマー層 */}
-        <mesh position={[0.18, -2.1, 0]} rotation={[0, Math.PI / 2, 0]}>
-          <planeGeometry args={[0.92, 4.22]} />
+        <mesh position={[0.19, -2.2, 0]} rotation={[0, Math.PI / 2, 0]}>
+          <planeGeometry args={[0.98, 4.4]} />
           <meshBasicMaterial
             color="#bae6fd"
             transparent
@@ -845,69 +1089,127 @@ function WoodenWindmill({ position }: { position: [number, number, number] }) {
   );
 }
 
-// 黄金色の干草ロール（3個積み）＆木製の水飲み桶
+// 飼育エリア：黄金色の牧草ロール（干草）＆木製エサ箱＆水飲み桶＆ミルク缶
 function HayBalesAndTrough() {
   return (
     <group>
-      {/* 干草ロール（藁の俵：2個＋上に1個積み） */}
-      <group position={[-4.25, 0.25, 2.35]} rotation={[0, 0.45, 0]}>
+      {/* 干草ロール（藁の俵：3個積み＋手前に1個転がり） */}
+      <group position={[-4.85, 0.25, 2.35]} rotation={[0, 0.42, 0]}>
         {[
-          { pos: [-0.36, 0.28, 0] as [number, number, number], rotY: 0 },
-          { pos: [0.36, 0.28, 0.08] as [number, number, number], rotY: 0.12 },
-          { pos: [0, 0.78, 0.03] as [number, number, number], rotY: -0.08 },
+          { pos: [-0.39, 0.3, 0] as [number, number, number], rotY: 0 },
+          { pos: [0.39, 0.3, 0.08] as [number, number, number], rotY: 0.12 },
+          { pos: [0, 0.84, 0.03] as [number, number, number], rotY: -0.08 },
+          { pos: [-0.88, 0.29, 0.56] as [number, number, number], rotY: 0.65 },
         ].map((bale, idx) => (
           <group key={idx} position={bale.pos} rotation={[0, bale.rotY, Math.PI / 2]}>
             <mesh castShadow receiveShadow>
-              <cylinderGeometry args={[0.29, 0.29, 0.74, 12]} />
+              <cylinderGeometry args={[0.31, 0.31, 0.78, 12]} />
               <meshStandardMaterial color="#eab308" roughness={0.92} />
             </mesh>
+            {/* 断面の色味 */}
+            <mesh position={[0, 0.392, 0]}>
+              <cylinderGeometry args={[0.25, 0.25, 0.01, 10]} />
+              <meshStandardMaterial color="#facc15" roughness={0.9} />
+            </mesh>
             {/* 麻紐バンド2本 */}
-            <mesh position={[0, 0.18, 0]}>
-              <cylinderGeometry args={[0.3, 0.3, 0.04, 12]} />
+            <mesh position={[0, 0.2, 0]}>
+              <cylinderGeometry args={[0.32, 0.32, 0.045, 12]} />
               <meshStandardMaterial color="#92400e" roughness={0.9} />
             </mesh>
-            <mesh position={[0, -0.18, 0]}>
-              <cylinderGeometry args={[0.3, 0.3, 0.04, 12]} />
+            <mesh position={[0, -0.2, 0]}>
+              <cylinderGeometry args={[0.32, 0.32, 0.045, 12]} />
               <meshStandardMaterial color="#92400e" roughness={0.9} />
             </mesh>
           </group>
         ))}
+
+        {/* 角型の干し草ベイル（納屋横の雰囲気） */}
+        <mesh castShadow receiveShadow position={[0.98, 0.22, -0.35]} rotation={[0, -0.28, 0]}>
+          <boxGeometry args={[0.72, 0.44, 0.48]} />
+          <meshStandardMaterial color="#f59e0b" roughness={0.94} />
+        </mesh>
       </group>
 
-      {/* 水の入った木製水飲み桶・餌箱 */}
-      <group position={[-3.05, 0.25, 3.65]} rotation={[0, 0.55, 0]}>
-        {/* 桶の底・脚 */}
+      {/* 木製エサ箱（こんもり牧草入り） */}
+      <group position={[-4.25, 0.25, 3.65]} rotation={[0, 0.48, 0]}>
         <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
-          <boxGeometry args={[1.18, 0.12, 0.56]} />
+          <boxGeometry args={[1.18, 0.12, 0.54]} />
           <meshStandardMaterial color="#653a18" roughness={0.88} />
         </mesh>
-        {/* 前後・左右の木枠 */}
-        <mesh castShadow position={[0, 0.3, 0.25]}>
+        <mesh castShadow position={[0, 0.3, 0.24]}>
           <boxGeometry args={[1.22, 0.28, 0.07]} />
-          <meshStandardMaterial color="#8d5a2b" roughness={0.82} />
+          <meshStandardMaterial color="#9a6330" roughness={0.82} />
         </mesh>
-        <mesh castShadow position={[0, 0.3, -0.25]}>
+        <mesh castShadow position={[0, 0.3, -0.24]}>
           <boxGeometry args={[1.22, 0.28, 0.07]} />
-          <meshStandardMaterial color="#8d5a2b" roughness={0.82} />
+          <meshStandardMaterial color="#9a6330" roughness={0.82} />
         </mesh>
         <mesh castShadow position={[-0.57, 0.3, 0]}>
-          <boxGeometry args={[0.08, 0.28, 0.52]} />
+          <boxGeometry args={[0.08, 0.28, 0.5]} />
           <meshStandardMaterial color="#7c4a21" roughness={0.82} />
         </mesh>
         <mesh castShadow position={[0.57, 0.3, 0]}>
-          <boxGeometry args={[0.08, 0.28, 0.52]} />
+          <boxGeometry args={[0.08, 0.28, 0.5]} />
+          <meshStandardMaterial color="#7c4a21" roughness={0.82} />
+        </mesh>
+        {/* こんもり盛られた牧草・穀物 */}
+        <mesh position={[-0.26, 0.38, 0]} scale={[1.2, 0.65, 0.85]}>
+          <sphereGeometry args={[0.24, 8, 6]} />
+          <meshStandardMaterial color="#facc15" roughness={0.95} />
+        </mesh>
+        <mesh position={[0.18, 0.4, 0.02]} scale={[1.3, 0.7, 0.85]}>
+          <sphereGeometry args={[0.25, 8, 6]} />
+          <meshStandardMaterial color="#eab308" roughness={0.95} />
+        </mesh>
+      </group>
+
+      {/* 水の入った木製水飲み桶 ＋ ミルク缶 */}
+      <group position={[-2.95, 0.25, 4.45]} rotation={[0, 0.35, 0]}>
+        <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
+          <boxGeometry args={[1.24, 0.12, 0.58]} />
+          <meshStandardMaterial color="#653a18" roughness={0.88} />
+        </mesh>
+        <mesh castShadow position={[0, 0.31, 0.26]}>
+          <boxGeometry args={[1.28, 0.3, 0.07]} />
+          <meshStandardMaterial color="#8d5a2b" roughness={0.82} />
+        </mesh>
+        <mesh castShadow position={[0, 0.31, -0.26]}>
+          <boxGeometry args={[1.28, 0.3, 0.07]} />
+          <meshStandardMaterial color="#8d5a2b" roughness={0.82} />
+        </mesh>
+        <mesh castShadow position={[-0.6, 0.31, 0]}>
+          <boxGeometry args={[0.08, 0.3, 0.54]} />
+          <meshStandardMaterial color="#7c4a21" roughness={0.82} />
+        </mesh>
+        <mesh castShadow position={[0.6, 0.31, 0]}>
+          <boxGeometry args={[0.08, 0.3, 0.54]} />
           <meshStandardMaterial color="#7c4a21" roughness={0.82} />
         </mesh>
         {/* 澄んだ水面 */}
-        <mesh position={[0, 0.37, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[1.06, 0.44]} />
+        <mesh position={[0, 0.38, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[1.12, 0.46]} />
           <meshStandardMaterial
             color="#38bdf8"
             emissive="#0284c7"
-            emissiveIntensity={0.22}
+            emissiveIntensity={0.24}
             roughness={0.12}
           />
         </mesh>
+        {/* 脇に置いたブリキのミルク缶 */}
+        <group position={[0.92, 0, 0.05]}>
+          <mesh castShadow position={[0, 0.22, 0]}>
+            <cylinderGeometry args={[0.14, 0.16, 0.44, 10]} />
+            <meshStandardMaterial color="#e2e8f0" metalness={0.45} roughness={0.35} />
+          </mesh>
+          <mesh castShadow position={[0, 0.48, 0]}>
+            <cylinderGeometry args={[0.1, 0.14, 0.1, 10]} />
+            <meshStandardMaterial color="#cbd5e1" metalness={0.45} roughness={0.35} />
+          </mesh>
+          <mesh position={[0, 0.55, 0]}>
+            <cylinderGeometry args={[0.11, 0.11, 0.05, 10]} />
+            <meshStandardMaterial color="#94a3b8" metalness={0.5} roughness={0.35} />
+          </mesh>
+        </group>
       </group>
     </group>
   );
@@ -918,7 +1220,7 @@ function RanchSignpostAndStump() {
   return (
     <group>
       {/* 入口横の小さな木製案内看板 */}
-      <group position={[1.45, 0.25, 4.95]} rotation={[0, -0.35, 0]}>
+      <group position={[2.25, 0.25, 5.55]} rotation={[0, -0.35, 0]}>
         <mesh castShadow position={[0, 0.48, 0]}>
           <cylinderGeometry args={[0.06, 0.075, 0.96, 8]} />
           <meshStandardMaterial color="#653a18" roughness={0.88} />
@@ -934,7 +1236,7 @@ function RanchSignpostAndStump() {
       </group>
 
       {/* 切り株 ＋ 可愛い赤きのこ */}
-      <group position={[-4.65, 0.25, -0.35]}>
+      <group position={[-5.35, 0.25, -0.35]}>
         <mesh castShadow receiveShadow position={[0, 0.2, 0]}>
           <cylinderGeometry args={[0.3, 0.38, 0.4, 10]} />
           <meshStandardMaterial color="#78350f" roughness={0.92} />
@@ -1037,136 +1339,283 @@ function StorybookTree({
   );
 }
 
-// ディテール強化した赤い屋根の牧場小屋
-function RanchHouse() {
+// 王道の赤い牧場納屋（バーン：白い×枠の両開き扉付き）＆ 隣接サイロ（ドーム屋根）
+function RedRanchBarnAndSilo() {
   return (
-    <group position={[0.62, 0.58, -3.35]}>
-      {/* 石の基礎台座 */}
-      <mesh receiveShadow position={[0, 0.08, 0]}>
-        <boxGeometry args={[1.56, 0.16, 1.34]} />
-        <meshStandardMaterial color="#94a3b8" roughness={0.92} />
-      </mesh>
-
-      {/* クリーム色の外壁 */}
-      <mesh castShadow receiveShadow position={[0, 0.56, 0]}>
-        <boxGeometry args={[1.44, 0.84, 1.2]} />
-        <meshStandardMaterial color="#fef3c7" roughness={0.82} />
-      </mesh>
-
-      {/* 四隅の木製柱フレーム */}
-      {[
-        [-0.71, 0.56, 0.59],
-        [0.71, 0.56, 0.59],
-        [-0.71, 0.56, -0.59],
-        [0.71, 0.56, -0.59],
-      ].map(([x, y, z], idx) => (
-        <mesh key={idx} castShadow position={[x, y, z]}>
-          <boxGeometry args={[0.09, 0.86, 0.09]} />
-          <meshStandardMaterial color="#78350f" roughness={0.85} />
+    <group position={[0.42, 0.58, -3.72]}>
+      {/* ================= 牧場納屋（バーン）本体 ================= */}
+      <group>
+        {/* 石の基礎台座 */}
+        <mesh receiveShadow position={[0, 0.1, 0]}>
+          <boxGeometry args={[2.46, 0.2, 1.94]} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.92} />
         </mesh>
-      ))}
 
-      {/* 白い屋根の縁取り（軒先トリム） */}
-      <mesh castShadow position={[0, 0.99, 0]}>
-        <boxGeometry args={[1.66, 0.08, 1.42]} />
-        <meshStandardMaterial color="#fffbeb" roughness={0.7} />
-      </mesh>
+        {/* 赤茶〜バーンレッドの外壁（温かみのある牧場納屋色） */}
+        <mesh castShadow receiveShadow position={[0, 0.78, 0]}>
+          <boxGeometry args={[2.32, 1.18, 1.78]} />
+          <meshStandardMaterial color="#b91c1c" roughness={0.82} />
+        </mesh>
 
-      {/* 赤い屋根本体 */}
-      <mesh castShadow position={[0, 1.38, 0]} rotation={[0, Math.PI / 4, 0]}>
-        <coneGeometry args={[1.24, 0.78, 4]} />
-        <meshStandardMaterial color="#dc2626" roughness={0.68} />
-      </mesh>
-      {/* 屋根頂上の飾りキャップ */}
-      <mesh position={[0, 1.77, 0]}>
-        <sphereGeometry args={[0.1, 8, 8]} />
-        <meshStandardMaterial color="#facc15" roughness={0.4} />
-      </mesh>
-
-      {/* レンガ煙突 ＋ 笠石 */}
-      <mesh castShadow position={[0.42, 1.46, -0.22]}>
-        <boxGeometry args={[0.22, 0.54, 0.22]} />
-        <meshStandardMaterial color="#9a3412" roughness={0.88} />
-      </mesh>
-      <mesh castShadow position={[0.42, 1.75, -0.22]}>
-        <boxGeometry args={[0.28, 0.06, 0.28]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.85} />
-      </mesh>
-
-      {/* 木の扉 ＋ 白い扉枠 ＋ 金色のドアノブ */}
-      <group position={[0, 0.44, 0.61]}>
-        <mesh position={[0, 0.02, -0.01]}>
-          <boxGeometry args={[0.46, 0.66, 0.04]} />
-          <meshStandardMaterial color="#fffbeb" roughness={0.75} />
-        </mesh>
-        <mesh position={[0, 0, 0.01]}>
-          <boxGeometry args={[0.38, 0.6, 0.05]} />
-          <meshStandardMaterial color="#78350f" roughness={0.82} />
-        </mesh>
-        {/* 扉の横桟 */}
-        <mesh position={[0, 0.14, 0.04]}>
-          <boxGeometry args={[0.34, 0.05, 0.02]} />
-          <meshStandardMaterial color="#5c280b" roughness={0.85} />
-        </mesh>
-        <mesh position={[0, -0.14, 0.04]}>
-          <boxGeometry args={[0.34, 0.05, 0.02]} />
-          <meshStandardMaterial color="#5c280b" roughness={0.85} />
-        </mesh>
-        {/* ドアノブ */}
-        <mesh position={[0.12, 0, 0.055]}>
-          <sphereGeometry args={[0.035, 8, 8]} />
-          <meshStandardMaterial color="#facc15" metalness={0.4} roughness={0.3} />
-        </mesh>
-      </group>
-
-      {/* 白い窓枠＆十字桟付きの暖かい窓（左右2つ） */}
-      {[-0.45, 0.45].map((xPos, idx) => (
-        <group key={idx} position={[xPos, 0.56, 0.61]}>
-          {/* 白い外枠 */}
-          <mesh position={[0, 0, 0]}>
-            <boxGeometry args={[0.3, 0.3, 0.04]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.65} />
+        {/* 縦板の壁テクスチャ風リブ（正面・背面） */}
+        {[-0.95, -0.68, 0.68, 0.95].map((x, idx) => (
+          <mesh key={idx} position={[x, 0.78, 0.895]}>
+            <boxGeometry args={[0.04, 1.14, 0.02]} />
+            <meshStandardMaterial color="#991b1b" roughness={0.88} />
           </mesh>
-          {/* 暖かい明かりのガラス */}
-          <mesh position={[0, 0, 0.015]}>
-            <boxGeometry args={[0.23, 0.23, 0.03]} />
+        ))}
+
+        {/* 四隅＆腰壁の白いコーナー枠トリム */}
+        {[
+          [-1.15, 0.78, 0.88],
+          [1.15, 0.78, 0.88],
+          [-1.15, 0.78, -0.88],
+          [1.15, 0.78, -0.88],
+        ].map(([x, y, z], idx) => (
+          <mesh key={idx} castShadow position={[x, y, z]}>
+            <boxGeometry args={[0.11, 1.2, 0.11]} />
+            <meshStandardMaterial color="#fffdf7" roughness={0.72} />
+          </mesh>
+        ))}
+
+        {/* 屋根下の白い軒先トリム帯 */}
+        <mesh castShadow position={[0, 1.38, 0]}>
+          <boxGeometry args={[2.52, 0.09, 1.98]} />
+          <meshStandardMaterial color="#fffdf7" roughness={0.7} />
+        </mesh>
+
+        {/* 妻壁（前後 z=±0.89 にぴったり揃う三角柱切妻壁） */}
+        <mesh
+          castShadow
+          position={[0, 1.665, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          scale={[1, 1, 0.45]}
+        >
+          <cylinderGeometry args={[1.34, 1.34, 1.78, 3]} />
+          <meshStandardMaterial color="#b91c1c" roughness={0.82} />
+        </mesh>
+
+        {/* クラシックな2段勾配の牧場バーン屋根（ギャンブレル風） */}
+        {/* 左下スロープ */}
+        <mesh castShadow position={[-0.92, 1.68, 0]} rotation={[0, 0, 0.92]}>
+          <boxGeometry args={[0.92, 0.11, 2.12]} />
+          <meshStandardMaterial color="#7f1d1d" roughness={0.72} />
+        </mesh>
+        {/* 右下スロープ */}
+        <mesh castShadow position={[0.92, 1.68, 0]} rotation={[0, 0, -0.92]}>
+          <boxGeometry args={[0.92, 0.11, 2.12]} />
+          <meshStandardMaterial color="#7f1d1d" roughness={0.72} />
+        </mesh>
+        {/* 左上スロープ */}
+        <mesh castShadow position={[-0.36, 2.12, 0]} rotation={[0, 0, 0.42]}>
+          <boxGeometry args={[0.88, 0.11, 2.12]} />
+          <meshStandardMaterial color="#991b1b" roughness={0.7} />
+        </mesh>
+        {/* 右上スロープ */}
+        <mesh castShadow position={[0.36, 2.12, 0]} rotation={[0, 0, -0.42]}>
+          <boxGeometry args={[0.88, 0.11, 2.12]} />
+          <meshStandardMaterial color="#991b1b" roughness={0.7} />
+        </mesh>
+        {/* 白い棟木＆妻側白い縁取り */}
+        <mesh castShadow position={[0, 2.31, 0]}>
+          <boxGeometry args={[0.16, 0.09, 2.16]} />
+          <meshStandardMaterial color="#fffdf7" roughness={0.68} />
+        </mesh>
+
+        {/* 屋根頂上の小さな牧場クーポラ（採光塔＋金の風見飾り） */}
+        <group position={[0, 2.48, 0]}>
+          <mesh castShadow>
+            <boxGeometry args={[0.42, 0.34, 0.42]} />
+            <meshStandardMaterial color="#fffdf7" roughness={0.72} />
+          </mesh>
+          <mesh castShadow position={[0, 0.3, 0]} rotation={[0, Math.PI / 4, 0]}>
+            <coneGeometry args={[0.36, 0.3, 4]} />
+            <meshStandardMaterial color="#7f1d1d" roughness={0.68} />
+          </mesh>
+          <mesh position={[0, 0.52, 0]}>
+            <cylinderGeometry args={[0.02, 0.02, 0.22, 6]} />
+            <meshStandardMaterial color="#facc15" metalness={0.5} roughness={0.3} />
+          </mesh>
+          <mesh position={[0, 0.62, 0]}>
+            <sphereGeometry args={[0.06, 8, 8]} />
+            <meshStandardMaterial color="#facc15" metalness={0.5} roughness={0.3} />
+          </mesh>
+        </group>
+
+        {/* 屋根裏の干し草ロフト窓（正面中央上） */}
+        <group position={[0, 1.72, 0.91]}>
+          <mesh>
+            <boxGeometry args={[0.52, 0.44, 0.06]} />
+            <meshStandardMaterial color="#fffdf7" roughness={0.7} />
+          </mesh>
+          <mesh position={[0, 0, 0.02]}>
+            <boxGeometry args={[0.4, 0.32, 0.04]} />
             <meshStandardMaterial
               color="#fde047"
               emissive="#f59e0b"
-              emissiveIntensity={0.5}
+              emissiveIntensity={0.45}
             />
           </mesh>
-          {/* 十字の白い格子桟 */}
-          <mesh position={[0, 0, 0.035]}>
-            <boxGeometry args={[0.25, 0.03, 0.02]} />
+          {/* ロフト窓の白い十字桟 */}
+          <mesh position={[0, 0, 0.045]}>
+            <boxGeometry args={[0.42, 0.04, 0.02]} />
             <meshStandardMaterial color="#ffffff" roughness={0.65} />
           </mesh>
-          <mesh position={[0, 0, 0.035]}>
-            <boxGeometry args={[0.03, 0.25, 0.02]} />
+          <mesh position={[0, 0, 0.045]}>
+            <boxGeometry args={[0.04, 0.34, 0.02]} />
             <meshStandardMaterial color="#ffffff" roughness={0.65} />
           </mesh>
         </group>
-      ))}
+
+        {/* 大きな両開きバーン扉（アイコン的な白い「×（バッテン）」枠線付き！） */}
+        <group position={[0, 0.66, 0.9]}>
+          {/* 外周の白い大枠 */}
+          <mesh position={[0, 0.02, -0.01]}>
+            <boxGeometry args={[1.18, 0.96, 0.05]} />
+            <meshStandardMaterial color="#fffdf7" roughness={0.72} />
+          </mesh>
+          {/* 左右の扉パネル（左扉・右扉） */}
+          {[-0.27, 0.27].map((xLeaf, idx) => (
+            <group key={idx} position={[xLeaf, 0, 0.02]}>
+              {/* 赤茶の扉板 */}
+              <mesh>
+                <boxGeometry args={[0.5, 0.86, 0.045]} />
+                <meshStandardMaterial color="#9f1d1d" roughness={0.8} />
+              </mesh>
+              {/* 扉の上下・左右の白い縁枠 */}
+              <mesh position={[0, 0.4, 0.028]}>
+                <boxGeometry args={[0.5, 0.065, 0.02]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.65} />
+              </mesh>
+              <mesh position={[0, -0.4, 0.028]}>
+                <boxGeometry args={[0.5, 0.065, 0.02]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.65} />
+              </mesh>
+              <mesh position={[-0.22, 0, 0.028]}>
+                <boxGeometry args={[0.06, 0.86, 0.02]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.65} />
+              </mesh>
+              <mesh position={[0.22, 0, 0.028]}>
+                <boxGeometry args={[0.06, 0.86, 0.02]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.65} />
+              </mesh>
+              {/* 白い「×（バッテン）」斜め枠線 2本 */}
+              <mesh position={[0, 0, 0.032]} rotation={[0, 0, 0.56]}>
+                <boxGeometry args={[0.065, 0.88, 0.022]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.65} />
+              </mesh>
+              <mesh position={[0, 0, 0.032]} rotation={[0, 0, -0.56]}>
+                <boxGeometry args={[0.065, 0.88, 0.022]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.65} />
+              </mesh>
+              {/* 扉中央の金色取っ手 */}
+              <mesh position={[idx === 0 ? 0.16 : -0.16, 0, 0.05]}>
+                <sphereGeometry args={[0.038, 8, 8]} />
+                <meshStandardMaterial color="#facc15" metalness={0.5} roughness={0.3} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+
+        {/* 正面左右の暖かい明かり窓（白い格子枠付き） */}
+        {[-0.86, 0.86].map((xPos, idx) => (
+          <group key={idx} position={[xPos, 0.84, 0.9]}>
+            <mesh>
+              <boxGeometry args={[0.32, 0.34, 0.04]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.65} />
+            </mesh>
+            <mesh position={[0, 0, 0.015]}>
+              <boxGeometry args={[0.24, 0.26, 0.03]} />
+              <meshStandardMaterial
+                color="#fde047"
+                emissive="#f59e0b"
+                emissiveIntensity={0.5}
+              />
+            </mesh>
+            <mesh position={[0, 0, 0.035]}>
+              <boxGeometry args={[0.26, 0.032, 0.02]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.65} />
+            </mesh>
+            <mesh position={[0, 0, 0.035]}>
+              <boxGeometry args={[0.032, 0.28, 0.02]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.65} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+
+      {/* ================= 隣接する牧場サイロ（穀物貯蔵庫） ================= */}
+      <group position={[1.82, 0, -0.12]}>
+        {/* 石造りの基礎 */}
+        <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
+          <cylinderGeometry args={[0.72, 0.78, 0.28, 16]} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.92} />
+        </mesh>
+
+        {/* 円筒形のサイロ本体（温かみのあるクリームレンガ色） */}
+        <mesh castShadow receiveShadow position={[0, 1.32, 0]}>
+          <cylinderGeometry args={[0.66, 0.68, 2.16, 18]} />
+          <meshStandardMaterial color="#fef3c7" roughness={0.82} />
+        </mesh>
+
+        {/* 鉄・木製の補強リング（3段） */}
+        {[0.68, 1.32, 1.96].map((yPos, idx) => (
+          <mesh key={idx} position={[0, yPos, 0]}>
+            <cylinderGeometry args={[0.69, 0.69, 0.075, 18]} />
+            <meshStandardMaterial color="#991b1b" roughness={0.72} />
+          </mesh>
+        ))}
+
+        {/* サイロ側面の小窓＆点検ハシゴ */}
+        <mesh position={[0, 1.62, 0.66]}>
+          <boxGeometry args={[0.22, 0.26, 0.06]} />
+          <meshStandardMaterial color="#78350f" roughness={0.82} />
+        </mesh>
+        <mesh position={[0, 0.96, 0.66]}>
+          <boxGeometry args={[0.22, 0.26, 0.06]} />
+          <meshStandardMaterial color="#78350f" roughness={0.82} />
+        </mesh>
+        {/* 軒の白いリング縁 */}
+        <mesh position={[0, 2.41, 0]}>
+          <cylinderGeometry args={[0.72, 0.72, 0.08, 18]} />
+          <meshStandardMaterial color="#fffdf7" roughness={0.7} />
+        </mesh>
+
+        {/* 象徴的なドーム屋根（シルバーメタリック＋頂上の飾り） */}
+        <mesh castShadow position={[0, 2.44, 0]}>
+          <sphereGeometry args={[0.68, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshStandardMaterial
+            color="#cbd5e1"
+            metalness={0.45}
+            roughness={0.34}
+          />
+        </mesh>
+        {/* ドーム頂上の丸キャップ */}
+        <mesh position={[0, 3.16, 0]}>
+          <sphereGeometry args={[0.09, 10, 10]} />
+          <meshStandardMaterial color="#facc15" metalness={0.5} roughness={0.3} />
+        </mesh>
+      </group>
     </group>
   );
 }
 
 function FloatingIslandEnvironment() {
-  // 拡大した島の外周（半径5.82）に沿って杭と横木を正確に繋ぐ木柵
+  // 拡大した島の外周（半径 6.68）に沿って、牧場らしい明るい白木2段フェンスを並べる
   const { fencePosts, fenceRails } = useMemo(() => {
-    const count = 26;
-    const radius = 5.82;
+    const count = 30;
+    const radius = 6.68;
     const activeIndices = new Set<number>();
     const posts: { idx: number; pos: [number, number, number]; angle: number }[] = [];
 
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2;
-      // 前面入口（1.34〜1.80）と滝の落ち口（0.36〜0.78）は柵を空ける
-      if ((a > 1.34 && a < 1.8) || (a > 0.36 && a < 0.78)) continue;
+      // 前面入口アーチ（1.34〜1.80）と滝の落ち口（0.38〜0.78）は柵を空ける
+      if ((a > 1.34 && a < 1.8) || (a > 0.38 && a < 0.78)) continue;
       activeIndices.add(i);
       posts.push({
         idx: i,
-        pos: [Math.cos(a) * radius, 0.48, Math.sin(a) * radius],
+        pos: [Math.cos(a) * radius, 0.52, Math.sin(a) * radius],
         angle: -a,
       });
     }
@@ -1192,7 +1641,7 @@ function FloatingIslandEnvironment() {
       const length = Math.hypot(dx, dz);
       rails.push({
         key: `${p.idx}-${nextIdx}`,
-        mid: [(x1 + x2) / 2, 0.48, (z1 + z2) / 2],
+        mid: [(x1 + x2) / 2, 0.52, (z1 + z2) / 2],
         length,
         rotY: -Math.atan2(dz, dx),
       });
@@ -1202,123 +1651,181 @@ function FloatingIslandEnvironment() {
   }, []);
 
   const trees: { pos: [number, number, number]; scale: number; withFruit?: boolean }[] = [
-    { pos: [-4.55, 0.24, -2.35], scale: 1.22, withFruit: true },
-    { pos: [4.45, 0.24, -2.25], scale: 1.15 },
-    { pos: [-4.45, 0.24, 1.05], scale: 0.96 },
-    { pos: [-2.85, 0.42, -3.95], scale: 1.05 },
-    { pos: [2.95, 0.38, -3.85], scale: 0.95, withFruit: true },
-    { pos: [4.25, 0.24, -0.55], scale: 0.88 },
+    { pos: [-5.25, 0.24, -2.55], scale: 1.24, withFruit: true },
+    { pos: [5.15, 0.24, -2.55], scale: 1.18 },
+    { pos: [-5.35, 0.24, 1.05], scale: 0.98 },
+    { pos: [-3.85, 0.36, -4.45], scale: 1.08 },
+    { pos: [3.85, 0.36, -4.35], scale: 1.0, withFruit: true },
+    { pos: [4.95, 0.24, -0.75], scale: 0.92 },
   ];
 
-  // カラフルな花畑パッチ＆クローバー（赤・黄・白・ピンク）
+  // 立体感のある牧草地パッチ（明るい黄緑〜濃い緑の濃淡レイヤー）
+  const meadowPatches: {
+    pos: [number, number, number];
+    r: number;
+    color: string;
+    scaleZ?: number;
+  }[] = [
+    { pos: [-2.6, 0.248, 1.4], r: 2.3, color: '#a3e635', scaleZ: 0.85 },
+    { pos: [2.2, 0.248, 1.8], r: 2.1, color: '#86efac', scaleZ: 0.9 },
+    { pos: [-0.8, 0.249, 3.6], r: 1.9, color: '#bef264', scaleZ: 0.78 },
+    { pos: [3.4, 0.247, -1.2], r: 1.85, color: '#22c55e', scaleZ: 0.9 },
+    { pos: [-3.9, 0.247, -0.9], r: 1.95, color: '#22c55e', scaleZ: 0.85 },
+    { pos: [0.4, 0.249, 0.2], r: 2.15, color: '#86efac', scaleZ: 0.92 },
+    { pos: [-4.2, 0.249, 3.0], r: 1.65, color: '#65a30d', scaleZ: 0.82 },
+    { pos: [2.4, 0.249, 4.1], r: 1.55, color: '#a3e635', scaleZ: 0.8 },
+  ];
+
+  // シロツメクサ（白花＋三つ葉）＆ タンポポ（黄色）＆ 野花パッチ
   const flowerPatches: {
     center: [number, number, number];
-    blossoms: { off: [number, number]; color: string }[];
+    blossoms: { off: [number, number]; color: string; size?: number }[];
   }[] = [
     {
-      center: [-3.3, 0.26, 0.35],
+      center: [-3.65, 0.26, 0.45],
       blossoms: [
-        { off: [-0.22, 0.1], color: '#f43f5e' },
-        { off: [0.12, -0.14], color: '#fde047' },
-        { off: [0.24, 0.16], color: '#ffffff' },
-        { off: [-0.04, 0.22], color: '#f472b6' },
+        { off: [-0.26, 0.1], color: '#ffffff', size: 0.09 },
+        { off: [0.12, -0.16], color: '#fde047', size: 0.105 },
+        { off: [0.26, 0.16], color: '#ffffff', size: 0.085 },
+        { off: [-0.04, 0.24], color: '#facc15', size: 0.1 },
+        { off: [-0.15, -0.18], color: '#ffffff', size: 0.08 },
       ],
     },
     {
-      center: [1.15, 0.26, 2.35],
+      center: [1.35, 0.26, 2.75],
       blossoms: [
-        { off: [-0.2, -0.08], color: '#fde047' },
-        { off: [0.15, 0.12], color: '#f43f5e' },
-        { off: [-0.02, 0.2], color: '#ffffff' },
+        { off: [-0.22, -0.08], color: '#fde047', size: 0.105 },
+        { off: [0.16, 0.12], color: '#ffffff', size: 0.09 },
+        { off: [-0.02, 0.22], color: '#ffffff', size: 0.085 },
+        { off: [0.25, -0.14], color: '#facc15', size: 0.1 },
       ],
     },
     {
-      center: [3.25, 0.26, -0.65],
+      center: [3.75, 0.26, -0.65],
       blossoms: [
-        { off: [-0.18, 0.12], color: '#fb923c' },
-        { off: [0.16, -0.1], color: '#ffffff' },
-        { off: [0.05, 0.18], color: '#fde047' },
+        { off: [-0.2, 0.12], color: '#ffffff', size: 0.09 },
+        { off: [0.18, -0.1], color: '#fde047', size: 0.105 },
+        { off: [0.05, 0.2], color: '#ffffff', size: 0.085 },
+        { off: [-0.14, -0.16], color: '#f43f5e', size: 0.09 },
       ],
     },
     {
-      center: [-1.45, 0.26, 3.85],
+      center: [-1.55, 0.26, 4.55],
       blossoms: [
-        { off: [-0.22, -0.05], color: '#c084fc' },
-        { off: [0.1, 0.14], color: '#f43f5e' },
-        { off: [0.24, -0.14], color: '#fde047' },
-        { off: [-0.08, 0.2], color: '#ffffff' },
+        { off: [-0.24, -0.05], color: '#ffffff', size: 0.09 },
+        { off: [0.1, 0.16], color: '#fde047', size: 0.105 },
+        { off: [0.26, -0.14], color: '#ffffff', size: 0.085 },
+        { off: [-0.08, 0.22], color: '#f472b6', size: 0.09 },
       ],
     },
     {
-      center: [-1.95, 0.26, -1.95],
+      center: [-2.25, 0.26, -1.95],
       blossoms: [
-        { off: [-0.16, 0.1], color: '#f472b6' },
-        { off: [0.18, -0.08], color: '#fde047' },
-        { off: [0.02, -0.2], color: '#ffffff' },
+        { off: [-0.18, 0.1], color: '#ffffff', size: 0.09 },
+        { off: [0.2, -0.08], color: '#fde047', size: 0.105 },
+        { off: [0.02, -0.22], color: '#ffffff', size: 0.085 },
       ],
     },
     {
-      center: [2.35, 0.26, 3.65],
+      center: [2.95, 0.26, 4.25],
       blossoms: [
-        { off: [-0.15, 0.1], color: '#f43f5e' },
-        { off: [0.16, 0.08], color: '#ffffff' },
-        { off: [0.0, -0.16], color: '#fde047' },
+        { off: [-0.18, 0.12], color: '#fde047', size: 0.105 },
+        { off: [0.18, 0.08], color: '#ffffff', size: 0.09 },
+        { off: [0.0, -0.18], color: '#ffffff', size: 0.085 },
+        { off: [0.24, -0.12], color: '#f43f5e', size: 0.09 },
+      ],
+    },
+    {
+      center: [-0.95, 0.26, 1.25],
+      blossoms: [
+        { off: [-0.2, 0.08], color: '#ffffff', size: 0.085 },
+        { off: [0.14, -0.1], color: '#fde047', size: 0.1 },
+        { off: [0.04, 0.18], color: '#ffffff', size: 0.08 },
+      ],
+    },
+    {
+      center: [1.55, 0.26, -0.45],
+      blossoms: [
+        { off: [-0.16, -0.08], color: '#ffffff', size: 0.085 },
+        { off: [0.18, 0.1], color: '#facc15', size: 0.1 },
+        { off: [-0.04, 0.18], color: '#ffffff', size: 0.085 },
+      ],
+    },
+    {
+      center: [-4.65, 0.26, 0.85],
+      blossoms: [
+        { off: [-0.18, 0.12], color: '#fde047', size: 0.1 },
+        { off: [0.16, -0.08], color: '#ffffff', size: 0.09 },
+        { off: [0.02, 0.2], color: '#ffffff', size: 0.085 },
       ],
     },
   ];
 
   return (
     <group>
-      {/* 拡大したベース草原プレート（半径 6.25） */}
+      {/* 拡大したベース牧草地プレート（半径 7.1） */}
       <mesh receiveShadow position={[0, 0, 0]}>
-        <cylinderGeometry args={[6.25, 6.08, 0.48, 32]} />
+        <cylinderGeometry args={[7.1, 6.92, 0.48, 36]} />
         <meshStandardMaterial color="#4ade80" roughness={0.85} />
       </mesh>
-      {/* 内側の広々とした明るい芝生 */}
-      <mesh receiveShadow position={[0, 0.05, 0.1]}>
-        <cylinderGeometry args={[5.05, 5.05, 0.4, 28]} />
-        <meshStandardMaterial color="#86efac" roughness={0.88} />
+      {/* 内側の広々とした明るい牧草地ベース */}
+      <mesh receiveShadow position={[0, 0.04, 0.15]}>
+        <cylinderGeometry args={[5.95, 5.95, 0.41, 32]} />
+        <meshStandardMaterial color="#76e393" roughness={0.88} />
       </mesh>
-      {/* 奥の小丘（牧場小屋＆風車エリア） */}
-      <mesh receiveShadow position={[0.05, 0.3, -3.15]}>
-        <cylinderGeometry args={[2.75, 3.35, 0.58, 22]} />
+      {/* 草原の立体感を生む濃淡牧草パッチ群 */}
+      {meadowPatches.map((patch, idx) => (
+        <mesh
+          key={idx}
+          receiveShadow
+          position={patch.pos}
+          rotation={[-Math.PI / 2, 0, idx * 0.55]}
+          scale={[1, patch.scaleZ ?? 1, 1]}
+        >
+          <circleGeometry args={[patch.r, 14]} />
+          <meshStandardMaterial color={patch.color} roughness={0.92} />
+        </mesh>
+      ))}
+      {/* 奥の緩やかな小丘（赤い牧場納屋＆サイロ＆風車エリア） */}
+      <mesh receiveShadow position={[0.1, 0.3, -3.55]}>
+        <cylinderGeometry args={[3.55, 4.18, 0.58, 24]} />
         <meshStandardMaterial color="#22c55e" roughness={0.88} />
       </mesh>
 
       {/* ================================================= */}
-      {/* どっしりした多層岩盤・逆円錐シルエット（r=6.08と密着） */}
+      {/* どっしりした多層岩盤・逆円錐シルエット（r=6.92と密着） */}
       {/* ================================================= */}
       {/* 第1層：赤茶の表土岩盤 */}
-      <mesh position={[0, -0.78, 0]} rotation={[0, 0.15, 0]}>
-        <cylinderGeometry args={[6.1, 5.05, 1.08, 16]} />
+      <mesh position={[0, -0.82, 0]} rotation={[0, 0.15, 0]}>
+        <cylinderGeometry args={[6.94, 5.75, 1.16, 16]} />
         <meshStandardMaterial color="#9c5c2e" roughness={0.95} flatShading />
       </mesh>
       {/* 第2層：中段のどっしりした茶色岩盤 */}
-      <mesh position={[0, -1.94, 0]} rotation={[0, 0.55, 0]}>
-        <cylinderGeometry args={[5.1, 3.35, 1.28, 13]} />
+      <mesh position={[0, -2.06, 0]} rotation={[0, 0.55, 0]}>
+        <cylinderGeometry args={[5.8, 3.82, 1.36, 13]} />
         <meshStandardMaterial color="#7c4620" roughness={0.95} flatShading />
       </mesh>
       {/* 第3層：下段のこげ茶岩盤 */}
-      <mesh position={[0, -3.14, 0]} rotation={[0, 0.92, 0]}>
-        <cylinderGeometry args={[3.4, 1.65, 1.18, 10]} />
+      <mesh position={[0, -3.34, 0]} rotation={[0, 0.92, 0]}>
+        <cylinderGeometry args={[3.88, 1.9, 1.24, 10]} />
         <meshStandardMaterial color="#613416" roughness={0.95} flatShading />
       </mesh>
       {/* 第4層：逆円錐の岩盤先端（下向きに尖る底面） */}
-      <mesh position={[0, -4.38, 0]} rotation={[Math.PI, 0.4, 0]}>
-        <coneGeometry args={[1.7, 1.4, 7]} />
+      <mesh position={[0, -4.64, 0]} rotation={[Math.PI, 0.4, 0]}>
+        <coneGeometry args={[1.95, 1.48, 7]} />
         <meshStandardMaterial color="#4b260f" roughness={0.95} flatShading />
       </mesh>
 
       {/* 岩盤側面のゴツゴツした多面体岩塊群 */}
       {[
-        { pos: [-3.65, -1.25, 2.85] as [number, number, number], r: 1.35, c: '#854d27' },
-        { pos: [1.85, -1.35, 4.15] as [number, number, number], r: 1.25, c: '#7c4620' },
-        { pos: [-2.05, -2.55, 2.45] as [number, number, number], r: 1.25, c: '#6b3a19' },
-        { pos: [2.95, -2.25, -2.25] as [number, number, number], r: 1.32, c: '#6b3a19' },
-        { pos: [-3.35, -1.75, -2.55] as [number, number, number], r: 1.38, c: '#78350f' },
-        { pos: [0.55, -3.05, 1.95] as [number, number, number], r: 1.1, c: '#5a2e12' },
-        { pos: [-1.15, -3.35, -1.55] as [number, number, number], r: 1.05, c: '#5a2e12' },
-        { pos: [3.85, -1.15, -0.85] as [number, number, number], r: 1.18, c: '#854d27' },
+        { pos: [-4.15, -1.32, 3.25] as [number, number, number], r: 1.48, c: '#854d27' },
+        { pos: [2.15, -1.42, 4.65] as [number, number, number], r: 1.38, c: '#7c4620' },
+        { pos: [-2.35, -2.72, 2.8] as [number, number, number], r: 1.38, c: '#6b3a19' },
+        { pos: [3.35, -2.4, -2.55] as [number, number, number], r: 1.45, c: '#6b3a19' },
+        { pos: [-3.8, -1.85, -2.9] as [number, number, number], r: 1.5, c: '#78350f' },
+        { pos: [0.65, -3.25, 2.25] as [number, number, number], r: 1.22, c: '#5a2e12' },
+        { pos: [-1.3, -3.55, -1.8] as [number, number, number], r: 1.16, c: '#5a2e12' },
+        { pos: [4.35, -1.22, -0.95] as [number, number, number], r: 1.3, c: '#854d27' },
       ].map((rock, idx) => (
         <mesh
           key={idx}
@@ -1331,36 +1838,36 @@ function FloatingIslandEnvironment() {
       ))}
 
       {/* 周囲に浮かぶ小さなミニ浮遊岩島 */}
-      <group position={[-7.35, -0.75, -1.35]}>
+      <group position={[-8.25, -0.75, -1.45]}>
         <mesh>
-          <dodecahedronGeometry args={[0.68, 0]} />
+          <dodecahedronGeometry args={[0.72, 0]} />
           <meshStandardMaterial color="#78350f" roughness={0.95} flatShading />
         </mesh>
-        <mesh position={[0, 0.44, 0]}>
-          <cylinderGeometry args={[0.56, 0.46, 0.18, 8]} />
+        <mesh position={[0, 0.46, 0]}>
+          <cylinderGeometry args={[0.6, 0.5, 0.18, 8]} />
           <meshStandardMaterial color="#4ade80" roughness={0.85} />
         </mesh>
       </group>
-      <group position={[7.45, -0.55, -1.65]}>
+      <group position={[8.35, -0.55, -1.75]}>
         <mesh>
-          <dodecahedronGeometry args={[0.56, 0]} />
+          <dodecahedronGeometry args={[0.6, 0]} />
           <meshStandardMaterial color="#92400e" roughness={0.95} flatShading />
         </mesh>
-        <mesh position={[0, 0.36, 0]}>
-          <cylinderGeometry args={[0.45, 0.38, 0.16, 8]} />
+        <mesh position={[0, 0.38, 0]}>
+          <cylinderGeometry args={[0.48, 0.4, 0.16, 8]} />
           <meshStandardMaterial color="#4ade80" roughness={0.85} />
         </mesh>
       </group>
-      <mesh position={[-4.55, -3.15, 2.75]} rotation={[0.5, 0.3, 0.1]}>
-        <dodecahedronGeometry args={[0.45, 0]} />
+      <mesh position={[-5.1, -3.35, 3.1]} rotation={[0.5, 0.3, 0.1]}>
+        <dodecahedronGeometry args={[0.48, 0]} />
         <meshStandardMaterial color="#6b3410" roughness={0.95} flatShading />
       </mesh>
 
-      {/* 赤い屋根の牧場小屋 ＋ 回転する木製の風車 */}
-      <RanchHouse />
-      <WoodenWindmill position={[-1.55, 0.58, -3.25]} />
+      {/* 王道の赤い牧場納屋（バーン）＆ 隣接サイロ ＋ 回転する木製の風車 */}
+      <RedRanchBarnAndSilo />
+      <WoodenWindmill position={[-2.25, 0.58, -3.55]} />
 
-      {/* 干草ロール＆木製水飲み桶 */}
+      {/* 飼育エリア：干草ロール＆エサ箱＆水飲み桶＆ミルク缶 */}
       <HayBalesAndTrough />
 
       {/* 木の案内看板＆切り株 */}
@@ -1369,17 +1876,18 @@ function FloatingIslandEnvironment() {
       {/* 池 ＋ 島の縁から岩盤沿いに流れ落ちる幅広の3D滝 */}
       <PondAndWaterfall />
 
-      {/* 牧場小屋の玄関から広場・入口へ続く飛び石＆砂利道 */}
+      {/* 牧場納屋の大扉前から入口ゲートへ続く飛び石＆砂利道 */}
       {[
-        { pos: [0.62, 0.255, -1.95] as [number, number, number], r: 0.3 },
-        { pos: [0.48, 0.255, -1.15] as [number, number, number], r: 0.34 },
-        { pos: [0.32, 0.255, -0.25] as [number, number, number], r: 0.32 },
-        { pos: [0.18, 0.255, 0.65] as [number, number, number], r: 0.36 },
-        { pos: [0.08, 0.255, 1.55] as [number, number, number], r: 0.32 },
-        { pos: [0.04, 0.255, 2.55] as [number, number, number], r: 0.35 },
-        { pos: [0.02, 0.255, 3.55] as [number, number, number], r: 0.33 },
-        { pos: [0.0, 0.255, 4.55] as [number, number, number], r: 0.38 },
-        { pos: [0.0, 0.255, 5.45] as [number, number, number], r: 0.32 },
+        { pos: [0.42, 0.256, -2.05] as [number, number, number], r: 0.34 },
+        { pos: [0.34, 0.256, -1.15] as [number, number, number], r: 0.36 },
+        { pos: [0.24, 0.256, -0.2] as [number, number, number], r: 0.34 },
+        { pos: [0.16, 0.256, 0.75] as [number, number, number], r: 0.38 },
+        { pos: [0.1, 0.256, 1.7] as [number, number, number], r: 0.34 },
+        { pos: [0.06, 0.256, 2.7] as [number, number, number], r: 0.37 },
+        { pos: [0.03, 0.256, 3.7] as [number, number, number], r: 0.35 },
+        { pos: [0.01, 0.256, 4.7] as [number, number, number], r: 0.4 },
+        { pos: [0.0, 0.256, 5.65] as [number, number, number], r: 0.38 },
+        { pos: [0.0, 0.256, 6.45] as [number, number, number], r: 0.34 },
       ].map((stone, idx) => (
         <group key={idx} position={stone.pos}>
           <mesh rotation={[-Math.PI / 2, 0, idx * 0.6]}>
@@ -1390,23 +1898,25 @@ function FloatingIslandEnvironment() {
             position={[stone.r * 0.9, -0.002, 0.14]}
             rotation={[-Math.PI / 2, 0, 0]}
           >
-            <circleGeometry args={[0.1, 6]} />
+            <circleGeometry args={[0.11, 6]} />
             <meshStandardMaterial color="#d6d3d1" roughness={0.95} />
           </mesh>
         </group>
       ))}
 
-      {/* 島の外周に沿ってぐるっと綺麗に並ぶ木柵（杭＋接続横木） */}
+      {/* 牧場らしい明るい白木2段フェンス（等間隔の杭＋2本横木） */}
       {fencePosts.map((item) => (
-        <mesh
-          key={`post-${item.idx}`}
-          castShadow
-          position={item.pos}
-          rotation={[0, item.angle, 0]}
-        >
-          <boxGeometry args={[0.16, 0.58, 0.16]} />
-          <meshStandardMaterial color="#7c4a21" roughness={0.82} />
-        </mesh>
+        <group key={`post-${item.idx}`} position={item.pos} rotation={[0, item.angle, 0]}>
+          <mesh castShadow>
+            <boxGeometry args={[0.16, 0.64, 0.16]} />
+            <meshStandardMaterial color="#f8f2e4" roughness={0.78} />
+          </mesh>
+          {/* 杭トップの木製キャップ */}
+          <mesh position={[0, 0.35, 0]}>
+            <boxGeometry args={[0.2, 0.06, 0.2]} />
+            <meshStandardMaterial color="#e7d9bc" roughness={0.75} />
+          </mesh>
+        </group>
       ))}
       {fenceRails.map((rail) => (
         <group
@@ -1414,29 +1924,29 @@ function FloatingIslandEnvironment() {
           position={rail.mid}
           rotation={[0, rail.rotY, 0]}
         >
-          <mesh castShadow position={[0, 0.14, 0]}>
-            <boxGeometry args={[rail.length + 0.05, 0.085, 0.065]} />
-            <meshStandardMaterial color="#b07642" roughness={0.78} />
+          <mesh castShadow position={[0, 0.16, 0]}>
+            <boxGeometry args={[rail.length + 0.06, 0.09, 0.065]} />
+            <meshStandardMaterial color="#fffdf7" roughness={0.74} />
           </mesh>
-          <mesh castShadow position={[0, -0.07, 0]}>
-            <boxGeometry args={[rail.length + 0.05, 0.085, 0.065]} />
-            <meshStandardMaterial color="#9c6332" roughness={0.78} />
+          <mesh castShadow position={[0, -0.08, 0]}>
+            <boxGeometry args={[rail.length + 0.06, 0.09, 0.065]} />
+            <meshStandardMaterial color="#f3e8d2" roughness={0.76} />
           </mesh>
         </group>
       ))}
 
-      {/* カラフルな花畑パッチ＆クローバー */}
+      {/* シロツメクサ・タンポポ・野花パッチ */}
       {flowerPatches.map((patch, idx) => (
         <group key={idx} position={patch.center}>
           {/* クローバーの緑パッチ */}
-          <mesh rotation={[-Math.PI / 2, 0, idx * 0.7]} position={[0, 0.005, 0]}>
-            <circleGeometry args={[0.45, 9]} />
+          <mesh rotation={[-Math.PI / 2, 0, idx * 0.7]} position={[0, 0.006, 0]}>
+            <circleGeometry args={[0.48, 9]} />
             <meshStandardMaterial color="#16a34a" roughness={0.9} />
           </mesh>
           {patch.blossoms.map((b, bIdx) => (
             <group key={bIdx} position={[b.off[0], 0.08, b.off[1]]}>
               <mesh>
-                <sphereGeometry args={[0.095, 7, 7]} />
+                <sphereGeometry args={[b.size ?? 0.095, 7, 7]} />
                 <meshStandardMaterial color={b.color} roughness={0.5} />
               </mesh>
             </group>
@@ -1464,12 +1974,14 @@ function FloatingIslandRig({
   activeSpeech,
   onNextSpeech,
   onSelectMonster,
+  onOrbitLockChange,
 }: {
   monsters: RanchMonster[];
   selectedId: string;
   activeSpeech?: RanchWordItem | null;
   onNextSpeech?: () => void;
   onSelectMonster: (id: string) => void;
+  onOrbitLockChange: (locked: boolean) => void;
 }) {
   const islandRef = useRef<THREE.Group>(null);
 
@@ -1492,6 +2004,8 @@ function FloatingIslandRig({
           activeSpeech={monster.id === selectedId ? activeSpeech : null}
           onNextSpeech={onNextSpeech}
           onSelect={() => onSelectMonster(monster.id)}
+          onOrbitLockChange={onOrbitLockChange}
+          islandRef={islandRef}
         />
       ))}
     </group>
@@ -1511,22 +2025,32 @@ export const RanchDioramaScene = React.memo(function RanchDioramaScene({
   onNextSpeech?: () => void;
   onSelectMonster: (id: string) => void;
 }) {
+  const [orbitLocked, setOrbitLocked] = useState(false);
+  const orbitRef = useRef<React.ComponentRef<typeof OrbitControls>>(null);
+
+  const handleOrbitLockChange = useCallback((locked: boolean) => {
+    if (orbitRef.current) {
+      orbitRef.current.enabled = !locked;
+    }
+    setOrbitLocked(locked);
+  }, []);
+
   return (
     <Canvas
       shadows
       dpr={[1, 1.25]}
       gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
       style={{ background: 'transparent' }}
-      camera={{ position: [1.4, 5.8, 16.6], fov: 39 }}
+      camera={{ position: [2.1, 4.9, 13.8], fov: 40 }}
     >
-      <fog attach="fog" args={['#bae6fd', 24, 46]} />
+      <fog attach="fog" args={['#bae6fd', 24, 48]} />
 
-      <hemisphereLight args={['#e0f2fe', '#22c55e', 0.74]} />
-      <ambientLight intensity={0.7} />
+      <hemisphereLight args={['#e0f2fe', '#22c55e', 0.78]} />
+      <ambientLight intensity={0.72} />
       <directionalLight
         castShadow
-        position={[7, 11, 8]}
-        intensity={1.34}
+        position={[7, 12, 8]}
+        intensity={1.36}
         shadow-mapSize-width={512}
         shadow-mapSize-height={512}
       />
@@ -1534,22 +2058,25 @@ export const RanchDioramaScene = React.memo(function RanchDioramaScene({
       {/* 独立してゆっくり漂う大小の白い雲 */}
       <DriftingClouds />
 
-      {/* 拡大した浮遊島本体＋風車・滝・牧場小道具＋モンスター群 */}
+      {/* 拡大した浮遊島本体＋赤い納屋・サイロ・風車・滝＋ドラッグ可能なモンスター群 */}
       <FloatingIslandRig
         monsters={monsters}
         selectedId={selectedId}
         activeSpeech={activeSpeech}
         onNextSpeech={onNextSpeech}
         onSelectMonster={onSelectMonster}
+        onOrbitLockChange={handleOrbitLockChange}
       />
 
       <OrbitControls
-        target={[0, -0.7, 0]}
+        ref={orbitRef}
+        enabled={!orbitLocked}
+        target={[0.95, -1.2, 0.2]}
         enablePan={false}
         enableDamping
         dampingFactor={0.08}
-        minDistance={8.0}
-        maxDistance={23}
+        minDistance={8.5}
+        maxDistance={22}
         maxPolarAngle={Math.PI / 1.85}
       />
     </Canvas>

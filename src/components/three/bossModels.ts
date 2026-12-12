@@ -26,8 +26,11 @@ export const BOSS_MODELS: Record<BossStyle, GlbModelSpec> = {
   ghost: { url: '/models/boss_ghost.glb', height: 2.2, lift: 0.3 },
 };
 
-/** ボス撃破後に出てくるゆるキャラ。ないスタイルは簡易モデルを使う */
+/** ボス撃破後に出てくるゆるキャラ。読み込めないときは簡易モデルを使う */
+// スライムは横に広いので、画面からはみ出さないよう少し低めにする
 export const CHIBI_MODELS: Partial<Record<BossStyle, GlbModelSpec>> = {
+  dragon: { url: '/models/chibi_dragon.glb', height: 1.55, lift: 0 },
+  slime: { url: '/models/chibi_slime.glb', height: 1.3, lift: 0 },
   ghost: { url: '/models/chibi_ghost.glb', height: 1.5, lift: 0 },
   golem: { url: '/models/chibi_golem.glb', height: 1.5, lift: 0 },
 };

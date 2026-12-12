@@ -6,15 +6,17 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
-  BookOpen,
   CalendarDays,
   CheckCircle2,
+  ChevronRight,
+  Clapperboard,
   Flame,
   Footprints,
   Ghost,
-  Hourglass,
-  MessageCircle,
+  Heart,
   RotateCcw,
+  ScrollText,
+  ShieldAlert,
   Sparkles,
   Swords,
   X,
@@ -81,6 +83,17 @@ const STATE_BADGE: Record<
     desc: '完全に忘れて脱走してしまいました…3問テストで呼び戻そう！',
   },
 };
+
+function BrassRivets() {
+  return (
+    <>
+      <span aria-hidden="true" className="rpg-rivet left-1.5 top-1.5" />
+      <span aria-hidden="true" className="rpg-rivet right-1.5 top-1.5" />
+      <span aria-hidden="true" className="rpg-rivet bottom-1.5 left-1.5" />
+      <span aria-hidden="true" className="rpg-rivet bottom-1.5 right-1.5" />
+    </>
+  );
+}
 
 function RanchPageContent() {
   const searchParams = useSearchParams();
@@ -414,8 +427,9 @@ function RanchPageContent() {
           className="pointer-events-none select-none object-cover"
         />
         <div className="pointer-events-none absolute inset-0 bg-slate-950/45" />
-        <div className="rpg-wood-panel relative z-10 w-full max-w-lg p-5">
-          <div className="rpg-parchment space-y-4 p-6 text-center">
+        <div className="rpg-hud-wood relative z-10 w-full max-w-lg p-3.5">
+          <BrassRivets />
+          <div className="rpg-hud-parchment space-y-4 p-6 text-center">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#5c3a21] bg-emerald-100 text-3xl shadow-[0_2px_0_#5c3a21]">
               🌿
             </div>
@@ -428,7 +442,7 @@ function RanchPageContent() {
             <Link
               href="/raid"
               onClick={() => playSfx('click', soundEnabled)}
-              className="rpg-btn-crimson inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-black"
+              className="rpg-cmd-btn rpg-cmd-crimson inline-flex items-center justify-center gap-2 px-6 py-3 text-sm"
             >
               <Swords className="h-4 w-4 text-amber-200" />
               レイド準備へ出撃する
@@ -441,13 +455,6 @@ function RanchPageContent() {
 
   const badge = STATE_BADGE[selectedMonster.state];
   const affectionLevel = Math.max(1, Math.min(5, selectedMonster.leitnerBox));
-  const affectionHearts = `${'❤️'.repeat(affectionLevel)}${'🤍'.repeat(
-    5 - affectionLevel
-  )}`;
-  const retentionPercent = Math.max(
-    0,
-    Math.min(100, selectedMonster.leitnerBox * 20)
-  );
 
   return (
     <div className="relative flex min-h-[calc(100vh-58px)] flex-col overflow-hidden bg-gradient-to-b from-sky-400 via-sky-200 to-emerald-100 lg:h-[calc(100vh-58px)] lg:overflow-hidden">
@@ -496,129 +503,213 @@ function RanchPageContent() {
       </div>
 
       {/* ======================================================= */}
-      {/* フローティングUI 1：左端 縦並びモンスター切り替えアイコン列 */}
+      {/* HUD 1：左上 パーティ・ポートレートHUD（縦並びキャラ切替） */}
       {/* ======================================================= */}
       <aside className="pointer-events-none absolute left-3 top-3 z-20 flex flex-col gap-2">
-        {monsters.map((m) => {
-          const isSelected = m.id === selectedMonster.id;
-          return (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => handleSelectMonster(m.id)}
-              title={m.name}
-              className={`pointer-events-auto group relative flex w-16 flex-col items-center rounded-2xl border-[3px] px-1 py-1.5 transition-all ${
-                isSelected
-                  ? 'scale-105 border-[#f0c96d] bg-gradient-to-b from-[#b97b42] via-[#8f5626] to-[#653813] text-amber-50 shadow-[0_4px_0_#2a170a,0_0_14px_rgba(240,201,109,0.75)]'
-                  : 'border-[#8f6532] bg-[#3a2211]/90 text-amber-100/90 shadow-[0_3px_0_#1e1006] hover:scale-105 hover:border-[#f0c96d]'
-              }`}
-            >
-              {/* 暴走・脱走バッジ（右上重ね） */}
-              {m.state === 'rampage' && (
-                <span className="absolute -right-1.5 -top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#2d1807] bg-rose-600 text-[11px] shadow">
-                  🔥
-                </span>
-              )}
-              {m.state === 'gone' && (
-                <span className="absolute -right-1.5 -top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#2d1807] bg-slate-700 text-[11px] shadow">
-                  👻
-                </span>
-              )}
+        <div className="pointer-events-auto inline-flex items-center justify-center gap-1 self-start rounded-full border-2 border-[#d9ab50] bg-[#2a1609]/92 px-2.5 py-0.5 text-[9px] font-black tracking-[0.16em] text-amber-200 shadow-[0_2px_0_#160b04]">
+          <span>仲間</span>
+          <span className="text-[#ffe28a]">{monsters.length}</span>
+        </div>
 
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 bg-[#fffaf0] p-0.5 ${
-                  isSelected ? 'border-[#f0c96d]' : 'border-[#694322]'
-                } ${m.state === 'gone' ? 'opacity-45 grayscale' : ''}`}
+        <div className="flex flex-col gap-2">
+          {monsters.map((m) => {
+            const isSelected = m.id === selectedMonster.id;
+            const isRampage = m.state === 'rampage';
+            const isGone = m.state === 'gone';
+            const monPct = Math.max(0, Math.min(100, m.leitnerBox * 20));
+
+            const slotVariant = isRampage
+              ? 'rpg-portrait-slot-rampage'
+              : isGone
+              ? 'rpg-portrait-slot-gone'
+              : '';
+
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => handleSelectMonster(m.id)}
+                title={`${m.name}（${m.lectureTitle}）`}
+                className={`pointer-events-auto rpg-portrait-slot group relative flex w-[70px] flex-col items-center px-1.5 pb-1.5 pt-1.5 ${slotVariant} ${
+                  isSelected ? 'rpg-portrait-slot-selected' : ''
+                }`}
               >
-                <Image
-                  src={getBossAssetUrls(m.style).chibi}
-                  alt={m.name}
-                  width={36}
-                  height={36}
-                  className="h-9 w-9 object-contain"
-                />
-              </div>
-              <span className="mt-1 w-full truncate text-center text-[10px] font-black leading-tight drop-shadow-[0_1px_1px_rgba(0,0,0,0.7)]">
-                {m.name}
-              </span>
-            </button>
-          );
-        })}
+                {/* 選択中インジケーター（左縁の黄金ポインタ） */}
+                {isSelected && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -left-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#2a1506] bg-gradient-to-b from-[#fff2b5] to-[#dca02b] text-[#2a1506] shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
+                  >
+                    <ChevronRight className="h-3 w-3 stroke-[3]" />
+                  </span>
+                )}
+
+                {/* 暴走・脱走バッジ（右上重ね） */}
+                {isRampage && (
+                  <span className="animate-bounce absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#2d0a0a] bg-gradient-to-b from-rose-500 to-rose-700 text-[11px] shadow-[0_2px_6px_rgba(225,29,72,0.85)]">
+                    🔥
+                  </span>
+                )}
+                {isGone && (
+                  <span className="absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-slate-900 bg-slate-600 text-[11px] shadow">
+                    👻
+                  </span>
+                )}
+
+                {/* キャラ顔フレーム */}
+                <div
+                  className={`relative flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border-2 p-0.5 shadow-[inset_0_2px_6px_rgba(92,58,24,0.28)] ${
+                    isRampage
+                      ? 'border-rose-300 bg-gradient-to-b from-rose-50 to-rose-200'
+                      : isGone
+                      ? 'border-slate-400 bg-slate-200 grayscale opacity-55'
+                      : isSelected
+                      ? 'border-[#ffe596] bg-[radial-gradient(circle_at_50%_30%,#fffdf5_0%,#f1d99c_100%)]'
+                      : 'border-[#7a5026] bg-[radial-gradient(circle_at_50%_30%,#fffaf0_0%,#e8cf9b_100%)]'
+                  }`}
+                >
+                  <Image
+                    src={getBossAssetUrls(m.style).chibi}
+                    alt={m.name}
+                    width={40}
+                    height={40}
+                    className="h-9 w-9 object-contain drop-shadow-[0_2px_2px_rgba(45,24,7,0.3)]"
+                  />
+                </div>
+
+                {/* ミニ定着率ゲージ */}
+                <div className="mt-1 h-1 w-11 overflow-hidden rounded-full border border-[#251306] bg-[#1a0d05]">
+                  <div
+                    className={`h-full rounded-full ${
+                      isRampage
+                        ? 'bg-rose-500'
+                        : isGone
+                        ? 'bg-slate-400'
+                        : 'bg-gradient-to-r from-emerald-400 to-amber-300'
+                    }`}
+                    style={{ width: `${monPct}%` }}
+                  />
+                </div>
+
+                <span
+                  className={`mt-0.5 w-full truncate text-center text-[10px] font-black leading-tight drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)] ${
+                    isSelected
+                      ? 'text-[#fff7d1]'
+                      : isGone
+                      ? 'text-slate-300'
+                      : 'text-amber-100/95'
+                  }`}
+                >
+                  {m.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </aside>
 
       {/* ======================================================= */}
-      {/* フローティングUI 2：上部中央 試験カウントダウン＆暴走アラート */}
+      {/* HUD 2：上部中央 イベント＆アラート・バナーHUD             */}
       {/* ======================================================= */}
-      <div className="pointer-events-none absolute left-1/2 top-3 z-20 flex w-[min(62vw,440px)] -translate-x-1/2 flex-col items-center gap-1.5">
-        <div className="pointer-events-auto rpg-parchment flex w-full flex-col items-center px-4 py-1.5 text-center shadow-[0_4px_0_#2d1909]">
-          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs font-black text-[#2d1807] sm:text-sm">
-            <span className="inline-flex items-center gap-1 text-[#8f1d1d]">
-              <CalendarDays className="h-4 w-4" />
-              {examCountdown.subject}
-            </span>
-            {examCountdown.daysLeft > 0 ? (
-              <span>
-                まで あと{' '}
-                <span className="text-base font-black text-rose-700 sm:text-lg">
-                  {examCountdown.daysLeft}
-                </span>{' '}
-                日！
+      <div className="pointer-events-none absolute left-1/2 top-2.5 z-20 flex w-[min(64vw,440px)] -translate-x-1/2 flex-col items-center gap-1.5">
+        {/* クエストヘッダー風カウントダウンプレート */}
+        <div className="pointer-events-auto rpg-quest-ribbon-shell w-full">
+          <div className="rpg-hud-wood p-1">
+            <BrassRivets />
+            <div className="rpg-hud-parchment flex items-center justify-center gap-2.5 px-3.5 py-1.5 text-center">
+              <span
+                aria-hidden="true"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-[#e9be60] bg-gradient-to-b from-[#b92f2a] to-[#7c1614] text-amber-100 shadow-[0_2px_0_#2b0b0b]"
+              >
+                <CalendarDays className="h-3.5 w-3.5" />
               </span>
-            ) : (
-              <span className="text-rose-700">🔥 本日 試験当日！</span>
-            )}
-          </div>
 
-          {rampageMonster && (
-            <button
-              type="button"
-              onClick={() => handleEmergencyReview(rampageMonster.id)}
-              className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border-2 border-rose-700 bg-rose-100/95 px-2.5 py-1 text-[11px] font-black text-rose-800 transition-colors hover:bg-rose-200"
-            >
-              <span className="animate-pulse">🚨</span>
-              <span className="truncate">
-                牧場の柵ピンチ！『{rampageMonster.name}』暴走中
-              </span>
-              <span className="shrink-0 rounded bg-rose-700 px-1.5 py-0.5 text-[10px] text-white">
-                3問復習 →
-              </span>
-            </button>
-          )}
+              <div className="flex min-w-0 flex-wrap items-baseline justify-center gap-x-1.5 gap-y-0 text-xs font-black text-[#2f1a0a] sm:text-sm">
+                <span className="truncate text-[#8f1d1d]">
+                  {examCountdown.subject}
+                </span>
+                {examCountdown.daysLeft > 0 ? (
+                  <span className="inline-flex items-baseline gap-1">
+                    <span className="text-[11px] font-bold text-[#5c3a21]">
+                      まで あと
+                    </span>
+                    <span className="rounded-md border border-[#d4a64a] bg-[#fffaf0] px-1.5 py-0 text-base font-black leading-tight text-rose-700 shadow-[inset_0_1px_2px_rgba(92,58,24,0.18)] sm:text-lg">
+                      {examCountdown.daysLeft}
+                    </span>
+                    <span className="text-xs font-black text-[#2f1a0a]">
+                      日！
+                    </span>
+                  </span>
+                ) : (
+                  <span className="rounded-md bg-rose-700 px-2 py-0.5 text-xs font-black text-amber-100">
+                    🔥 本日 試験当日！
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
+
+        {/* 緊急クエスト風 暴走アラートバー */}
+        {rampageMonster && (
+          <button
+            type="button"
+            onClick={() => handleEmergencyReview(rampageMonster.id)}
+            className="pointer-events-auto rpg-emergency-bar flex w-[96%] items-center justify-between gap-2 px-3 py-1.5 text-left"
+          >
+            <div className="flex min-w-0 items-center gap-1.5">
+              <ShieldAlert className="h-4 w-4 shrink-0 animate-pulse text-amber-200 drop-shadow" />
+              <span className="truncate text-[11px] font-black tracking-wide text-[#fff8e7] drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]">
+                緊急！牧場の柵ピンチ『{rampageMonster.name}』暴走中
+              </span>
+            </div>
+            <span className="shrink-0 rounded-md border border-[#fff2bd] bg-gradient-to-b from-[#fde078] to-[#d59322] px-2 py-0.5 text-[10px] font-black text-[#2d1604] shadow-[0_2px_0_#3b0a08]">
+              3問復習 →
+            </span>
+          </button>
+        )}
       </div>
 
       {/* ======================================================= */}
-      {/* フローティングUI 5：右上 折りたたみ式「🎬 状態デモ」ボタン */}
+      {/* HUD 5：右上 コンパクトなシステムボタン（状態デモ）         */}
       {/* ======================================================= */}
-      <div className="pointer-events-auto absolute right-3 top-3 z-30">
+      <div className="pointer-events-auto absolute right-3 top-2.5 z-30">
         <button
           type="button"
           onClick={() => {
             playSfx('click', soundEnabled);
             setDemoOpen((prev) => !prev);
           }}
-          className={`flex items-center gap-1 rounded-xl border-2 px-3 py-1.5 text-xs font-black shadow-[0_3px_0_rgba(15,8,3,0.75)] transition-all ${
+          title="状態デモメニューを開く"
+          aria-label="状態デモメニューを開く"
+          aria-expanded={demoOpen}
+          className={`rpg-sys-medallion relative flex h-11 w-11 items-center justify-center ${
             demoOpen
-              ? 'border-[#fff2c2] bg-amber-400 text-[#2d1807]'
-              : 'border-[#f0c96d] bg-[#2a170a]/85 text-amber-100 hover:bg-[#422510]'
+              ? 'rpg-sys-medallion-active text-[#2d1604]'
+              : 'text-amber-200'
           }`}
         >
-          🎬 状態デモ
+          <Clapperboard className="h-5 w-5 drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]" />
+          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border border-[#d9ab50] bg-[#241307] px-1.5 py-0 text-[8px] font-black tracking-wider text-amber-200 shadow">
+            DEMO
+          </span>
         </button>
 
         {demoOpen && (
-          <div className="rpg-wood-panel absolute right-0 top-full z-30 mt-2 w-60 p-2.5 text-amber-50">
-            <div className="mb-2 flex items-center justify-between border-b border-[#7c5c2d] pb-1.5">
-              <span className="truncate text-[11px] font-black text-amber-200">
-                🎬 {selectedMonster.name} の状態デモ
+          <div className="rpg-hud-wood absolute right-0 top-full z-30 mt-3 w-64 p-3 text-amber-50">
+            <BrassRivets />
+            <div className="mb-2 flex items-center justify-between border-b border-[#7c5c2d]/80 pb-1.5">
+              <span className="flex items-center gap-1.5 truncate text-[11px] font-black text-amber-200">
+                <Clapperboard className="h-3.5 w-3.5 shrink-0 text-[#f3c65f]" />
+                <span className="truncate">{selectedMonster.name} の状態デモ</span>
               </span>
               <button
                 type="button"
                 onClick={() => setDemoOpen(false)}
-                className="rounded border border-[#a88240] bg-[#3a2211] p-0.5 text-amber-200 hover:bg-[#523118]"
+                className="rounded-md border border-[#b48942] bg-[#3a2211] p-0.5 text-amber-200 transition-colors hover:bg-[#523118]"
                 aria-label="状態デモを閉じる"
               >
-                <X className="h-3 w-3" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -628,10 +719,10 @@ function RanchPageContent() {
                   updateMonsterState(selectedMonster.id, 'walk');
                   playSfx('click', soundEnabled);
                 }}
-                className={`flex items-center justify-center gap-1 rounded-xl border-2 py-1.5 text-[11px] font-black transition-all ${
+                className={`rpg-cmd-btn flex items-center justify-center gap-1 border-2 py-1.5 text-[11px] ${
                   selectedMonster.state === 'walk'
-                    ? 'border-[#3a210d] bg-emerald-300 text-[#14532d]'
-                    : 'border-[#7c5c2d] bg-[#3a2211] text-amber-100 hover:bg-[#4e2f18]'
+                    ? 'border-[#14532d] bg-gradient-to-b from-emerald-300 to-emerald-400 text-[#0f3d20] shadow-[0_2px_0_#0f3d20]'
+                    : 'border-[#8a6533] bg-[#3a2211] text-amber-100 shadow-[0_2px_0_#1a0d05] hover:bg-[#4e2f18]'
                 }`}
               >
                 <Footprints className="h-3.5 w-3.5" />
@@ -643,10 +734,10 @@ function RanchPageContent() {
                   updateMonsterState(selectedMonster.id, 'happy');
                   playSfx('heal', soundEnabled);
                 }}
-                className={`flex items-center justify-center gap-1 rounded-xl border-2 py-1.5 text-[11px] font-black transition-all ${
+                className={`rpg-cmd-btn flex items-center justify-center gap-1 border-2 py-1.5 text-[11px] ${
                   selectedMonster.state === 'happy'
-                    ? 'border-[#3a210d] bg-amber-300 text-[#2d1807]'
-                    : 'border-[#7c5c2d] bg-[#3a2211] text-amber-100 hover:bg-[#4e2f18]'
+                    ? 'border-[#4a2a0b] bg-gradient-to-b from-amber-200 to-amber-400 text-[#2d1807] shadow-[0_2px_0_#2d1807]'
+                    : 'border-[#8a6533] bg-[#3a2211] text-amber-100 shadow-[0_2px_0_#1a0d05] hover:bg-[#4e2f18]'
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
@@ -658,10 +749,10 @@ function RanchPageContent() {
                   updateMonsterState(selectedMonster.id, 'rampage');
                   playSfx('wrong', soundEnabled);
                 }}
-                className={`flex items-center justify-center gap-1 rounded-xl border-2 py-1.5 text-[11px] font-black transition-all ${
+                className={`rpg-cmd-btn flex items-center justify-center gap-1 border-2 py-1.5 text-[11px] ${
                   selectedMonster.state === 'rampage'
-                    ? 'border-amber-200 bg-rose-600 text-white'
-                    : 'border-[#7c5c2d] bg-[#3a2211] text-amber-100 hover:bg-[#4e2f18]'
+                    ? 'border-amber-200 bg-gradient-to-b from-rose-500 to-rose-700 text-white shadow-[0_2px_0_#380909]'
+                    : 'border-[#8a6533] bg-[#3a2211] text-amber-100 shadow-[0_2px_0_#1a0d05] hover:bg-[#4e2f18]'
                 }`}
               >
                 <Flame className="h-3.5 w-3.5" />
@@ -673,10 +764,10 @@ function RanchPageContent() {
                   updateMonsterState(selectedMonster.id, 'gone');
                   playSfx('wrong', soundEnabled);
                 }}
-                className={`flex items-center justify-center gap-1 rounded-xl border-2 py-1.5 text-[11px] font-black transition-all ${
+                className={`rpg-cmd-btn flex items-center justify-center gap-1 border-2 py-1.5 text-[11px] ${
                   selectedMonster.state === 'gone'
-                    ? 'border-slate-200 bg-slate-500 text-white'
-                    : 'border-[#7c5c2d] bg-[#3a2211] text-amber-100 hover:bg-[#4e2f18]'
+                    ? 'border-slate-200 bg-gradient-to-b from-slate-500 to-slate-600 text-white shadow-[0_2px_0_#1e293b]'
+                    : 'border-[#8a6533] bg-[#3a2211] text-amber-100 shadow-[0_2px_0_#1a0d05] hover:bg-[#4e2f18]'
                 }`}
               >
                 <Ghost className="h-3.5 w-3.5" />
@@ -688,78 +779,54 @@ function RanchPageContent() {
       </div>
 
       {/* ======================================================= */}
-      {/* 下部フローティングUI：中央（記憶定着率＆吹き出し）＋ 右下（飼育カルテ） */}
+      {/* HUD 4：下部中央 RPGトークウィンドウ（重要キーワード吹き出し） */}
       {/* ======================================================= */}
-      {/* フローティングUI 4：下部中央 記憶定着率メーター＆重要ワード吹き出し */}
-      <div className="relative z-20 mx-auto w-full px-3 pb-2 pt-2 lg:pointer-events-none lg:absolute lg:bottom-3 lg:left-24 lg:right-[348px] lg:mx-auto lg:w-auto lg:max-w-[540px] lg:p-0">
-        <div className="space-y-1.5">
-          {/* 記憶定着率プログレスバー（砂時計アイコン付き） */}
-          <div className="pointer-events-auto rpg-wood-panel px-3.5 py-2 text-amber-50">
-            <div className="flex items-center justify-between gap-2 text-[11px] font-black">
-              <span className="inline-flex items-center gap-1 text-amber-200">
-                <Hourglass className="h-3.5 w-3.5 text-amber-300" />
-                ⏳ 記憶定着率：{retentionPercent}%
-              </span>
-              <span className="text-[10px] font-bold text-amber-200/80">
-                Leitner Box {selectedMonster.leitnerBox} / 5
-              </span>
-            </div>
-            <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full border border-[#d4a64a] bg-[#1e1209]">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  selectedMonster.state === 'rampage'
-                    ? 'bg-gradient-to-r from-rose-600 to-orange-400'
-                    : selectedMonster.state === 'gone'
-                    ? 'bg-gradient-to-r from-slate-500 to-slate-400'
-                    : 'bg-gradient-to-r from-emerald-500 via-lime-400 to-amber-300'
-                }`}
-                style={{ width: `${retentionPercent}%` }}
-              />
-            </div>
-          </div>
-
-          {/* 重要ワード吹き出しウィンドウ（ちびキャラ顔アイコン付き・タップで切替） */}
+      <div className="relative z-20 mx-auto w-full px-3 pb-2 pt-2 lg:pointer-events-none lg:absolute lg:bottom-3 lg:left-[96px] lg:right-[344px] lg:mx-auto lg:w-auto lg:max-w-[550px] lg:p-0">
+        <div>
+          {/* 王道RPGメッセージウィンドウ（タップで重要ワード切替＋ちびキャラ跳ね） */}
           {activeDialogue && (
             <button
               type="button"
               onClick={handleAdvanceDialogue}
-              className="pointer-events-auto group relative w-full rounded-2xl border-[3px] border-[#5c3a21] bg-[#3a2211] p-1.5 text-left shadow-[0_5px_0_#1e1006] transition-transform hover:-translate-y-0.5 active:translate-y-0.5"
+              className="pointer-events-auto rpg-hud-wood group relative w-full p-1.5 text-left transition-transform duration-100 hover:-translate-y-0.5 active:translate-y-0.5"
             >
+              <BrassRivets />
               <div
-                className={`rounded-xl border-2 px-3 py-2 ${
+                className={`relative rounded-[11px] border-2 px-3 py-2 ${
                   selectedMonster.state === 'rampage'
-                    ? 'border-rose-700 bg-rose-50 text-rose-950'
+                    ? 'border-rose-700 bg-gradient-to-b from-rose-50 via-rose-100/95 to-rose-200/90 text-rose-950 shadow-[inset_0_0_0_1.5px_rgba(244,63,94,0.35)]'
                     : selectedMonster.state === 'gone'
-                    ? 'border-slate-500 bg-slate-100 text-slate-800'
-                    : 'border-[#c5a467] bg-[#fbf1d8] text-[#2d1807]'
+                    ? 'border-slate-500 bg-gradient-to-b from-slate-100 to-slate-200 text-slate-800 shadow-[inset_0_0_0_1.5px_rgba(148,163,184,0.45)]'
+                    : 'rpg-hud-parchment'
                 }`}
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-3">
+                  {/* 左：金縁ポートレート枠（タップでピョコンと跳ねる） */}
                   <div
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 bg-[#fffaf0] p-1 shadow-[0_2px_0_#4a2c14] ${
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 p-1 shadow-[0_2px_0_#3b220d,inset_0_2px_5px_rgba(92,58,24,0.2)] ${
                       selectedMonster.state === 'rampage'
-                        ? 'border-rose-600'
+                        ? 'border-rose-600 bg-rose-50'
                         : selectedMonster.state === 'gone'
-                        ? 'border-slate-500 opacity-50 grayscale'
-                        : 'border-[#7c4d21]'
+                        ? 'border-slate-500 bg-slate-200 opacity-55 grayscale'
+                        : 'border-[#a56f2a] bg-[radial-gradient(circle_at_50%_30%,#fffdf6_0%,#f1d9a2_100%)]'
                     }`}
                   >
                     <Image
                       src={getBossAssetUrls(selectedMonster.style).chibi}
                       alt={selectedMonster.name}
-                      width={40}
-                      height={40}
-                      className={`h-9 w-9 object-contain transition-transform ${
-                        isAvatarBouncing ? 'animate-bounce scale-110' : ''
+                      width={42}
+                      height={42}
+                      className={`h-10 w-10 object-contain drop-shadow-[0_2px_2px_rgba(45,24,7,0.25)] ${
+                        isAvatarBouncing ? 'animate-hud-chibi-pop' : ''
                       }`}
                     />
                   </div>
 
-                  <div className="min-w-0 flex-1">
+                  {/* 右：ネームプレート＋セリフ本文＋点滅カーソル */}
+                  <div className="min-w-0 flex-1 pr-3">
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 text-xs font-black">
-                          <MessageCircle className="h-3.5 w-3.5 text-[#7c4d21]" />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-[#d4a64a] bg-gradient-to-b from-[#5a3519] to-[#341c0b] px-2 py-0.5 text-[11px] font-black text-amber-100 shadow-[0_1px_0_#1e0f05]">
                           {selectedMonster.name}
                         </span>
                         <span
@@ -768,57 +835,94 @@ function RanchPageContent() {
                               ? 'border-rose-800 bg-rose-600 text-white'
                               : selectedMonster.state === 'gone'
                               ? 'border-slate-600 bg-slate-700 text-slate-100'
-                              : 'border-[#7c4d21] bg-amber-200 text-[#2d1807]'
+                              : 'border-[#9e6f2d] bg-amber-200/90 text-[#351c08]'
                           }`}
                         >
                           {activeDialogue.tag}
                         </span>
                       </div>
 
-                      <span className="rounded bg-[#4a2c14]/10 px-1.5 py-0.5 text-[10px] font-black">
+                      <span className="rounded-md border border-[#b99658]/60 bg-[#4a2c14]/10 px-1.5 py-0.5 text-[10px] font-black text-[#593518]">
                         {(dialogueIndex % dialogueLines.length) + 1} /{' '}
-                        {dialogueLines.length} ▶
+                        {dialogueLines.length}
                       </span>
                     </div>
 
-                    <p className="mt-1 text-xs font-black leading-snug">
+                    <p className="mt-1.5 text-xs font-black leading-snug sm:text-[13px]">
                       「{activeDialogue.text}」
                     </p>
                   </div>
                 </div>
+
+                {/* RPGメッセージ送りカーソル */}
+                <span
+                  aria-hidden="true"
+                  className={`animate-hud-cursor absolute bottom-1.5 right-2.5 text-[11px] font-black ${
+                    selectedMonster.state === 'rampage'
+                      ? 'text-rose-700'
+                      : selectedMonster.state === 'gone'
+                      ? 'text-slate-500'
+                      : 'text-[#9a5c16]'
+                  }`}
+                >
+                  ▼
+                </span>
               </div>
             </button>
           )}
         </div>
       </div>
 
-      {/* フローティングUI 3：右下 コンパクトな「飼育カルテ・お世話」カード */}
-      <aside className="relative z-20 mx-auto w-[300px] pb-3 sm:w-[320px] lg:pointer-events-auto lg:absolute lg:bottom-3 lg:right-3 lg:mx-0 lg:w-[300px] xl:w-[320px] lg:p-0">
-        <div className="rpg-wood-panel p-2">
-          <div className="rpg-parchment space-y-2 p-3">
-            {/* ヘッダー：飼育カルテ・お世話 ＋ キャラ名 */}
-            <div className="flex items-center justify-between gap-2 border-b-2 border-[#c5a467] pb-2">
+      {/* ======================================================= */}
+      {/* HUD 3：右下 ステータス＆コマンドHUD（飼育カルテ・お世話） */}
+      {/* ======================================================= */}
+      <aside className="relative z-20 mx-auto w-[312px] pb-3 sm:w-[326px] lg:pointer-events-auto lg:absolute lg:bottom-3 lg:right-3 lg:mx-0 lg:w-[312px] xl:w-[326px] lg:p-0">
+        <div className="rpg-hud-wood p-2">
+          <BrassRivets />
+          <div className="rpg-hud-parchment space-y-2 p-3">
+            {/* ヘッダー：飼育カルテ・お世話 ＋ キャラ名 ＋ 状態バッジ */}
+            <div className="flex items-start justify-between gap-2 border-b-2 border-[#c5a15d]/80 pb-2">
               <div className="min-w-0">
-                <div className="text-[10px] font-black text-[#8f1d1d]">
-                  📋 飼育カルテ・お世話
+                <div className="inline-flex items-center gap-1 rounded bg-[#8f1d1d]/10 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-[#8f1d1d]">
+                  <span>✦ 飼育カルテ・お世話</span>
                 </div>
-                <h2 className="truncate text-base font-black leading-tight text-[#2d1807]">
+                <h2 className="mt-0.5 truncate text-base font-black leading-tight text-[#2b1607]">
                   {selectedMonster.name}
                 </h2>
               </div>
               <span
-                className={`shrink-0 rounded-lg border-2 px-2 py-0.5 text-[10px] font-black ${badge.badgeClass}`}
+                className={`shrink-0 rounded-lg border-2 px-2 py-0.5 text-[10px] font-black shadow-[0_2px_0_rgba(45,24,7,0.35)] ${badge.badgeClass}`}
               >
                 {badge.label}
               </span>
             </div>
 
-            {/* なつき度ハート＆最終おせわ */}
-            <div className="flex flex-wrap items-center justify-between gap-1 rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] px-2.5 py-1.5">
-              <span className="text-[11px] font-black text-[#3a210d]">
-                なつき度：
-                <span className="tracking-wider">{affectionHearts}</span>
-              </span>
+            {/* なつき度ハート（立体発光アイコン）＆お世話ステータス */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border-2 border-[#8c6231] bg-[#fffaf0]/90 px-2.5 py-1.5 shadow-[inset_0_1px_4px_rgba(122,74,24,0.14)]">
+              <div className="flex items-center gap-1">
+                <span className="text-[10px] font-black text-[#4b2b10]">
+                  なつき度
+                </span>
+                <div
+                  className="flex items-center gap-0.5"
+                  aria-label={`なつき度 ${affectionLevel} / 5`}
+                >
+                  {Array.from({ length: 5 }).map((_, i) => {
+                    const lit = i < affectionLevel;
+                    return (
+                      <Heart
+                        key={i}
+                        className={`h-3.5 w-3.5 ${
+                          lit
+                            ? 'rpg-heart-lit fill-rose-500 text-rose-700'
+                            : 'fill-[#eadbc0] text-[#b89763]'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
               {selectedMonster.daysNeglected === 0 ? (
                 <span className="rounded-full border border-emerald-700 bg-emerald-100 px-2 py-0.5 text-[9px] font-black text-emerald-900">
                   🌿 今日おせわ済
@@ -830,42 +934,46 @@ function RanchPageContent() {
               )}
             </div>
 
-            {/* 飼育メモ（記憶のコツ）最大3行 */}
+            {/* 冒険メモ風：飼育メモ（記憶のコツ）最大3行 */}
             <div>
-              <h3 className="flex items-center gap-1 text-[11px] font-black text-[#2d1807]">
-                <BookOpen className="h-3.5 w-3.5 text-[#8f1d1d]" />
-                📖 飼育メモ（記憶のコツ）
+              <h3 className="flex items-center gap-1.5 text-[11px] font-black text-[#3a200b]">
+                <ScrollText className="h-3.5 w-3.5 text-[#8f1d1d]" />
+                <span>飼育メモ（記憶のコツ）</span>
               </h3>
               <ul className="mt-1 space-y-1">
                 {selectedMonster.keyPoints.slice(0, 3).map((kp, i) => (
                   <li
                     key={i}
-                    className="rounded-lg border border-[#8c6b3f] bg-[#fffaf0] px-2 py-1 text-[10px] font-bold leading-snug text-[#2d1807]"
+                    className="flex items-start gap-1.5 rounded-lg border border-[#a88248] bg-[#fffaf0]/95 px-2 py-1 text-[10px] font-bold leading-snug text-[#2d1807] shadow-[0_1px_0_rgba(92,58,24,0.18)]"
                   >
-                    {i + 1}. {kp}
+                    <span className="mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-[#7c4d21] bg-gradient-to-b from-[#fce29a] to-[#dda235] text-[8px] font-black text-[#2d1604]">
+                      {i + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">{kp}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            {/* アクションボタン：なでなでする ＋ 3問ミニ復習 */}
-            <div className="space-y-1.5 border-t-2 border-[#c5a467] pt-2">
+            {/* ゲームコマンドボタン群：なでなでする ＋ 3問ミニ復習 */}
+            <div className="space-y-1.5 border-t-2 border-[#c5a15d]/80 pt-2">
               <button
                 type="button"
                 onClick={handlePetMonster}
-                className="rpg-btn-gold flex w-full items-center justify-center gap-1.5 py-1.5 text-xs font-black"
+                className="rpg-cmd-btn rpg-cmd-gold flex w-full items-center justify-center gap-1.5 py-1.5 text-xs"
               >
-                🍎 なでなでする
+                <span>🍎</span>
+                <span>なでなでする</span>
               </button>
 
               <button
                 type="button"
                 onClick={openReviewModal}
-                className={`flex w-full items-center justify-center gap-1.5 py-2 text-xs font-black ${
+                className={`rpg-cmd-btn flex w-full items-center justify-center gap-1.5 py-2 text-xs ${
                   selectedMonster.state === 'rampage' ||
                   selectedMonster.state === 'gone'
-                    ? 'rpg-btn-crimson'
-                    : 'rpg-btn-forest'
+                    ? 'rpg-cmd-crimson'
+                    : 'rpg-cmd-forest'
                 }`}
               >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0" />
@@ -882,13 +990,14 @@ function RanchPageContent() {
 
       {/* 3問ミニ復習モーダル（羊皮紙RPGデザイン） */}
       {reviewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
-          <div className="rpg-wood-panel w-full max-w-xl p-3">
-            <div className="rpg-parchment p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-[2px]">
+          <div className="rpg-hud-wood w-full max-w-xl p-3">
+            <BrassRivets />
+            <div className="rpg-hud-parchment p-6">
               <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-3">
                 <div>
                   <span className="text-xs font-black text-[#8f1d1d]">
-                    {selectedMonster.name} の弱点ミニ復習
+                    ✦ {selectedMonster.name} の弱点ミニ復習
                   </span>
                   <h3 className="text-lg font-black text-[#2d1807]">
                     {reviewFinished
@@ -899,7 +1008,7 @@ function RanchPageContent() {
                 <button
                   type="button"
                   onClick={() => setReviewOpen(false)}
-                  className="rounded-lg border-2 border-[#4a2c14] bg-white p-1.5 text-[#2d1807]"
+                  className="rounded-lg border-2 border-[#4a2c14] bg-[#fffaf0] p-1.5 text-[#2d1807] shadow-[0_2px_0_#2d1807] transition-transform active:translate-y-0.5"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -923,14 +1032,14 @@ function RanchPageContent() {
                   <button
                     type="button"
                     onClick={() => setReviewOpen(false)}
-                    className="rpg-btn-gold w-full py-3 text-sm font-black"
+                    className="rpg-cmd-btn rpg-cmd-gold w-full py-3 text-sm"
                   >
                     牧場に戻る
                   </button>
                 </div>
               ) : activeQuestion ? (
                 <div className="mt-4 space-y-4">
-                  <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3.5">
+                  <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3.5 shadow-[inset_0_1px_4px_rgba(92,58,24,0.12)]">
                     <span className="text-[11px] font-black text-[#78350f]">
                       出典スライド p.{activeQuestion.pageNumber}
                     </span>
@@ -961,7 +1070,7 @@ function RanchPageContent() {
                           type="button"
                           disabled={pickedAnswer !== null}
                           onClick={() => handleAnswerReview(idx)}
-                          className={`w-full rounded-xl border-2 px-4 py-2.5 text-left text-xs font-black shadow-[0_2px_0_#2d1807] transition-colors ${cls}`}
+                          className={`w-full rounded-xl border-2 px-4 py-2.5 text-left text-xs font-black shadow-[0_2px_0_#2d1807] transition-all active:translate-y-0.5 ${cls}`}
                         >
                           {idx + 1}. {ch}
                         </button>
@@ -977,7 +1086,7 @@ function RanchPageContent() {
                       <button
                         type="button"
                         onClick={handleNextReview}
-                        className="rpg-btn-gold w-full py-2.5 text-sm font-black"
+                        className="rpg-cmd-btn rpg-cmd-gold w-full py-2.5 text-sm"
                       >
                         {reviewStep < reviewQuestions.length - 1
                           ? '次の問題へ →'
