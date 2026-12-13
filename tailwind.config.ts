@@ -13,6 +13,8 @@ const config: Config = {
       screens: {
         two: { raw: '(min-width: 1024px), (orientation: landscape) and (max-height: 540px) and (min-width: 560px)' },
         pl: { raw: '(orientation: landscape) and (max-height: 540px) and (min-width: 560px)' },
+        // pp：スマホの縦画面（バトル画面は横向きにしてもらう）
+        pp: { raw: '(orientation: portrait) and (max-width: 767px)' },
       },
       colors: {
         ink: '#0f172a',

@@ -19,7 +19,9 @@ import {
   Heart,
   Lightbulb,
   Scissors,
+  RotateCw,
   Shield,
+  Smartphone,
   Sparkles,
   Swords,
   Trophy,
@@ -1281,6 +1283,22 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       className="relative flex flex-col overflow-y-auto overflow-x-hidden p-2 sm:p-3 pl:p-1"
       style={{ height: `calc(100dvh - ${navHeight}px)` }}
     >
+      {/* スマホの縦画面ではバトル画面を出さず、横向きにしてもらう（縦画面用のUIは作らない） */}
+      <div
+        className="fixed inset-0 z-[60] hidden flex-col items-center justify-center gap-4 bg-[#140c06] px-8 text-center text-amber-50 pp:flex"
+        role="alert"
+      >
+        <div className="relative">
+          <Smartphone className="h-16 w-16 rotate-90 text-amber-300" strokeWidth={1.6} />
+          <RotateCw className="absolute -right-5 -top-3 h-7 w-7 text-amber-200" strokeWidth={2.5} />
+        </div>
+        <p className="text-lg font-black">画面を横向きにしてください</p>
+        <p className="text-xs font-bold text-amber-200/80">
+          バトルはスマホを横向きにして遊べます。
+          <br />
+          画面の向きのロックがかかっている場合は解除してください。
+        </p>
+      </div>
       <Image
         src={assets.bgDungeon}
         alt=""
