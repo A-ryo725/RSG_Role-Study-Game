@@ -1150,10 +1150,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const bossDefeatHideClass = `transition-[opacity,visibility] duration-300 ${
     hideForBossDefeat ? 'invisible opacity-0' : ''
   }`;
+  // 雑魚は出てくるモデルがランダムなので名前を出さない（階は下の HUD に出る）
   const enemyLabel = showChibi
     ? `浄化完了：${theme.chibiName}`
     : enemy.kind === 'mob'
-    ? `B${enemy.floor}F ${room.mobName}`
+    ? ''
     : room.boss.name;
   // 敵の名前（すぐ上）・体力バー（すぐ下）・斬撃（中心）・2Dの画像の位置。ステージの高さを測れてから出す
   const stageLayout = stageSize
@@ -1298,22 +1299,24 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               名前は左右のタグにかからない幅に収め、ステージが低いときは文字とバーを小さくする */}
           {stageLayout && (
             <div className={`pointer-events-none absolute inset-0 ${bossDefeatHideClass}`}>
-              <div
-                className="absolute inset-x-0 flex justify-center"
-                style={{ top: stageLayout.name.top, height: stageLayout.name.height }}
-              >
-                <span
-                  className="truncate font-black text-white [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000]"
-                  style={{
-                    maxWidth: stageLayout.name.maxWidth,
-                    fontSize: stageLayout.name.fontSize,
-                    lineHeight: `${stageLayout.name.height}px`,
-                  }}
-                  data-enemy-name
+              {enemyLabel && (
+                <div
+                  className="absolute inset-x-0 flex justify-center"
+                  style={{ top: stageLayout.name.top, height: stageLayout.name.height }}
                 >
-                  {enemyLabel}
-                </span>
-              </div>
+                  <span
+                    className="truncate font-black text-white [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000]"
+                    style={{
+                      maxWidth: stageLayout.name.maxWidth,
+                      fontSize: stageLayout.name.fontSize,
+                      lineHeight: `${stageLayout.name.height}px`,
+                    }}
+                    data-enemy-name
+                  >
+                    {enemyLabel}
+                  </span>
+                </div>
+              )}
               <DelayedHpBar
                 value={enemy.hp}
                 max={enemy.maxHp}
