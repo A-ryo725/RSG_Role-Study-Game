@@ -110,7 +110,7 @@ export default function BossDexPage() {
   };
 
   return (
-    <div className="relative min-h-[calc(100vh-58px)] overflow-hidden px-4 py-5">
+    <div className="relative min-h-screen overflow-hidden px-4 pb-6 pt-14">
       <Image
         src="/images/bg-home-fantasy.jpg"
         alt=""
@@ -132,7 +132,7 @@ export default function BossDexPage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-black text-amber-100 sm:text-2xl">
-                  📖 科目ボス図鑑
+                  科目ボス図鑑
                 </h1>
                 <span className="rpg-ribbon-crimson rounded-full px-3 py-0.5 text-xs font-black text-amber-100">
                   解放済み {unlockedCount} / {BOSS_ORDER.length} 体
@@ -270,8 +270,8 @@ export default function BossDexPage() {
                     <div className="mt-3">
                       <div className="text-[11px] font-black text-[#8f1d1d]">
                         {entry.unlocked
-                          ? `📚 ${theme.subjectLabel} / ${theme.bossTitle}`
-                          : '📚 未知の講義科目'}
+                          ? `${theme.subjectLabel} / ${theme.bossTitle}`
+                          : '未知の講義科目'}
                       </div>
                       <h2 className="mt-0.5 text-base font-black leading-snug text-[#2d1807]">
                         {entry.unlocked ? theme.bossName : '？？？'}
@@ -311,9 +311,10 @@ export default function BossDexPage() {
                         </div>
                       </div>
                     ) : (
-                      <div className="rounded-xl border-2 border-dashed border-[#8c6b3f] bg-[#e9d7ad]/70 px-3 py-2.5 text-center text-[11px] font-black text-[#5c3a21]">
-                        🔒 未討伐シルエット
-                        <div className="mt-0.5 text-[10px] font-bold text-[#694322]">
+                      <div className="flex items-center justify-center gap-1 rounded-xl border-2 border-dashed border-[#8c6b3f] bg-[#e9d7ad]/70 px-3 py-2.5 text-center text-[11px] font-black text-[#5c3a21]">
+                        <Lock className="h-3.5 w-3.5 shrink-0" />
+                        <span>未討伐シルエット</span>
+                        <div className="mt-0.5 w-full text-[10px] font-bold text-[#694322]">
                           レイドバトルで勝利して記録しよう
                         </div>
                       </div>
@@ -436,7 +437,7 @@ export default function BossDexPage() {
                               : 'border-[#4a2c14] bg-amber-300 text-[#2d1807]'
                           }`}
                         >
-                          {isBossView ? '👹 怖いボス姿' : '✨ 浄化後のゆるキャラ姿'}
+                          {isBossView ? 'ボス姿' : '浄化後のゆるキャラ姿'}
                         </span>
 
                         <div
@@ -469,7 +470,7 @@ export default function BossDexPage() {
                               : 'border-[#7c4d21] bg-[#fffaf0] text-[#4a2c14] hover:bg-amber-100'
                           }`}
                         >
-                          👹 ボス姿
+                          ボス姿
                         </button>
                         <button
                           type="button"
@@ -480,7 +481,7 @@ export default function BossDexPage() {
                               : 'border-[#7c4d21] bg-[#fffaf0] text-[#4a2c14] hover:bg-amber-100'
                           }`}
                         >
-                          ✨ ゆるキャラ姿
+                          ゆるキャラ姿
                         </button>
                       </div>
 
@@ -554,7 +555,7 @@ export default function BossDexPage() {
                                 key={title}
                                 className="text-sm font-black text-[#2d1807]"
                               >
-                                📚 {title}
+                                ・ {title}
                               </li>
                             ))}
                           </ul>

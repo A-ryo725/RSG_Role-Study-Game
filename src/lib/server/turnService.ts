@@ -155,7 +155,7 @@ function finishTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentReferenc
         const asked = (state.secret.askedIds ?? []) as string[];
         const mistakes = (playerMistakes[wallet.uid] ?? []).filter(id => asked.includes(id));
         const reviewIds = mistakes.length ? mistakes : asked;
-        const monster = buildOnlineMonster(data.lectureTitle, state.secret.questions as QuizQuestion[], reviewIds, wallet.previousMonster);
+        const monster = buildOnlineMonster(data.lectureTitle, state.secret.questions as QuizQuestion[], reviewIds, wallet.previousMonster, roomRef.id);
         // 報酬記録と同じトランザクション・同じ再送判定で、仲間の二重追加も防ぐ。
         tx.set(wallet.monster, { monster, sourceRoomId: roomRef.id, updatedAt: now });
       }

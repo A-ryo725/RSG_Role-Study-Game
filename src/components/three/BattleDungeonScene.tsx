@@ -279,6 +279,8 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   bossStyle,
   bossColor,
   accentColor,
+  mobColor,
+  mobAccentColor,
   motion,
 }: {
   stage: 'mob' | 'boss';
@@ -287,6 +289,8 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   bossStyle: BossStyle;
   bossColor: string;
   accentColor: string;
+  mobColor?: string;
+  mobAccentColor?: string;
   motion: BattleMotion;
 }) {
   // カメラの初期値（作るときだけ使う。以降の動きは BattleCameraRig が決める）
@@ -324,7 +328,12 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
         <EnemyFootShadow fading={stage === 'mob' && motion === 'defeat'} />
 
         {stage === 'mob' ? (
-          <ProceduralMobEnemy key={enemyKey} color={bossColor} motion={motion} />
+          <ProceduralMobEnemy
+            key={enemyKey}
+            color={mobColor ?? bossColor}
+            accentColor={mobAccentColor ?? accentColor}
+            motion={motion}
+          />
         ) : (
           <ProceduralVoxelBoss
             style={bossStyle}

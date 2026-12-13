@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { RanchMonster, QuizQuestion } from '@/types';
-import { inferBossTemplate } from '@/data/mockData';
+import { buildRaidRosterFromSeed } from '@/data/mockData';
 import { BOSS_THEMES } from '../bossAssets';
 
 // 同じ講義の再討伐は同じ仲間へ集約。タイトルを文書パスへ直接入れない。
@@ -9,8 +9,8 @@ export function onlineMonsterId(lectureTitle: string) {
   return createHash('sha256').update(lectureTitle).digest('hex');
 }
 
-export function buildOnlineMonster(lectureTitle: string, questions: QuizQuestion[], reviewIds: string[], previous?: RanchMonster): RanchMonster {
-  const boss = inferBossTemplate(lectureTitle);
+export function buildOnlineMonster(lectureTitle: string, questions: QuizQuestion[], reviewIds: string[], previous?: RanchMonster, roomId?: string): RanchMonster {
+  const { boss } = buildRaidRosterFromSeed(roomId || lectureTitle, undefined, lectureTitle);
   const id = `online-${onlineMonsterId(lectureTitle)}`;
   // 個人の誤答を優先し、出題済みだけを呼び出し側から渡す。未出題の正解は配信しない。
   const reviews = [...new Set(reviewIds)].map(qid => questions.find(q => q.id === qid)).filter((q): q is QuizQuestion => !!q).slice(0, 3);

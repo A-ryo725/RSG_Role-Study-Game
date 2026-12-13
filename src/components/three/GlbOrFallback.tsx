@@ -26,9 +26,11 @@ const MOB_DEFEAT_RISE_Y = 1.8;
 // ==========================================
 export function ProceduralMobEnemy({
   color = '#38bdf8',
+  accentColor = '#facc15',
   motion = 'idle',
 }: {
   color?: string;
+  accentColor?: string;
   motion?: BattleMotion;
 }) {
   const groupRef = useRef<THREE.Group>(null);
@@ -105,7 +107,7 @@ export function ProceduralMobEnemy({
       {/* トゲ */}
       <mesh castShadow position={[0, 0.92, 0]}>
         <boxGeometry args={[0.3, 0.35, 0.3]} />
-        <meshStandardMaterial color="#facc15" roughness={0.4} />
+        <meshStandardMaterial color={accentColor} roughness={0.4} />
       </mesh>
       {/* 目 */}
       <mesh position={[-0.28, 0.15, 0.64]}>

@@ -96,10 +96,10 @@ test('新ルールは個人コンボと敵体力を同期し、全員の次へ�
   assert.equal((await api(game.host, 'answer', { turnIndex: 0, choiceIndex: 0 }, game.roomId)).status, 200);
   assert.equal((await api(game.guest, 'answer', { turnIndex: 0, choiceIndex: 0 }, game.roomId)).status, 200);
   const room = (await roomRef(game.roomId).get()).data()!;
-  assert.equal(room.battle.enemy.hp, 2);
+  assert.equal(room.battle.enemy.hp, 4);
   assert.equal(room.battle.players[game.host.uid].maxCombo, 1);
   assert.equal(room.battle.teamHp, 1000);
-  assert.equal((await turnRef(game.roomId).get()).data()!.battleAtStart.enemy.hp, 3);
+  assert.equal((await turnRef(game.roomId).get()).data()!.battleAtStart.enemy.hp, 5);
   assert.equal((await api(game.host, 'advance', { turnIndex: 0 }, game.roomId)).status, 409);
   for (const user of [game.host, game.guest]) assert.equal((await api(user, 'ready', { turnIndex: 0 }, game.roomId)).status, 200);
   // 次の敵がボスで、ボス問題が未生成なら雑魚用を流用しない。
