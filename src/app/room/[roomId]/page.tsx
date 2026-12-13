@@ -80,7 +80,7 @@ const ELEMENT_STYLES = [
   { bg: 'bg-amber-400 text-slate-900', hover: 'hover:bg-amber-300', label: 'D', badge: '⚡' },
 ];
 
-const QUICK_STAMPS = ['👍 ナイス!', '🔥 いくぞ!', '🙏 どんまい!'];
+const QUICK_STAMPS = ['👍 ナイス!', '🔥 いくぞ!', '🙏 どんまい!', '🙌 ありがとう!'];
 
 // 1画面レイアウト用：ナビバー高さの初期値（実測できない間のフォールバック）
 const DEFAULT_NAV_HEIGHT_PX = 58;
@@ -1268,9 +1268,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         disabled={disabled}
         onClick={() => handleUseHelper(item.id)}
         title={name}
-        className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-100 px-1 py-1 text-[11px] font-black text-slate-900 hover:bg-amber-200 disabled:opacity-45 sm:px-2.5 pl:gap-0.5 pl:px-1 pl:py-0"
+        className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-100 px-1 py-1 text-[11px] font-black text-slate-900 hover:bg-amber-200 disabled:opacity-45 max-sm:gap-0.5 max-sm:px-0.5 sm:px-2.5 pl:gap-0.5 pl:px-1 pl:py-0"
       >
-        {icon('h-5 w-5 pl:h-4 pl:w-4')}
+        {icon('h-4 w-4 sm:h-5 sm:w-5 pl:h-4 pl:w-4')}
         <span className="rounded bg-slate-900 px-1 text-[10px] text-white">×{item.owned}</span>
       </button>
     );
@@ -1596,7 +1596,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     type="button"
                     onClick={() => handleSendStamp(stamp)}
                     title={stamp}
-                    className="rpg-btn-gold px-1 py-0.5 text-[11px] font-black sm:px-2.5 pl:px-1 pl:py-0"
+                    className="rpg-btn-gold px-0.5 py-0.5 text-[11px] font-black sm:px-2.5 pl:px-1 pl:py-0"
                   >
                     <span className="sm:hidden pl:inline">{stamp.split(' ')[0]}</span>
                     <span className="hidden sm:inline pl:hidden">{stamp}</span>
