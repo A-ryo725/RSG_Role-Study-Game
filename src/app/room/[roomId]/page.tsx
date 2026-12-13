@@ -1110,7 +1110,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link
-                  href="/ranch"
+                  href="/ranch?source=solo"
                   onClick={() => playSfx('click', soundEnabled)}
                   className="rpg-btn-forest flex items-center gap-2 px-5 py-3 text-sm font-black"
                 >

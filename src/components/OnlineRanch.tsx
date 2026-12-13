@@ -16,11 +16,11 @@ class SceneBoundary extends React.Component<{ children: React.ReactNode; onError
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-export function OnlineRanch({ monsters, loading, error }: { monsters: RanchMonster[]; loading: boolean; error: string }) {
-  const [selectedId, setSelectedId] = useState('');
+export function OnlineRanch({ monsters, loading, error, initialId }: { monsters: RanchMonster[]; loading: boolean; error: string; initialId: string }) {
+  const [selectedId, setSelectedId] = useState(initialId);
   const [mode, setMode] = useState<'3d' | '2d'>('3d');
   const [showAnswers, setShowAnswers] = useState(false);
-  const selected = monsters.find(m => m.id === selectedId) ?? monsters[0];
+  const selected = selectedId ? monsters.find(m => m.id === selectedId) : monsters[0];
   function select(id: string) { setSelectedId(id); setShowAnswers(false); }
   // 3Dモデルの配置枠を超える場合も、選んだ仲間は必ずシーンへ入れる。
   const visible = selected ? [selected, ...monsters.filter(m => m.id !== selected.id)].slice(0, 5) : [];
@@ -30,9 +30,14 @@ export function OnlineRanch({ monsters, loading, error }: { monsters: RanchMonst
       <p>同じアカウントでログインすると、迎えた仲間と復習カードを共有できます。</p>
     </header>
     {error ? <p role="alert" className="rounded-xl bg-rose-100 p-5 text-rose-950">{error}</p> : loading ? <p role="status" className="rpg-parchment p-5">仲間を読み込んでいます…</p> : !selected ? <section className="rpg-parchment space-y-4 p-6">
+      {selectedId ? <>
+        <h2 className="text-lg font-black">指定した仲間が一覧に見つかりません</h2>
+        <Link href="/ranch?source=online" className="underline">オンラインの仲間一覧へ</Link>
+      </> : <>
       <h2 className="text-lg font-black">オンラインの仲間はまだいません</h2>
       <p>オンラインレイドに勝利すると、講義のボスが仲間になります。</p>
       <Link href="/raid" className="rpg-btn-gold inline-block px-5 py-3">レイド準備へ</Link>
+      </>}
     </section> : <>
       <section className="rpg-parchment space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-black">{selected.name} · {selected.lectureTitle}</h2><button className="rpg-btn-gold px-3 py-2 text-sm" onClick={() => setMode(mode === '3d' ? '2d' : '3d')}>{mode === '3d' ? '2D表示へ' : '3D表示へ'}</button></div>

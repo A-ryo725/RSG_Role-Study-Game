@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
+import { ranchHref, useRanchOverview } from '@/lib/firebase/useOnlineRanch';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { AuthForm } from '@/components/AuthForm';
@@ -127,6 +128,8 @@ function HomePageContent() {
     monsters,
     soundEnabled,
   } = useAppStore();
+  const { online, notice } = useRanchOverview();
+  const victories = online.reduce((sum, m) => sum + m.defeatCount, profile.totalVictories);
 
   const today = useMemo(() => {
     const now = new Date();
@@ -366,7 +369,7 @@ function HomePageContent() {
             </div>
             <div className="rpg-ribbon-crimson rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-amber-50">
               <Trophy className="mr-1 inline h-3.5 w-3.5 text-amber-300" />
-              討伐ボス <span className="text-xs text-amber-300">{profile.totalVictories}</span> 体
+              討伐 <span className="text-xs text-amber-300">{victories}</span> 回
             </div>
           </div>
         </div>
@@ -565,16 +568,17 @@ function HomePageContent() {
               <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-2.5">
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="text-xs font-black text-[#2d1807]">
-                    科目別・記憶定着度
+                    科目別・討伐と復習
                   </span>
-                  {monsters.length > 0 && (
+                  {monsters.length + online.length > 0 && (
                     <span className="text-[10px] font-bold text-[#694322]">
                       クリックで牧場復習へ →
                     </span>
                   )}
                 </div>
 
-                {monsters.length === 0 ? (
+                {notice && <p role="status" className="mb-1 text-xs text-[#694322]">{notice}</p>}
+                {monsters.length + online.length === 0 && !notice ? (
                   <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#c5a467] bg-white/80 px-3 py-4 text-center">
                     <p className="text-xs font-black text-[#3a210d]">
                       🌱 まだ討伐・浄化した科目モンスターがいません
@@ -593,12 +597,20 @@ function HomePageContent() {
                   </div>
                 ) : (
                   <div className="max-h-[152px] space-y-1.5 overflow-y-auto pr-0.5">
+                    {online.map((m) => (
+                      <Link key={m.id} href={ranchHref('online', m.id)}
+                        onClick={() => playSfx('click', soundEnabled)}
+                        className="block rounded-lg border border-[#c5a467] bg-white/85 px-2.5 py-1.5 text-xs font-bold text-[#2d1807] hover:border-[#8f1d1d] hover:bg-amber-50">
+                        <span className="block truncate"><span className="mr-2 text-teal-800">オンライン</span>{m.lectureTitle}</span>
+                        <span className="text-[#694322]">討伐 {m.defeatCount}回 · 復習カード {m.weakQuestions.length}枚 →</span>
+                      </Link>
+                    ))}
                     {monsters.map((m) => {
                       const { percent, stars, barClass } = calcRetention(m);
                       return (
                         <Link
                           key={m.id}
-                          href={`/ranch?monster=${m.id}`}
+                          href={ranchHref('solo', m.id)}
                           onClick={() => playSfx('click', soundEnabled)}
                           className="group block rounded-lg border border-[#c5a467] bg-white/85 px-2.5 py-1.5 transition-colors hover:border-[#8f1d1d] hover:bg-amber-50"
                         >
@@ -614,7 +626,7 @@ function HomePageContent() {
                                 }`}
                               />
                               <span className="truncate font-black text-[#2d1807]">
-                                {m.lectureTitle || m.name}
+                                ソロ · {m.lectureTitle || m.name}
                               </span>
                               {m.state === 'rampage' && (
                                 <span className="shrink-0 rounded bg-rose-600 px-1 py-0.5 text-[9px] font-black text-white">

@@ -20,6 +20,7 @@ import { useAppStore } from '@/lib/appStore';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { BossStyle, RanchMonster } from '@/types';
+import { ranchHref, useRanchOverview } from '@/lib/firebase/useOnlineRanch';
 
 const BOSS_ORDER: BossStyle[] = ['dragon', 'golem', 'ghost', 'slime'];
 
@@ -29,12 +30,13 @@ interface DexEntry {
   totalDefeatCount: number;
   maxLeitnerBox: number;
   keyPoints: string[];
-  lectureTitles: string[];
+  lectures: { title: string; href: string }[];
   primaryMonster: RanchMonster | null;
 }
 
 export default function BossDexPage() {
   const { monsters, soundEnabled } = useAppStore();
+  const { online, notice } = useRanchOverview();
 
   // デモ発表用：ONにすると後ろ2体（ghost, slime）を未討伐シルエット表示にする
   const [demoHideLastTwo, setDemoHideLastTwo] = useState(false);
@@ -45,21 +47,24 @@ export default function BossDexPage() {
 
   const dexEntries: DexEntry[] = useMemo(() => {
     return BOSS_ORDER.map((style, idx) => {
-      const matched = monsters.filter((m) => m.style === style);
+      const solo = monsters.filter((m) => m.style === style);
+      const cloud = online.filter((m) => m.style === style);
+      const matched = [...cloud, ...solo];
       const isForceLocked = demoHideLastTwo && idx >= 2;
       const unlocked = matched.length > 0 && !isForceLocked;
 
       const totalDefeatCount = matched.reduce((sum, m) => sum + m.defeatCount, 0);
-      const maxLeitnerBox = matched.reduce(
+      const maxLeitnerBox = solo.reduce(
         (max, m) => Math.max(max, m.leitnerBox),
         0
       );
       const keyPoints = Array.from(
         new Set(matched.flatMap((m) => m.keyPoints))
       );
-      const lectureTitles = Array.from(
-        new Set(matched.map((m) => m.lectureTitle))
-      );
+      const lectures = [
+        ...cloud.map(m => ({ title: `オンライン · ${m.lectureTitle}`, href: ranchHref('online', m.id) })),
+        ...solo.map(m => ({ title: `ソロ · ${m.lectureTitle}`, href: ranchHref('solo', m.id) })),
+      ];
 
       return {
         style,
@@ -67,11 +72,11 @@ export default function BossDexPage() {
         totalDefeatCount,
         maxLeitnerBox,
         keyPoints,
-        lectureTitles,
+        lectures,
         primaryMonster: matched[0] ?? null,
       };
     });
-  }, [monsters, demoHideLastTwo]);
+  }, [monsters, online, demoHideLastTwo]);
 
   const unlockedCount = dexEntries.filter((e) => e.unlocked).length;
 
@@ -140,6 +145,7 @@ export default function BossDexPage() {
               </div>
               <p className="mt-1 text-xs font-bold text-amber-200/85">
                 討伐した講義ボスの記録と重要キーワードを閲覧できます。カードをクリックしてボス姿と浄化後の姿を見比べよう！
+                {notice && <span role="status" className="block text-amber-200">{notice}</span>}
               </p>
             </div>
           </div>
@@ -299,10 +305,10 @@ export default function BossDexPage() {
                           </div>
                           <div className="rounded-lg border-2 border-[#7c4d21] bg-[#fffaf0] px-2 py-1.5">
                             <div className="text-[10px] font-black text-[#78350f]">
-                              定着Lv
+                              ソロ定着Lv
                             </div>
                             <div className="text-sm font-black text-emerald-800">
-                              Lv.{entry.maxLeitnerBox} / 5
+                              {entry.maxLeitnerBox ? `Lv.${entry.maxLeitnerBox} / 5` : '未計測'}
                             </div>
                           </div>
                         </div>
@@ -504,7 +510,7 @@ export default function BossDexPage() {
                           <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3">
                             <div className="flex items-center gap-1.5 text-[11px] font-black text-[#78350f]">
                               <Trophy className="h-3.5 w-3.5 text-[#b37517]" />
-                              累計討伐数
+                              討伐回数
                             </div>
                             <div className="mt-1 text-2xl font-black text-[#8f1d1d]">
                               {activeEntry.totalDefeatCount}
@@ -517,11 +523,11 @@ export default function BossDexPage() {
                           <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3">
                             <div className="flex items-center gap-1.5 text-[11px] font-black text-[#78350f]">
                               <Star className="h-3.5 w-3.5 text-amber-500" />
-                              記憶定着Lv（Leitner Box）
+                              ソロの記憶定着Lv
                             </div>
                             <div className="mt-1 flex items-baseline gap-1.5">
                               <span className="text-2xl font-black text-emerald-800">
-                                Lv.{activeEntry.maxLeitnerBox}
+                                {activeEntry.maxLeitnerBox ? `Lv.${activeEntry.maxLeitnerBox}` : '未計測'}
                               </span>
                               <span className="text-xs font-black text-[#5c3a21]">
                                 / 5
@@ -549,12 +555,12 @@ export default function BossDexPage() {
                             討伐した講義
                           </h3>
                           <ul className="mt-1.5 space-y-1">
-                            {activeEntry.lectureTitles.map((title) => (
+                            {activeEntry.lectures.map(({ title, href }) => (
                               <li
-                                key={title}
+                                key={href}
                                 className="text-sm font-black text-[#2d1807]"
                               >
-                                📚 {title}
+                                <Link href={href} className="break-words underline">📚 {title} →</Link>
                               </li>
                             ))}
                           </ul>
@@ -585,12 +591,12 @@ export default function BossDexPage() {
                       {/* モーダル下部アクション */}
                       <div className="flex flex-wrap items-center justify-end gap-2 border-t-2 border-[#c5a467] pt-3">
                         <Link
-                          href="/ranch"
+                          href={activeEntry.lectures[0]?.href ?? '/ranch'}
                           onClick={() => playSfx('click', soundEnabled)}
                           className="rpg-btn-forest inline-flex items-center gap-1.5 px-4 py-2 text-xs font-black"
                         >
                           <Sparkles className="h-3.5 w-3.5 text-amber-200" />
-                          牧場でなでる
+                          牧場で復習する
                         </Link>
                         <button
                           type="button"
