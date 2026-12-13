@@ -101,7 +101,7 @@ export function PlayerCard({
       </div>
 
       {showName && (
-        <div className={`min-w-0 flex-1 ${isRevealed ? 'pr-5 sm:pr-8 pl:pr-6' : ''}`}>
+        <div className={`min-w-0 flex-1 ${isRevealed ? 'pr-5 sm:pr-8 pl:hidden' : ''}`}>
           <div className="truncate text-[10px] font-black leading-tight sm:text-xs">
             {p.name}
             {p.isSelf && <span className="hidden sm:inline"> (自分)</span>}

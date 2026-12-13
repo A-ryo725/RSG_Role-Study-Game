@@ -1253,13 +1253,15 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           onClick={() => handleUseHelper(item.id)}
           title={name}
           // 名前（最長「スライド索引ルーペ」）が入りきるよう、絵は小さめ・文字は幅に合わせて段階的に大きくする
-          className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-slate-900 bg-slate-100 px-1 py-1.5 text-[11px] font-black text-slate-900 shadow-[0_3px_0_#0f172a] hover:bg-amber-200 disabled:opacity-45 xl:px-1.5 xl:text-[13px] 2xl:text-sm"
+          className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-slate-900 bg-slate-100 px-1 py-1.5 text-[11px] font-black text-slate-900 shadow-[0_3px_0_#0f172a] hover:bg-amber-200 disabled:opacity-45 pl:flex-row pl:gap-1 pl:rounded-lg pl:py-0.5 pl:text-[10px] pl:shadow-[0_2px_0_#0f172a] xl:px-1.5 xl:text-[13px] 2xl:text-sm"
         >
-          <span className="flex max-w-full items-center gap-1">
-            {icon('h-5 w-5 xl:h-6 xl:w-6')}
+          <span className="flex min-w-0 max-w-full items-center gap-1">
+            {icon('h-5 w-5 pl:h-4 pl:w-4 xl:h-6 xl:w-6')}
             <span className="truncate">{name}</span>
           </span>
-          <span className="rounded bg-slate-900 px-2 text-xs text-white">残 {item.owned}</span>
+          <span className="shrink-0 rounded bg-slate-900 px-2 text-xs text-white pl:px-1 pl:text-[10px]">
+            残 {item.owned}
+          </span>
         </button>
       );
     }
@@ -1597,8 +1599,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               onTimeout={handleTimeout}
               hideRowOnMobile={isRevealed}
             >
-              {/* アイテム（PC は選択肢の下に3列で出すので、この行では隠す。スマホ横画面は高さが足りないのでこの行に出す） */}
-              <div className="flex items-center gap-1 sm:gap-2 two:hidden pl:flex">
+              {/* アイテム（PC・スマホ横画面は選択肢の下に3列で出すので、この行では隠す） */}
+              <div className="flex items-center gap-1 sm:gap-2 two:hidden">
                 {helperItems.map((item) => renderHelperItem(item, 'compact'))}
               </div>
               {shieldActive && (
@@ -1665,14 +1667,15 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 >
                   <div className="flex items-start gap-3">
                     <div
-                      className="min-w-0 flex-1 rounded-xl border-2 border-[#2d6a36] bg-emerald-100 px-2.5 py-1.5 text-[#14532d] sm:px-3 sm:py-2"
+                      // スマホ横画面は解説の枠の高さに上限をつけ（長いときは枠の中でスクロール）、問題の枠を低くする
+                      className="min-w-0 flex-1 rounded-xl border-2 border-[#2d6a36] bg-emerald-100 px-2.5 py-1.5 text-[#14532d] sm:px-3 sm:py-2 pl:max-h-[3.5rem] pl:overflow-y-auto pl:px-2 pl:py-1"
                       {...(showRevealPanel ? { 'data-reveal-explanation': true } : {})}
                     >
-                      <p className="text-xs font-black leading-snug sm:text-sm pl:text-[11px]">
+                      <p className="text-xs font-black leading-snug sm:text-sm pl:text-[11px] pl:leading-tight">
                         ✅ 正解：{currentQuestion.choices[currentQuestion.correctIndex]}
                       </p>
                       {currentQuestion.evidence.trim() && (
-                        <p className="mt-0.5 whitespace-pre-line break-words text-[11px] font-bold leading-snug text-[#1e3a24] sm:mt-1 sm:text-[13px] sm:leading-relaxed pl:mt-0 pl:text-[10px] pl:leading-snug">
+                        <p className="mt-0.5 whitespace-pre-line break-words text-[11px] font-bold leading-snug text-[#1e3a24] sm:mt-1 sm:text-[13px] sm:leading-relaxed pl:mt-0 pl:text-[10px] pl:leading-tight">
                           <span className="font-black text-[#14532d]">
                             💡 解説（p.{currentQuestion.pageNumber}）
                           </span>{' '}
@@ -1743,7 +1746,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
             {/* PC：アイテムを選択肢の下に3列で並べる（パネルの下端にそろえる） */}
             <div
-              className="hidden shrink-0 grid-cols-3 gap-2 pt-1 two:grid pl:!hidden xl:gap-3"
+              className="hidden shrink-0 grid-cols-3 gap-2 pt-1 two:grid pl:gap-1.5 pl:pt-0 xl:gap-3"
             >
               {helperItems.map((item) => renderHelperItem(item, 'wide'))}
             </div>
