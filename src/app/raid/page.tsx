@@ -576,11 +576,11 @@ export default function RaidCreatePage() {
           </div>
         </div>
 
-        {/* メインの濃茶木枠クエストボード */}
-        <div className="rpg-wood-panel p-3 sm:p-3.5">
-          <div className="grid gap-3.5 lg:grid-cols-12">
-            {/* 左カラム：羊皮紙の作成／参加パネル */}
-            <section className="rpg-parchment space-y-2.5 p-3.5 lg:col-span-7 lg:max-h-[calc(100vh-120px)] lg:overflow-y-auto">
+        {/* メインのクエストボード（ホームの「ギルド学習作戦ボード」と同じ木枠＋羊皮紙） */}
+        <div className="guild-board-frame p-3.5 sm:p-[18px]">
+          <div className="rpg-parchment grid gap-3.5 p-3.5 sm:p-4 lg:grid-cols-12">
+            {/* 左カラム：作成／参加パネル（背景はボードの羊皮紙） */}
+            <section className="space-y-2.5 lg:col-span-7 lg:max-h-[calc(100vh-160px)] lg:overflow-y-auto lg:pr-1">
               {/* タブ切り替え */}
               <div className="grid grid-cols-2 gap-1.5 rounded-xl border-2 border-[#5c3a21] bg-[#3a2211] p-1">
                 <button
