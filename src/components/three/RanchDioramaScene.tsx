@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { Billboard, OrbitControls, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { CHIBI_MODELS } from './bossModels';
 import { FittedGlb } from './GlbModel';
@@ -1662,6 +1663,423 @@ function RedRanchBarnAndSilo() {
   );
 }
 
+// ================================================================
+// 島の地形（コードで生成）：芝生の上面・丘・土の道・草の垂れ・地層の岩盤
+// ================================================================
+const GROUND_Y = 0.24;
+const ISLAND_RADIUS = 7.1;
+const HILL_HEIGHT = 0.34; // 納屋・風車が建つ奥の丘（上面 y≈0.58）
+
+// 決定的な乱数・ノイズ（毎回同じ見た目にする）
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hash2(x: number, y: number) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+function valueNoise(x: number, y: number) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi);
+  const b = hash2(xi + 1, yi);
+  const c = hash2(xi, yi + 1);
+  const d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+function fbm(x: number, y: number) {
+  return (
+    valueNoise(x, y) * 0.55 +
+    valueNoise(x * 2.03 + 5.2, y * 2.03 - 1.7) * 0.3 +
+    valueNoise(x * 4.1 - 3.1, y * 4.1 + 7.3) * 0.15
+  );
+}
+
+function smoothstep(e0: number, e1: number, x: number) {
+  const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+// 奥の丘：角の丸い長方形の台地（x -3.3〜3.5 / z -5.3〜-2.6）
+function hillFactor(x: number, z: number) {
+  const ex = Math.abs(x - 0.1) / 3.4;
+  const ez = Math.abs(z + 3.95) / 1.35;
+  const e = Math.pow(Math.pow(ex, 4) + Math.pow(ez, 4), 0.25);
+  return 1 - smoothstep(1, 1.33, e);
+}
+
+// 地面の高さ（木などの小物を地面に合わせて置くのにも使う）
+function terrainHeight(x: number, z: number) {
+  const r = Math.hypot(x, z);
+  const rimDrop = r > 6.82 ? 0.09 * Math.pow((r - 6.82) / 0.28, 2) : 0;
+  return GROUND_Y + HILL_HEIGHT * hillFactor(x, z) - rimDrop;
+}
+
+// 納屋前から入口ゲートへ続く土の小道（飛び石の中心線）
+const PATH_POINTS: [number, number][] = [
+  [0.42, -2.55],
+  [0.34, -1.15],
+  [0.2, 0.3],
+  [0.1, 1.7],
+  [0.04, 3.2],
+  [0.01, 4.7],
+  [0.0, 7.4],
+];
+
+function distanceToPath(x: number, z: number) {
+  let best = Infinity;
+  for (let i = 0; i < PATH_POINTS.length - 1; i++) {
+    const [ax, az] = PATH_POINTS[i];
+    const [bx, bz] = PATH_POINTS[i + 1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+    best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
+  }
+  return best;
+}
+
+// 池の位置（PondAndWaterfall と同じ回転で求める）
+const POND_CENTER: [number, number] = [
+  5.15 * Math.cos(WATERFALL_ANGLE),
+  5.15 * Math.sin(WATERFALL_ANGLE),
+];
+
+const GRASS_COLORS = {
+  light: new THREE.Color('#8ed94c'),
+  mid: new THREE.Color('#47bd55'),
+  deep: new THREE.Color('#2c9445'),
+  rim: new THREE.Color('#237a3b'),
+  straw: new THREE.Color('#d8d27a'),
+  dirt: new THREE.Color('#d8b276'),
+  dirtDeep: new THREE.Color('#bf9456'),
+};
+
+function groundColor(x: number, z: number, out: THREE.Color) {
+  const r = Math.hypot(x, z);
+  out.copy(GRASS_COLORS.mid).lerp(GRASS_COLORS.light, smoothstep(0.32, 0.72, fbm(x * 0.32, z * 0.32)));
+  // 濃い緑のまだら
+  out.lerp(GRASS_COLORS.deep, smoothstep(0.58, 0.8, fbm(x * 0.55 + 11, z * 0.55 - 4)) * 0.55);
+  // 中央を明るく・外周を少し濃く（日なた感）
+  out.lerp(GRASS_COLORS.light, (1 - smoothstep(0, 5.5, r)) * 0.15);
+  out.lerp(GRASS_COLORS.rim, smoothstep(5.9, 7.0, r) * 0.45);
+  // 丘の斜面に軽い陰
+  const h = hillFactor(x, z);
+  out.lerp(GRASS_COLORS.deep, h * (1 - h) * 4 * 0.28);
+  // 干し草置き場まわりは少し黄色っぽい
+  out.lerp(GRASS_COLORS.straw, (1 - smoothstep(0.6, 2.0, Math.hypot(x + 4.4, z - 3.1))) * 0.35);
+  // 土の小道（縁はノイズでゆらす）
+  const edge = 0.5 + (fbm(x * 1.6, z * 1.6) - 0.5) * 0.28;
+  const d = distanceToPath(x, z);
+  const pathMask = 1 - smoothstep(edge - 0.12, edge + 0.08, d);
+  if (pathMask > 0) {
+    const dirt = GRASS_COLORS.dirt.clone().lerp(GRASS_COLORS.dirtDeep, fbm(x * 2.2, z * 2.2) * 0.7);
+    out.lerp(dirt, pathMask);
+  }
+  // 納屋の大扉前の土間
+  const apron = 1 - smoothstep(0.75, 1.0, Math.hypot((x - 0.42) / 1.5, (z + 2.55) / 0.55));
+  if (apron > 0) out.lerp(GRASS_COLORS.dirt, apron * 0.9);
+  return out;
+}
+
+function buildGroundGeometry() {
+  const rings = 60;
+  const segs = 160;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const c = new THREE.Color();
+
+  const push = (x: number, z: number) => {
+    positions.push(x, terrainHeight(x, z), z);
+    groundColor(x, z, c);
+    colors.push(c.r, c.g, c.b);
+  };
+
+  push(0, 0);
+  for (let i = 1; i <= rings; i++) {
+    const r = (i / rings) * ISLAND_RADIUS;
+    for (let j = 0; j < segs; j++) {
+      const a = (j / segs) * Math.PI * 2;
+      push(Math.cos(a) * r, Math.sin(a) * r);
+    }
+  }
+  for (let j = 0; j < segs; j++) {
+    indices.push(0, 1 + ((j + 1) % segs), 1 + j);
+  }
+  for (let i = 1; i < rings; i++) {
+    const inner = 1 + (i - 1) * segs;
+    const outer = 1 + i * segs;
+    for (let j = 0; j < segs; j++) {
+      const j2 = (j + 1) % segs;
+      indices.push(inner + j, inner + j2, outer + j);
+      indices.push(inner + j2, outer + j2, outer + j);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 島の縁から岩盤へ垂れ下がる芝生のフチ（ぽってりした波形）
+function buildGrassLipGeometry() {
+  const segs = 120;
+  const radius = ISLAND_RADIUS + 0.03;
+  const topY = GROUND_Y - 0.09;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let j = 0; j <= segs; j++) {
+    const a = (j / segs) * Math.PI * 2;
+    const x = Math.cos(a);
+    const z = Math.sin(a);
+    // 大小2つの波でしずく状の垂れを作る
+    const drip =
+      0.16 +
+      0.14 * Math.pow(Math.max(0, Math.sin(a * 23 + Math.sin(a * 5) * 2)), 3) +
+      0.08 * fbm(x * 3 + 7, z * 3 + 7);
+    positions.push(x * radius, topY + 0.01, z * radius);
+    positions.push(x * (radius - 0.015), topY - drip, z * (radius - 0.015));
+  }
+  for (let j = 0; j < segs; j++) {
+    const a = j * 2;
+    indices.push(a, a + 2, a + 1, a + 2, a + 3, a + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 地層が見える一体型の岩盤（下に向かって細くなる逆円錐のシルエット）
+const ROCK_PROFILE: { y: number; r: number; jitter: number }[] = [
+  { y: 0.04, r: 7.06, jitter: 0 },
+  { y: -0.32, r: 7.0, jitter: 0.025 },
+  { y: -0.85, r: 6.72, jitter: 0.07 },
+  { y: -1.45, r: 6.05, jitter: 0.1 },
+  { y: -2.1, r: 5.05, jitter: 0.12 },
+  { y: -2.8, r: 3.95, jitter: 0.13 },
+  { y: -3.5, r: 2.85, jitter: 0.14 },
+  { y: -4.2, r: 1.85, jitter: 0.15 },
+  { y: -4.85, r: 0.95, jitter: 0.16 },
+];
+const ROCK_TIP_Y = -5.6;
+
+const ROCK_STRATA = ['#b98353', '#a8693a', '#95582c', '#844b24', '#73401f', '#62361a', '#532d16', '#452513', '#3a1f10'].map(
+  (hex) => new THREE.Color(hex)
+);
+
+function buildRockGeometry() {
+  const segs = 44;
+  const rand = mulberry32(7);
+  const positions: number[] = [];
+  const ringStart: number[] = [];
+  ROCK_PROFILE.forEach((ring, level) => {
+    ringStart.push(positions.length / 3);
+    for (let j = 0; j < segs; j++) {
+      const a = ((j + (level % 2) * 0.5) / segs) * Math.PI * 2;
+      const n = fbm(Math.cos(a) * 2.4 + level * 1.7, Math.sin(a) * 2.4 - level * 0.9) - 0.5;
+      const terrace = level > 1 && level % 2 === 1 ? 0.965 : 1; // 段々の張り出し
+      const r = ring.r * terrace * (1 + n * ring.jitter * 2 + (rand() - 0.5) * ring.jitter * 0.4);
+      const y = ring.y + (level > 1 ? (rand() - 0.5) * 0.22 : 0);
+      positions.push(Math.cos(a) * r, y, Math.sin(a) * r);
+    }
+  });
+  const tipIndex = positions.length / 3;
+  positions.push(0.15, ROCK_TIP_Y, -0.1);
+
+  const indices: number[] = [];
+  for (let level = 0; level < ROCK_PROFILE.length - 1; level++) {
+    const top = ringStart[level];
+    const bottom = ringStart[level + 1];
+    const shifted = (level + 1) % 2 === 1; // 下段リングが半分ずれているか
+    for (let j = 0; j < segs; j++) {
+      const j2 = (j + 1) % segs;
+      if (shifted) {
+        indices.push(top + j, top + j2, bottom + j);
+        indices.push(top + j2, bottom + j2, bottom + j);
+      } else {
+        indices.push(top + j, top + j2, bottom + ((j - 1 + segs) % segs));
+        indices.push(top + j2, bottom + j, bottom + ((j - 1 + segs) % segs));
+      }
+    }
+  }
+  const last = ringStart[ROCK_PROFILE.length - 1];
+  for (let j = 0; j < segs; j++) {
+    indices.push(last + j, last + ((j + 1) % segs), tipIndex);
+  }
+
+  const indexed = new THREE.BufferGeometry();
+  indexed.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  indexed.setIndex(indices);
+  const geo = indexed.toNonIndexed();
+  indexed.dispose();
+
+  // 面ごとに地層色＋わずかな明暗のばらつき（ローポリの岩肌）
+  const pos = geo.getAttribute('position');
+  const colors = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  const span = ROCK_PROFILE[0].y - ROCK_TIP_Y;
+  for (let f = 0; f < pos.count; f += 3) {
+    const cy = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
+    const cx = (pos.getX(f) + pos.getX(f + 1) + pos.getX(f + 2)) / 3;
+    const cz = (pos.getZ(f) + pos.getZ(f + 1) + pos.getZ(f + 2)) / 3;
+    const t = (ROCK_PROFILE[0].y - cy) / span + (fbm(cx * 0.6, cz * 0.6) - 0.5) * 0.12;
+    const idx = THREE.MathUtils.clamp(t * (ROCK_STRATA.length - 1), 0, ROCK_STRATA.length - 1);
+    const lo = Math.floor(idx);
+    const hi = Math.min(ROCK_STRATA.length - 1, lo + 1);
+    c.copy(ROCK_STRATA[lo]).lerp(ROCK_STRATA[hi], smoothstep(0.35, 0.65, idx - lo));
+    c.multiplyScalar(0.9 + rand() * 0.18);
+    for (let k = 0; k < 3; k++) {
+      colors[(f + k) * 3] = c.r;
+      colors[(f + k) * 3 + 1] = c.g;
+      colors[(f + k) * 3 + 2] = c.b;
+    }
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 草むらを置かない場所（道・池・小物・建物の足元）
+function isTuftBlocked(x: number, z: number) {
+  const r = Math.hypot(x, z);
+  if (r > 6.45) return true;
+  if (distanceToPath(x, z) < 0.75) return true;
+  if (Math.hypot(x - POND_CENTER[0], z - POND_CENTER[1]) < 1.75) return true;
+  // 池から滝の落ち口への小川
+  const along = x * Math.cos(WATERFALL_ANGLE) + z * Math.sin(WATERFALL_ANGLE);
+  const across = -x * Math.sin(WATERFALL_ANGLE) + z * Math.cos(WATERFALL_ANGLE);
+  if (along > 5 && Math.abs(across) < 1.1) return true;
+  if (x > -1.1 && x < 3.4 && z > -5.0 && z < -2.35) return true; // 納屋・サイロ
+  const blockers: [number, number, number][] = [
+    [-2.25, -3.55, 0.95], // 風車
+    [-4.85, 2.35, 1.35], // 干し草
+    [-4.25, 3.65, 0.85], // エサ箱
+    [-2.95, 4.45, 1.25], // 水飲み桶
+    [2.25, 5.55, 0.55], // 看板
+    [-5.35, -0.35, 0.7], // 切り株
+  ];
+  return blockers.some(([bx, bz, br]) => Math.hypot(x - bx, z - bz) < br);
+}
+
+function buildGrassTuftGeometry() {
+  const blades = [
+    { x: 0, z: 0, h: 0.24, lean: [0.12, 0.04] },
+    { x: 0.05, z: 0.03, h: 0.18, lean: [0.35, 0.25] },
+    { x: -0.05, z: 0.02, h: 0.17, lean: [-0.3, 0.2] },
+    { x: 0.01, z: -0.05, h: 0.16, lean: [0.05, -0.35] },
+  ].map((b) => {
+    const g = new THREE.ConeGeometry(0.035, b.h, 3);
+    g.translate(0, b.h / 2, 0);
+    g.rotateX(b.lean[1]);
+    g.rotateZ(-b.lean[0]);
+    g.translate(b.x, 0, b.z);
+    return g;
+  });
+  const merged = mergeGeometries(blades);
+  blades.forEach((g) => g.dispose());
+  return merged;
+}
+
+function GrassTufts() {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const geometry = useMemo(() => buildGrassTuftGeometry(), []);
+  const tufts = useMemo(() => {
+    const rand = mulberry32(21);
+    const list: { x: number; z: number; s: number; rot: number; shade: number }[] = [];
+    let guard = 0;
+    while (list.length < 360 && guard++ < 6000) {
+      const a = rand() * Math.PI * 2;
+      const r = Math.sqrt(rand()) * 6.45;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (isTuftBlocked(x, z)) continue;
+      // まだら状に密集させる（ノイズの濃い所に多め）
+      if (fbm(x * 0.7 + 3, z * 0.7 - 2) < 0.38 + rand() * 0.22) continue;
+      list.push({ x, z, s: 0.75 + rand() * 0.65, rot: rand() * Math.PI * 2, shade: rand() });
+    }
+    return list;
+  }, []);
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const c = new THREE.Color();
+    const dark = new THREE.Color('#23803a');
+    const light = new THREE.Color('#6cc944');
+    tufts.forEach((t, i) => {
+      q.setFromAxisAngle(up, t.rot);
+      m.compose(new THREE.Vector3(t.x, terrainHeight(t.x, t.z) - 0.01, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      mesh.setMatrixAt(i, m);
+      groundColor(t.x, t.z, c).lerp(t.shade > 0.5 ? light : dark, 0.45);
+      mesh.setColorAt(i, c);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [tufts]);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  return (
+    <instancedMesh ref={meshRef} args={[geometry, undefined, tufts.length]} castShadow>
+      <meshStandardMaterial roughness={0.9} />
+    </instancedMesh>
+  );
+}
+
+function IslandTerrain() {
+  const ground = useMemo(() => buildGroundGeometry(), []);
+  const lip = useMemo(() => buildGrassLipGeometry(), []);
+  const rock = useMemo(() => buildRockGeometry(), []);
+  useEffect(
+    () => () => {
+      ground.dispose();
+      lip.dispose();
+      rock.dispose();
+    },
+    [ground, lip, rock]
+  );
+
+  return (
+    <group>
+      {/* 芝生の上面（色ムラ・土の小道・奥の丘を1枚で表現） */}
+      <mesh geometry={ground} receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.95} />
+      </mesh>
+      {/* 縁から垂れる芝生 */}
+      <mesh geometry={lip}>
+        <meshStandardMaterial color="#3fae55" roughness={0.9} />
+      </mesh>
+      {/* 地層の岩盤 */}
+      <mesh geometry={rock}>
+        <meshStandardMaterial vertexColors roughness={0.97} flatShading />
+      </mesh>
+      <GrassTufts />
+    </group>
+  );
+}
+
 function FloatingIslandEnvironment() {
   // 拡大した島の外周（半径 6.68）に沿って、牧場らしい明るい白木2段フェンスを並べる
   const { fencePosts, fenceRails } = useMemo(() => {
@@ -1719,23 +2137,6 @@ function FloatingIslandEnvironment() {
     { pos: [-3.85, 0.36, -4.45], scale: 1.08 },
     { pos: [3.85, 0.36, -4.35], scale: 1.0, withFruit: true },
     { pos: [4.95, 0.24, -0.75], scale: 0.92 },
-  ];
-
-  // 立体感のある牧草地パッチ（明るい黄緑〜濃い緑の濃淡レイヤー）
-  const meadowPatches: {
-    pos: [number, number, number];
-    r: number;
-    color: string;
-    scaleZ?: number;
-  }[] = [
-    { pos: [-2.6, 0.248, 1.4], r: 2.3, color: '#a3e635', scaleZ: 0.85 },
-    { pos: [2.2, 0.248, 1.8], r: 2.1, color: '#86efac', scaleZ: 0.9 },
-    { pos: [-0.8, 0.249, 3.6], r: 1.9, color: '#bef264', scaleZ: 0.78 },
-    { pos: [3.4, 0.247, -1.2], r: 1.85, color: '#22c55e', scaleZ: 0.9 },
-    { pos: [-3.9, 0.247, -0.9], r: 1.95, color: '#22c55e', scaleZ: 0.85 },
-    { pos: [0.4, 0.249, 0.2], r: 2.15, color: '#86efac', scaleZ: 0.92 },
-    { pos: [-4.2, 0.249, 3.0], r: 1.65, color: '#65a30d', scaleZ: 0.82 },
-    { pos: [2.4, 0.249, 4.1], r: 1.55, color: '#a3e635', scaleZ: 0.8 },
   ];
 
   // シロツメクサ（白花＋三つ葉）＆ タンポポ（黄色）＆ 野花パッチ
@@ -1825,74 +2226,22 @@ function FloatingIslandEnvironment() {
 
   return (
     <group>
-      {/* 拡大したベース牧草地プレート（半径 7.1） */}
-      <mesh receiveShadow position={[0, 0, 0]}>
-        <cylinderGeometry args={[7.1, 6.92, 0.48, 36]} />
-        <meshStandardMaterial color="#4ade80" roughness={0.85} />
-      </mesh>
-      {/* 内側の広々とした明るい牧草地ベース */}
-      <mesh receiveShadow position={[0, 0.04, 0.15]}>
-        <cylinderGeometry args={[5.95, 5.95, 0.41, 32]} />
-        <meshStandardMaterial color="#76e393" roughness={0.88} />
-      </mesh>
-      {/* 草原の立体感を生む濃淡牧草パッチ群 */}
-      {meadowPatches.map((patch, idx) => (
-        <mesh
-          key={idx}
-          receiveShadow
-          position={patch.pos}
-          rotation={[-Math.PI / 2, 0, idx * 0.55]}
-          scale={[1, patch.scaleZ ?? 1, 1]}
-        >
-          <circleGeometry args={[patch.r, 14]} />
-          <meshStandardMaterial color={patch.color} roughness={0.92} />
-        </mesh>
-      ))}
-      {/* 奥の緩やかな小丘（赤い牧場納屋＆サイロ＆風車エリア） */}
-      <mesh receiveShadow position={[0.1, 0.3, -3.55]}>
-        <cylinderGeometry args={[3.55, 4.18, 0.58, 24]} />
-        <meshStandardMaterial color="#22c55e" roughness={0.88} />
-      </mesh>
+      {/* コード生成の地形：芝生の上面・丘・土の小道・垂れる芝・地層の岩盤・草むら */}
+      <IslandTerrain />
 
-      {/* ================================================= */}
-      {/* どっしりした多層岩盤・逆円錐シルエット（r=6.92と密着） */}
-      {/* ================================================= */}
-      {/* 第1層：赤茶の表土岩盤 */}
-      <mesh position={[0, -0.82, 0]} rotation={[0, 0.15, 0]}>
-        <cylinderGeometry args={[6.94, 5.75, 1.16, 16]} />
-        <meshStandardMaterial color="#9c5c2e" roughness={0.95} flatShading />
-      </mesh>
-      {/* 第2層：中段のどっしりした茶色岩盤 */}
-      <mesh position={[0, -2.06, 0]} rotation={[0, 0.55, 0]}>
-        <cylinderGeometry args={[5.8, 3.82, 1.36, 13]} />
-        <meshStandardMaterial color="#7c4620" roughness={0.95} flatShading />
-      </mesh>
-      {/* 第3層：下段のこげ茶岩盤 */}
-      <mesh position={[0, -3.34, 0]} rotation={[0, 0.92, 0]}>
-        <cylinderGeometry args={[3.88, 1.9, 1.24, 10]} />
-        <meshStandardMaterial color="#613416" roughness={0.95} flatShading />
-      </mesh>
-      {/* 第4層：逆円錐の岩盤先端（下向きに尖る底面） */}
-      <mesh position={[0, -4.64, 0]} rotation={[Math.PI, 0.4, 0]}>
-        <coneGeometry args={[1.95, 1.48, 7]} />
-        <meshStandardMaterial color="#4b260f" roughness={0.95} flatShading />
-      </mesh>
-
-      {/* 岩盤側面のゴツゴツした多面体岩塊群 */}
+      {/* 岩盤側面から張り出すゴツゴツした岩塊（シルエットのアクセント） */}
       {[
-        { pos: [-4.15, -1.32, 3.25] as [number, number, number], r: 1.48, c: '#854d27' },
-        { pos: [2.15, -1.42, 4.65] as [number, number, number], r: 1.38, c: '#7c4620' },
-        { pos: [-2.35, -2.72, 2.8] as [number, number, number], r: 1.38, c: '#6b3a19' },
-        { pos: [3.35, -2.4, -2.55] as [number, number, number], r: 1.45, c: '#6b3a19' },
-        { pos: [-3.8, -1.85, -2.9] as [number, number, number], r: 1.5, c: '#78350f' },
-        { pos: [0.65, -3.25, 2.25] as [number, number, number], r: 1.22, c: '#5a2e12' },
-        { pos: [-1.3, -3.55, -1.8] as [number, number, number], r: 1.16, c: '#5a2e12' },
-        { pos: [4.35, -1.22, -0.95] as [number, number, number], r: 1.3, c: '#854d27' },
+        { pos: [-4.55, -1.45, 3.35] as [number, number, number], r: 1.05, c: '#95582c' },
+        { pos: [2.1, -1.75, 5.0] as [number, number, number], r: 0.95, c: '#844b24' },
+        { pos: [-2.4, -3.0, 2.55] as [number, number, number], r: 0.9, c: '#62361a' },
+        { pos: [-4.1, -2.1, -2.9] as [number, number, number], r: 1.0, c: '#73401f' },
+        { pos: [0.7, -3.75, 1.75] as [number, number, number], r: 0.75, c: '#532d16' },
       ].map((rock, idx) => (
         <mesh
           key={idx}
           position={rock.pos}
           rotation={[idx * 0.4, idx * 0.7, idx * 0.25]}
+          scale={[1, 0.78, 1]}
         >
           <dodecahedronGeometry args={[rock.r, 0]} />
           <meshStandardMaterial color={rock.c} roughness={0.95} flatShading />
@@ -1951,17 +2300,14 @@ function FloatingIslandEnvironment() {
         { pos: [0.0, 0.256, 5.65] as [number, number, number], r: 0.38 },
         { pos: [0.0, 0.256, 6.45] as [number, number, number], r: 0.34 },
       ].map((stone, idx) => (
-        <group key={idx} position={stone.pos}>
-          <mesh rotation={[-Math.PI / 2, 0, idx * 0.6]}>
-            <circleGeometry args={[stone.r, 10]} />
-            <meshStandardMaterial color="#e7e5e4" roughness={0.92} />
+        <group key={idx} position={stone.pos} rotation={[0, idx * 0.9, 0]}>
+          <mesh receiveShadow position={[0, -0.005, 0]} scale={[1, 0.22, 0.82]}>
+            <dodecahedronGeometry args={[stone.r * 0.92, 0]} />
+            <meshStandardMaterial color="#e7e5e4" roughness={0.9} flatShading />
           </mesh>
-          <mesh
-            position={[stone.r * 0.9, -0.002, 0.14]}
-            rotation={[-Math.PI / 2, 0, 0]}
-          >
-            <circleGeometry args={[0.11, 6]} />
-            <meshStandardMaterial color="#d6d3d1" roughness={0.95} />
+          <mesh position={[stone.r * 0.95, -0.01, 0.16]} scale={[1, 0.3, 1]}>
+            <dodecahedronGeometry args={[0.1, 0]} />
+            <meshStandardMaterial color="#d6d3d1" roughness={0.95} flatShading />
           </mesh>
         </group>
       ))}
@@ -2000,11 +2346,17 @@ function FloatingIslandEnvironment() {
       {/* シロツメクサ・タンポポ・野花パッチ */}
       {flowerPatches.map((patch, idx) => (
         <group key={idx} position={patch.center}>
-          {/* クローバーの緑パッチ */}
-          <mesh rotation={[-Math.PI / 2, 0, idx * 0.7]} position={[0, 0.006, 0]}>
-            <circleGeometry args={[0.48, 9]} />
-            <meshStandardMaterial color="#16a34a" roughness={0.9} />
-          </mesh>
+          {/* クローバーの葉（小さな三つ葉の集まり） */}
+          {[0, 2.1, 4.2].map((ang, lIdx) => (
+            <mesh
+              key={lIdx}
+              position={[Math.cos(ang + idx) * 0.14, 0.02, Math.sin(ang + idx) * 0.14]}
+              scale={[1, 0.35, 1]}
+            >
+              <sphereGeometry args={[0.13, 7, 5]} />
+              <meshStandardMaterial color="#2f9a48" roughness={0.85} />
+            </mesh>
+          ))}
           {patch.blossoms.map((b, bIdx) => (
             <group key={bIdx} position={[b.off[0], 0.08, b.off[1]]}>
               <mesh>
@@ -2020,7 +2372,7 @@ function FloatingIslandEnvironment() {
       {trees.map((tree, idx) => (
         <StorybookTree
           key={idx}
-          position={tree.pos}
+          position={[tree.pos[0], terrainHeight(tree.pos[0], tree.pos[2]), tree.pos[2]]}
           scale={tree.scale}
           withFruit={tree.withFruit}
         />
