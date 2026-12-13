@@ -777,13 +777,13 @@ function HomePageContent() {
           <Image
             src="/images/ranch-signboard.webp"
             alt=""
-            width={1002}
-            height={504}
+            width={1000}
+            height={493}
             className="h-auto w-full select-none"
             draggable={false}
           />
-          {/* 板の位置：横 15%〜85%・縦 44%〜91%（画像に合わせた割合） */}
-          <span className="absolute inset-x-[15%] bottom-[9%] top-[44%] flex items-center justify-center gap-1.5 text-base font-black text-[#3a1f0a] [text-shadow:0_1px_0_rgba(255,236,190,0.7)] sm:gap-2 sm:text-lg">
+          {/* 板の位置：横 15%〜85%・縦 45%〜93%（画像に合わせた割合） */}
+          <span className="absolute inset-x-[15%] bottom-[7%] top-[45%] flex items-center justify-center gap-1.5 text-base font-black text-[#3a1f0a] [text-shadow:0_1px_0_rgba(255,236,190,0.7)] sm:gap-2 sm:text-lg">
             <RpgRanchIcon className="h-8 w-8 shrink-0 transition-transform group-hover:scale-110 sm:h-10 sm:w-10" />
             <span>ボス牧場</span>
           </span>
