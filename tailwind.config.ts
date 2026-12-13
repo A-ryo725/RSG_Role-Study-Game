@@ -8,6 +8,14 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      // two：バトル画面を左右2カラムにする幅（PC、またはスマホの横画面）
+      // pl：スマホの横画面（高さが低いので文字やボタンを小さくする）
+      screens: {
+        two: { raw: '(min-width: 1024px), (orientation: landscape) and (max-height: 540px) and (min-width: 560px)' },
+        pl: { raw: '(orientation: landscape) and (max-height: 540px) and (min-width: 560px)' },
+        // pp：スマホの縦画面（バトル画面は横向きにしてもらう）
+        pp: { raw: '(orientation: portrait) and (max-width: 767px)' },
+      },
       colors: {
         ink: '#0f172a',
         dungeon: '#131624',

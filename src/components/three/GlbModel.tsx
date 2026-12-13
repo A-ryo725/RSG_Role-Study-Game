@@ -1,0 +1,97 @@
+'use client';
+
+import React, { Component, Suspense, useEffect, useMemo } from 'react';
+import { useGLTF } from '@react-three/drei';
+import * as THREE from 'three';
+import type { GlbModelSpec } from './bossModels';
+
+// ==========================================
+// .glb モデルを「足元が床・中心が原点・指定の高さ」にそろえて表示する
+// ==========================================
+
+function FittedGlbInner({ spec }: { spec: GlbModelSpec }) {
+  const gltf = useGLTF(spec.url);
+
+  const object = useMemo(() => {
+    const root = gltf.scene.clone(true);
+    // 発光色を個別に変える（被弾の白光りなど）ので、マテリアルはインスタンスごとに複製する
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map((m) => m.clone())
+        : mesh.material.clone();
+      mesh.castShadow = true;
+    });
+
+    const box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    root.position.set(-center.x, -box.min.y, -center.z);
+
+    const wrapper = new THREE.Group();
+    wrapper.add(root);
+    wrapper.scale.setScalar(spec.height / Math.max(size.y, 1e-6));
+    wrapper.position.set(0, spec.lift, spec.offsetZ ?? 0);
+    return wrapper;
+  }, [gltf, spec]);
+
+  useEffect(
+    () => () => {
+      object.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        mats.forEach((m) => m.dispose());
+      });
+    },
+    [object]
+  );
+
+  return <primitive object={object} />;
+}
+
+/** 読み込みに失敗したら fallback を表示する */
+class GlbErrorBoundary extends Component<
+  { fallback: React.ReactNode; children: React.ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn('3Dモデルの読み込みに失敗したので簡易モデルを表示します', error);
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+/**
+ * .glb を表示する。読み込み中は何も出さず、失敗したら fallback（簡易モデル）を出す。
+ */
+export function FittedGlb({
+  spec,
+  fallback = null,
+}: {
+  spec: GlbModelSpec;
+  fallback?: React.ReactNode;
+}) {
+  return (
+    // モデルが変わったら読み込み失敗の状態もリセットする
+    <GlbErrorBoundary key={spec.url} fallback={fallback}>
+      <Suspense fallback={null}>
+        <FittedGlbInner spec={spec} />
+      </Suspense>
+    </GlbErrorBoundary>
+  );
+}
+
+/** 先に読み込んでおく（雑魚戦のあいだにボスを読み込み終えるため） */
+export function preloadGlb(spec: GlbModelSpec) {
+  useGLTF.preload(spec.url);
+}

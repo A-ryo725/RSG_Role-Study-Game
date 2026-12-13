@@ -291,3 +291,23 @@ test('narrow cards drop the name and keep the avatar', () => {
   assert.equal(dragonTall.cards.showName, false);
   assert.ok(dragonTall.cards.width >= 40 && dragonTall.cards.width < 60);
 });
+
+test('sideCards: false では名前・バーの幅をカードに合わせて細くしない', () => {
+  const base = {
+    stageHeight: 400,
+    stageWidth: 355,
+    hud: { sideWidth: 112, bottom: 70 },
+    nameEm: 12,
+    isSm: false,
+    mode: '3d' as const,
+    kind: 'mob' as const,
+    bossStyle: 'dragon' as const,
+    showChibi: false,
+  };
+  const withCards = computeEnemyStageLayout(base);
+  const noCards = computeEnemyStageLayout({ ...base, sideCards: false });
+  assert.ok(noCards.name.maxWidth >= withCards.name.maxWidth);
+  assert.ok(noCards.bar.width >= withCards.bar.width);
+  assert.ok(noCards.slash.size >= withCards.slash.size);
+  assert.equal(noCards.minStageHeight, 70 + 64);
+});
