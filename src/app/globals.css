@@ -262,6 +262,19 @@ body {
   .animate-panorama-scroll { animation: none; }
 }
 
+/* ホーム ↔ レイド準備画面の切り替え：画面の中身をふわっと出す（背景はレイアウト側で出しっぱなし）
+   終わったあとは効かせない（backwards）ので、ホームの opacity-0 のフェードアウトを邪魔しない */
+@keyframes pageFadeIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+.animate-page-fade-in {
+  animation: pageFadeIn 0.4s ease-out backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-fade-in { animation: none; }
+}
+
 /*
  * ギルド学習作戦ボードの木枠（画像）。
  * 角の飾り（画像の端から170px）はそのまま、辺と中だけを伸ばす（border-image の9分割）。

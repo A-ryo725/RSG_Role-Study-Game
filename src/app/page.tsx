@@ -27,8 +27,6 @@ import { useAppStore } from '@/lib/appStore';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { AuthForm } from '@/components/AuthForm';
-import { PanoramaBackground } from '@/components/PanoramaBackground';
-import { HomeBgm } from '@/components/HomeBgm';
 import { OnlineShopSection } from '@/components/OnlineShopSection';
 import {
   RpgCrestIcon,
@@ -52,6 +50,8 @@ interface ExamSchedule {
   date: string; // YYYY-MM-DD
 }
 
+// ホーム → レイド準備画面のフェードアウト時間（ミリ秒）。duration-300 と合わせる
+const RAID_FADE_MS = 300;
 const EXAM_STORAGE_PREFIX = 'slide_raid_exams_v1_';
 const WEEKDAY_JA = ['日', '月', '火', '水', '木', '金', '土'] as const;
 
@@ -126,6 +126,7 @@ function calcRetention(monster: RanchMonster): {
 
 function HomePageContent() {
   const router = useRouter();
+  const [isLeavingToRaid, setIsLeavingToRaid] = useState(false);
   const searchParams = useSearchParams();
   const modalParam = searchParams.get('modal');
 
@@ -338,16 +339,27 @@ function HomePageContent() {
     playSfx('correct', soundEnabled);
   };
 
+  // レイド出撃：画面をフェードアウトしてからレイド準備画面へ（背景と BGM はそのまま続く）
+  const handleGoRaid = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    playSfx('click', soundEnabled);
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    if (isLeavingToRaid) return;
+    setIsLeavingToRaid(true);
+    window.setTimeout(() => router.push('/raid'), RAID_FADE_MS);
+  };
+
   const handleDeleteExam = (examId: string) => {
     setExams((prev) => prev.filter((item) => item.id !== examId));
     playSfx('click', soundEnabled);
   };
   return (
-    <div className="relative flex min-h-screen flex-col justify-between overflow-hidden lg:h-screen lg:overflow-hidden">
-      {/* 右から左へゆっくり流れる背景 */}
-      <PanoramaBackground />
-      {/* ホーム画面の BGM（音OFFのときは鳴らさない） */}
-      <HomeBgm enabled={soundEnabled} />
+    <div
+      className={`animate-page-fade-in relative flex min-h-screen flex-col justify-between overflow-hidden transition-opacity duration-300 ease-out motion-reduce:transition-none lg:h-screen lg:overflow-hidden ${
+        isLeavingToRaid ? 'pointer-events-none opacity-0' : 'opacity-100'
+      }`}
+    >
+      {/* 流れる背景と BGM はレイアウトの HomeAmbience が出す（レイド準備画面へ移っても途切れない） */}
       {/* 自然背景の視認性を高める柔らかな上下シェード */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/35 via-transparent to-slate-950/55" />
 
@@ -639,7 +651,7 @@ function HomePageContent() {
                     </p>
                     <Link
                       href="/raid"
-                      onClick={() => playSfx('click', soundEnabled)}
+                      onClick={handleGoRaid}
                       className="rpg-btn-crimson inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-black"
                     >
                       <Swords className="h-3.5 w-3.5 text-amber-200" />
@@ -747,7 +759,7 @@ function HomePageContent() {
         {/* 中央：レイド出撃（大きめ） */}
         <Link
           href="/raid"
-          onClick={() => playSfx('click', soundEnabled)}
+          onClick={handleGoRaid}
           className="rpg-btn-crimson order-last col-span-2 flex items-center gap-3 justify-self-center px-10 py-3 text-xl font-black sm:order-none sm:col-span-1 sm:px-12 sm:text-2xl"
         >
           <RpgSwordShieldIcon className="h-10 w-10 shrink-0" />
