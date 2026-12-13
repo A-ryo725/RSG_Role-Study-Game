@@ -912,7 +912,15 @@ export default function RaidCreatePage() {
                     className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2 text-xs font-black disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Swords className="h-4 w-4" />
-                    1人で出撃（NPCの仲間と協力）
+                    {isGenerating
+                      ? '資料を解析・クイズ生成中...'
+                      : isExtracting
+                      ? '資料からテキスト抽出中...'
+                      : isSummarizing
+                      ? '要点ノートへ凝縮中...'
+                      : canSubmit
+                      ? '1人で出撃（NPCの仲間と協力）'
+                      : '先にファイル（PDF / PPTX / PNG）を添付してください'}
                   </button>
                 </div>
                 <form
