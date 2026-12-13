@@ -76,7 +76,7 @@ export function PlayerCard({
       {/* 一斉公開時の〇/✕バッジ（カードの内側の右端） */}
       {isRevealed && (
         <div
-          className={`absolute right-0.5 top-1/2 z-10 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#2d1807] text-[10px] font-black shadow-[0_2px_0_#1c0f05] sm:right-2 sm:h-7 sm:w-7 sm:text-sm ${
+          className={`absolute right-0.5 top-1/2 z-10 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#2d1807] text-[10px] font-black shadow-[0_2px_0_#1c0f05] sm:right-2 sm:h-7 sm:w-7 sm:text-sm pl:right-1 pl:h-5 pl:w-5 pl:text-[10px] ${
             isCorrect ? 'bg-emerald-400 text-slate-900' : 'bg-rose-500 text-white'
           }`}
         >
@@ -90,7 +90,7 @@ export function PlayerCard({
       )}
 
       <div
-        className="relative flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border-2 border-[#2d1807] text-[10px] sm:h-9 sm:w-9 sm:rounded-lg sm:text-lg"
+        className="relative flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border-2 border-[#2d1807] text-[10px] sm:h-9 sm:w-9 sm:rounded-lg sm:text-lg pl:h-6 pl:w-6 pl:text-sm"
         style={{ backgroundColor: p.avatarColor }}
       >
         {p.avatarEmoji}
@@ -101,13 +101,13 @@ export function PlayerCard({
       </div>
 
       {showName && (
-        <div className={`min-w-0 flex-1 ${isRevealed ? 'pr-5 sm:pr-8' : ''}`}>
+        <div className={`min-w-0 flex-1 ${isRevealed ? 'pr-5 sm:pr-8 pl:pr-6' : ''}`}>
           <div className="truncate text-[10px] font-black leading-tight sm:text-xs">
             {p.name}
             {p.isSelf && <span className="hidden sm:inline"> (自分)</span>}
           </div>
           <div
-            className={`hidden truncate text-[10px] font-extrabold leading-tight sm:block ${
+            className={`hidden truncate text-[10px] font-extrabold leading-tight sm:block pl:hidden ${
               p.isSelf ? 'text-[#694322]' : 'text-amber-200/80'
             }`}
           >
