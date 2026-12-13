@@ -40,13 +40,18 @@ export const CHIBI_MODELS: Partial<Record<BossStyle, GlbModelSpec>> = {
  * 足元を床から 0.1 浮かせた位置に置き、待機中は 0〜0.32 跳ねる。
  * 高さを変えたら battleCamera.ts の ENEMY_EXTENTS_3D.mob も測り直す。
  */
-export const MOB_MODELS: GlbModelSpec[] = [
-  { url: '/models/mob_goblin.glb', height: 1.45, lift: 0 },
-  { url: '/models/mob_skeleton.glb', height: 1.5, lift: 0 },
-  { url: '/models/mob_mushroom.glb', height: 1.4, lift: 0 },
-  { url: '/models/mob_slime_green.glb', height: 1.3, lift: 0 },
-  { url: '/models/mob_slime_purple.glb', height: 1.25, lift: 0 },
-  { url: '/models/mob_slime_red.glb', height: 1.15, lift: 0 },
+export interface MobModelSpec extends GlbModelSpec {
+  /** バトル中に敵の上へ出す名前 */
+  name: string;
+}
+
+export const MOB_MODELS: MobModelSpec[] = [
+  { url: '/models/mob_goblin.glb', height: 1.45, lift: 0, name: 'ゴブリン' },
+  { url: '/models/mob_skeleton.glb', height: 1.5, lift: 0, name: 'スケルトン' },
+  { url: '/models/mob_mushroom.glb', height: 1.4, lift: 0, name: 'マッシュルーム' },
+  { url: '/models/mob_slime_green.glb', height: 1.3, lift: 0, name: 'グリーンスライム' },
+  { url: '/models/mob_slime_purple.glb', height: 1.25, lift: 0, name: 'パープルスライム' },
+  { url: '/models/mob_slime_red.glb', height: 1.15, lift: 0, name: 'レッドスライム' },
 ];
 
 /** 文字列から 32bit の整数を作る（FNV-1a） */
@@ -64,7 +69,7 @@ function hashString(text: string): number {
  * ルームごとに出る順番をシャッフルし（同じルームなら全員同じ敵が見える）、
  * 階が進むたびに順に出すので、モデルの数までは同じ敵が続けて出ない。
  */
-export function pickMobModel(roomSeed: string, floor: number): GlbModelSpec {
+export function pickMobModel(roomSeed: string, floor: number): MobModelSpec {
   const order = MOB_MODELS.map((_, i) => i);
   let h = hashString(roomSeed);
   for (let i = order.length - 1; i > 0; i--) {

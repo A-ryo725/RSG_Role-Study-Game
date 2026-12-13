@@ -1150,11 +1150,14 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const bossDefeatHideClass = `transition-[opacity,visibility] duration-300 ${
     hideForBossDefeat ? 'invisible opacity-0' : ''
   }`;
-  // 雑魚は出てくるモデルがランダムなので名前を出さない（階は下の HUD に出る）
+  // 雑魚は階ごとに出る 3D モデルの名前を出す（2D 表示は雑魚もボスの絵なので名前を出さない）
+  const mobModel = pickMobModel(room.roomId, enemy.floor);
   const enemyLabel = showChibi
     ? `浄化完了：${theme.chibiName}`
     : enemy.kind === 'mob'
-    ? ''
+    ? renderMode === '3d'
+      ? mobModel.name
+      : ''
     : room.boss.name;
   // 敵の名前（すぐ上）・体力バー（すぐ下）・斬撃（中心）・2Dの画像の位置。ステージの高さを測れてから出す
   const stageLayout = stageSize
@@ -1290,7 +1293,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             <BattleDungeonScene
               enemyKey={`${enemy.kind}-${enemy.floor}`}
               stage={enemy.kind}
-              mobModel={pickMobModel(room.roomId, enemy.floor)}
+              mobModel={mobModel}
               bossStyle={room.boss.style}
               bossColor={room.boss.color}
               accentColor={room.boss.accentColor}
@@ -1645,8 +1648,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     </div>
                   </div>
                 </div>
+                {/* PC はステージが左カラムで問題パネルの高さに左右されないので、この余白は使わない（スクロールを減らす） */}
                 <div
                   aria-hidden="true"
+                  className="lg:hidden"
                   style={{ height: isRevealed ? revealSpace.reveal : revealSpace.answering }}
                 />
               </div>
@@ -1700,7 +1705,12 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             </div>
 
             {/* PC：アイテムを選択肢の下に3列で並べる（パネルの下端にそろえる） */}
-            <div className="hidden grid-cols-3 gap-2 pt-1 lg:!mt-auto lg:grid xl:gap-3">
+            {/* 解説中はアイテムを使えないので隠し、解説の場所をあける */}
+            <div
+              className={`hidden grid-cols-3 gap-2 pt-1 lg:!mt-auto xl:gap-3 ${
+                isRevealed ? '' : 'lg:grid'
+              }`}
+            >
               {helperItems.map((item) => renderHelperItem(item, 'wide'))}
             </div>
           </div>
