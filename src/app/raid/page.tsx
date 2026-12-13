@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import {
   Check,
@@ -553,17 +552,9 @@ export default function RaidCreatePage() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-center overflow-hidden px-4 pb-3 pt-12 lg:h-screen lg:overflow-hidden">
-      <Image
-        src="/images/bg-raid-gate.jpg"
-        alt=""
-        fill
-        priority
-        sizes="100vw"
-        quality={78}
-        className="pointer-events-none select-none object-cover"
-      />
-      {/* ダンジョン門背景を引き立てつつボードを読みやすくするダークビネット */}
+    <div className="animate-page-fade-in relative flex min-h-screen flex-col justify-center overflow-hidden px-4 pb-3 pt-12 lg:h-screen lg:overflow-hidden">
+      {/* 背景（ホームと同じ流れるパノラマ）と BGM はレイアウトの HomeAmbience が出す */}
+      {/* 背景の上でボードを読みやすくするダークビネット */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/60 via-slate-950/45 to-slate-950/75" />
 
       <div className="relative z-10 mx-auto w-full max-w-6xl space-y-2.5">
@@ -912,7 +903,15 @@ export default function RaidCreatePage() {
                     className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2 text-xs font-black disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Swords className="h-4 w-4" />
-                    1人で出撃（NPCの仲間と協力）
+                    {isGenerating
+                      ? '資料を解析・クイズ生成中...'
+                      : isExtracting
+                      ? '資料からテキスト抽出中...'
+                      : isSummarizing
+                      ? '要点ノートへ凝縮中...'
+                      : canSubmit
+                      ? '1人で出撃（NPCの仲間と協力）'
+                      : '先にファイル（PDF / PPTX / PNG）を添付してください'}
                   </button>
                 </div>
                 <form

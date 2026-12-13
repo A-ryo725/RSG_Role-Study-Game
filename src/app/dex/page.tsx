@@ -327,14 +327,8 @@ export default function BossDexPage() {
         </div>
 
         {/* 下部アクション導線 */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href="/"
-            onClick={() => playSfx('click', soundEnabled)}
-            className="rpg-btn-gold inline-flex items-center gap-2 px-5 py-2.5 text-xs font-black"
-          >
-            ← ホームへ戻る
-          </Link>
+        {/* ホームへは左上の「< ホーム」ボタンで戻る */}
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/ranch"

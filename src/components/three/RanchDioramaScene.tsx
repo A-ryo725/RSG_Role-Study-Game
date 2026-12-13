@@ -5,6 +5,8 @@ import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { Billboard, OrbitControls, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { getBossAssetUrls } from '@/lib/bossAssets';
+import { CHIBI_MODELS } from './bossModels';
+import { FittedGlb } from './GlbModel';
 import { BossStyle, RanchMonster, RanchMotion, RanchWordItem } from '@/types';
 
 const ISLAND_POSITIONS: [number, number, number][] = [
@@ -38,7 +40,7 @@ function clampToPasture(x: number, z: number): [number, number] {
   return [cx, cz];
 }
 
-// 事前透過済みゆるキャラ画像を 3D ビルボードとして描画
+// 事前透過済みゆるキャラ画像を 3D ビルボードとして描画（3D モデルが読み込めないときの予備）
 function ChibiSpritePlane({
   style,
   state,
@@ -72,6 +74,66 @@ function ChibiSpritePlane({
         />
       </mesh>
     </Billboard>
+  );
+}
+
+const RAMPAGE_TINT = new THREE.Color('#ff9a9a');
+
+// ゆるキャラの 3D モデル（public/models/chibi_*.glb）。カメラの方へ体を向ける
+function ChibiModel3D({ style, state }: { style: BossStyle; state: RanchMotion }) {
+  const groupRef = useRef<THREE.Group>(null);
+  const appliedRef = useRef<string>('');
+  const spec = CHIBI_MODELS[style];
+
+  useFrame(({ camera }) => {
+    const g = groupRef.current;
+    if (!g) return;
+    // 横回転だけでカメラの方を向く（モデルの顔は +Z）
+    const world = g.getWorldPosition(new THREE.Vector3());
+    g.rotation.y = Math.atan2(camera.position.x - world.x, camera.position.z - world.z);
+
+    // 状態に合わせた色・透明度（モデルの読み込み後にも反映されるよう毎フレーム確認）
+    let meshCount = 0;
+    g.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) meshCount += 1;
+    });
+    const key = `${state}:${meshCount}`;
+    if (appliedRef.current === key) return;
+    appliedRef.current = key;
+    const isGone = state === 'gone';
+    const isRampage = state === 'rampage';
+    g.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mats.forEach((m) => {
+        const mat = m as THREE.MeshStandardMaterial;
+        mat.transparent = isGone;
+        mat.opacity = isGone ? 0.36 : 1;
+        mat.depthWrite = !isGone;
+        if (mat.color) {
+          // 元の色を覚えておき、暴走中だけ赤みを掛ける
+          if (!mat.userData.baseColor) mat.userData.baseColor = mat.color.clone();
+          mat.color.copy(mat.userData.baseColor as THREE.Color);
+          if (isRampage) mat.color.multiply(RAMPAGE_TINT);
+        }
+        mat.needsUpdate = true;
+      });
+    });
+  });
+
+  const fallback = (
+    <Suspense fallback={null}>
+      <ChibiSpritePlane style={style} state={state} />
+    </Suspense>
+  );
+
+  if (!spec) return fallback;
+
+  return (
+    <group ref={groupRef}>
+      <FittedGlb spec={spec} fallback={fallback} />
+    </group>
   );
 }
 
@@ -656,7 +718,7 @@ function RanchMonsterActor({
           onPointerOut={handlePointerOut}
         >
           <Suspense fallback={null}>
-            <ChibiSpritePlane style={monster.style} state={monster.state} />
+            <ChibiModel3D style={monster.style} state={monster.state} />
           </Suspense>
 
           {/* 喜び：3D黄金星 */}

@@ -9,7 +9,7 @@ import type { GlbModelSpec } from './bossModels';
 // .glb モデルを「足元が床・中心が原点・指定の高さ」にそろえて表示する
 // ==========================================
 
-function FittedGlbInner({ spec }: { spec: GlbModelSpec }) {
+function FittedGlbInner({ spec, castShadow }: { spec: GlbModelSpec; castShadow: boolean }) {
   const gltf = useGLTF(spec.url);
 
   const object = useMemo(() => {
@@ -21,7 +21,7 @@ function FittedGlbInner({ spec }: { spec: GlbModelSpec }) {
       mesh.material = Array.isArray(mesh.material)
         ? mesh.material.map((m) => m.clone())
         : mesh.material.clone();
-      mesh.castShadow = true;
+      mesh.castShadow = castShadow;
     });
 
     const box = new THREE.Box3().setFromObject(root);
@@ -34,7 +34,7 @@ function FittedGlbInner({ spec }: { spec: GlbModelSpec }) {
     wrapper.scale.setScalar(spec.height / Math.max(size.y, 1e-6));
     wrapper.position.set(0, spec.lift, spec.offsetZ ?? 0);
     return wrapper;
-  }, [gltf, spec]);
+  }, [gltf, spec, castShadow]);
 
   useEffect(
     () => () => {
@@ -77,15 +77,18 @@ class GlbErrorBoundary extends Component<
 export function FittedGlb({
   spec,
   fallback = null,
+  castShadow = true,
 }: {
   spec: GlbModelSpec;
   fallback?: React.ReactNode;
+  /** 影を落とすか（ステージの置物は重くなるので落とさない） */
+  castShadow?: boolean;
 }) {
   return (
     // モデルが変わったら読み込み失敗の状態もリセットする
     <GlbErrorBoundary key={spec.url} fallback={fallback}>
       <Suspense fallback={null}>
-        <FittedGlbInner spec={spec} />
+        <FittedGlbInner spec={spec} castShadow={castShadow} />
       </Suspense>
     </GlbErrorBoundary>
   );

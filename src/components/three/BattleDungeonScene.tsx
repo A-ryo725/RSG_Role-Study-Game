@@ -7,7 +7,17 @@ import { BattleMotion, BossStyle } from '@/types';
 import { MOB_DEFEAT_VANISH_MS, ProceduralMobEnemy, ProceduralVoxelBoss } from './GlbOrFallback';
 import { BATTLE_CAMERA, BATTLE_CAMERA_FOV } from './battleCamera';
 import { BOSS_MODELS, CHIBI_MODELS, GlbModelSpec, MOB_MODELS } from './bossModels';
-import { preloadGlb } from './GlbModel';
+import { FittedGlb, preloadGlb } from './GlbModel';
+import {
+  Placement,
+  STAGE_BACK_PLACEMENT,
+  STAGE_PILLAR_PLACEMENTS,
+  STAGE_PROP_PLACEMENTS,
+  STAGE_THEMES,
+  StageModelSpec,
+  StageTheme,
+  stageModelsOf,
+} from './stageModels';
 
 /** 敵の足元の暗い影（円）の濃さ */
 const FOOT_SHADOW_OPACITY = 0.65;
@@ -178,24 +188,74 @@ function AttackFireCubes({ active }: { active: boolean }) {
   );
 }
 
-function DungeonPillarsAndFloor() {
-  const torchMatRefs = useRef<(THREE.MeshStandardMaterial | null)[]>([]);
-
+/**
+ * .glb が読み込めないときの柱（石柱＋ゆらめく松明）。
+ * x が負なら左の柱なので、松明は内側（右）に付ける。
+ */
+function FallbackPillar({ left, phase }: { left: boolean; phase: number }) {
+  const flameRef = useRef<THREE.MeshStandardMaterial>(null);
   useFrame((state) => {
-    const t = state.clock.elapsedTime;
-    torchMatRefs.current.forEach((mat, idx) => {
-      if (mat) {
-        mat.emissiveIntensity = 0.75 + Math.sin(t * 10 + idx * 1.7) * 0.25;
-      }
-    });
+    if (flameRef.current) {
+      flameRef.current.emissiveIntensity =
+        0.75 + Math.sin(state.clock.elapsedTime * 10 + phase) * 0.25;
+    }
   });
+  const inward = left ? 0.52 : -0.52;
+  return (
+    <group position={[0, 1.8, 0]}>
+      <mesh castShadow receiveShadow>
+        <boxGeometry args={[0.85, 3.8, 0.85]} />
+        <meshStandardMaterial color="#383e56" roughness={0.9} />
+      </mesh>
+      {/* 台座 */}
+      <mesh position={[0, -1.7, 0]}>
+        <boxGeometry args={[1.05, 0.4, 1.05]} />
+        <meshStandardMaterial color="#2a2f45" roughness={0.9} />
+      </mesh>
+      {/* 松明柄 */}
+      <mesh position={[inward, 0.25, 0.1]}>
+        <boxGeometry args={[0.14, 0.48, 0.14]} />
+        <meshStandardMaterial color="#78350f" />
+      </mesh>
+      {/* 松明炎 */}
+      <mesh position={[inward, 0.62, 0.1]}>
+        <boxGeometry args={[0.24, 0.3, 0.24]} />
+        <meshStandardMaterial
+          ref={flameRef}
+          color="#fb923c"
+          emissive="#f59e0b"
+          emissiveIntensity={0.85}
+        />
+      </mesh>
+    </group>
+  );
+}
 
-  const pillars: [number, number, number][] = [
-    [-3.6, 1.8, -1.2],
-    [3.6, 1.8, -1.2],
-    [-4.1, 1.8, 1.6],
-    [4.1, 1.8, 1.6],
-  ];
+/** ステージの置物を1つ置く（.glb。読み込めないときは fallback） */
+function StageProp({
+  spec,
+  placement,
+  fallback = null,
+}: {
+  spec: StageModelSpec;
+  placement: Placement;
+  fallback?: React.ReactNode;
+}) {
+  return (
+    <group position={placement.position} rotation-y={placement.rotationY}>
+      <group rotation-y={spec.rotationY ?? 0}>
+        <FittedGlb spec={spec} castShadow={false} fallback={fallback} />
+      </group>
+    </group>
+  );
+}
+
+/**
+ * ボスのテーマのステージ：チェック柄の床・左右の柱・床の飾り・敵の後ろの背景物。
+ * 柱が読み込めないときは石柱＋松明の簡易モデル、飾りと背景物は出さない。
+ */
+function DungeonStage({ theme }: { theme: StageTheme }) {
+  const [floorA, floorB] = theme.floorColors;
 
   // 99個のメッシュを1枚のチェック柄テクスチャ床に統合（Draw Call削減）
   const floorTexture = useMemo(() => {
@@ -205,9 +265,9 @@ function DungeonPillarsAndFloor() {
     canvas.height = 64;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.fillStyle = '#1c2033';
+      ctx.fillStyle = floorA;
       ctx.fillRect(0, 0, 64, 64);
-      ctx.fillStyle = '#262b42';
+      ctx.fillStyle = floorB;
       ctx.fillRect(0, 0, 32, 32);
       ctx.fillRect(32, 32, 32, 32);
     }
@@ -215,9 +275,10 @@ function DungeonPillarsAndFloor() {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.magFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.repeat.set(6, 5);
     return tex;
-  }, []);
+  }, [floorA, floorB]);
 
   useEffect(() => {
     return () => {
@@ -232,45 +293,23 @@ function DungeonPillarsAndFloor() {
         <planeGeometry args={[12, 10]} />
         <meshStandardMaterial
           map={floorTexture ?? undefined}
-          color={floorTexture ? '#ffffff' : '#21263b'}
+          color={floorTexture ? '#ffffff' : floorA}
           roughness={0.85}
         />
       </mesh>
 
-      {/* 石柱 + 松明 */}
-      {pillars.map(([x, y, z], idx) => {
-        const inward = x < 0 ? 0.52 : -0.52;
-        return (
-          <group key={idx} position={[x, y, z]}>
-            <mesh castShadow receiveShadow>
-              <boxGeometry args={[0.85, 3.8, 0.85]} />
-              <meshStandardMaterial color="#383e56" roughness={0.9} />
-            </mesh>
-            {/* 台座 */}
-            <mesh position={[0, -1.7, 0]}>
-              <boxGeometry args={[1.05, 0.4, 1.05]} />
-              <meshStandardMaterial color="#2a2f45" roughness={0.9} />
-            </mesh>
-            {/* 松明柄 */}
-            <mesh position={[inward, 0.25, 0.1]}>
-              <boxGeometry args={[0.14, 0.48, 0.14]} />
-              <meshStandardMaterial color="#78350f" />
-            </mesh>
-            {/* 松明炎 */}
-            <mesh position={[inward, 0.62, 0.1]}>
-              <boxGeometry args={[0.24, 0.3, 0.24]} />
-              <meshStandardMaterial
-                ref={(el) => {
-                  torchMatRefs.current[idx] = el;
-                }}
-                color="#fb923c"
-                emissive="#f59e0b"
-                emissiveIntensity={0.85}
-              />
-            </mesh>
-          </group>
-        );
-      })}
+      {STAGE_PILLAR_PLACEMENTS.map((placement, idx) => (
+        <StageProp
+          key={`pillar-${idx}`}
+          spec={theme.pillar}
+          placement={placement}
+          fallback={<FallbackPillar left={placement.position[0] < 0} phase={idx * 1.7} />}
+        />
+      ))}
+      {STAGE_PROP_PLACEMENTS.map((placement, idx) => (
+        <StageProp key={`prop-${idx}`} spec={theme.prop} placement={placement} />
+      ))}
+      <StageProp spec={theme.back} placement={STAGE_BACK_PLACEMENT} />
     </group>
   );
 }
@@ -305,10 +344,14 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
 
   // ボスとゆるキャラのモデルは雑魚戦のあいだに読み込んでおく
   useEffect(() => {
+    stageModelsOf(bossStyle).forEach(preloadGlb);
     preloadGlb(BOSS_MODELS[bossStyle]);
     const chibi = CHIBI_MODELS[bossStyle];
     if (chibi) preloadGlb(chibi);
   }, [bossStyle]);
+
+  // ステージはルームのボスのテーマ（雑魚戦から同じ）
+  const stageTheme = STAGE_THEMES[bossStyle];
 
   // カメラの初期値（作るときだけ使う。以降の動きは BattleCameraRig が決める）
   const [initialCamera] = useState(() => ({
@@ -326,8 +369,8 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
         camera={initialCamera}
       >
         <BattleCameraRig stage={stage} />
-        <color attach="background" args={['#121423']} />
-        <fog attach="fog" args={['#121423', 6.5, 16]} />
+        <color attach="background" args={[stageTheme.fogColor]} />
+        <fog attach="fog" args={[stageTheme.fogColor, 6.5, 16]} />
 
         <ambientLight intensity={0.75} />
         <directionalLight
@@ -337,10 +380,10 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
           shadow-mapSize-width={512}
           shadow-mapSize-height={512}
         />
-        <pointLight position={[-3.5, 2.6, 1]} intensity={1.2} color="#fb923c" distance={8} />
-        <pointLight position={[3.5, 2.6, 1]} intensity={1.2} color="#fb923c" distance={8} />
+        <pointLight position={[-3.5, 2.6, 1]} intensity={1.2} color={stageTheme.lightColor} distance={8} />
+        <pointLight position={[3.5, 2.6, 1]} intensity={1.2} color={stageTheme.lightColor} distance={8} />
 
-        <DungeonPillarsAndFloor />
+        <DungeonStage theme={stageTheme} />
         {/* 敵足元の影（雑魚撃破で本体といっしょに消す。ボスはそのまま） */}
         <EnemyFootShadow fading={stage === 'mob' && motion === 'defeat'} />
 

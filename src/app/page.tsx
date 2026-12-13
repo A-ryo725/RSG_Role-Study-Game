@@ -27,15 +27,12 @@ import { useAppStore } from '@/lib/appStore';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { AuthForm } from '@/components/AuthForm';
-import { PanoramaBackground } from '@/components/PanoramaBackground';
-import { HomeBgm } from '@/components/HomeBgm';
 import { OnlineShopSection } from '@/components/OnlineShopSection';
 import {
   RpgCrestIcon,
   RpgCrystalShopIcon,
   RpgGrimoireIcon,
   RpgRanchIcon,
-  RpgSwordShieldIcon,
 } from '@/components/RpgIcons';
 import { setAudioVolume, useAudioVolumes } from '@/lib/audioSettings';
 import {
@@ -52,6 +49,8 @@ interface ExamSchedule {
   date: string; // YYYY-MM-DD
 }
 
+// ホーム → レイド準備画面のフェードアウト時間（ミリ秒）。duration-300 と合わせる
+const RAID_FADE_MS = 300;
 const EXAM_STORAGE_PREFIX = 'slide_raid_exams_v1_';
 const WEEKDAY_JA = ['日', '月', '火', '水', '木', '金', '土'] as const;
 
@@ -126,6 +125,7 @@ function calcRetention(monster: RanchMonster): {
 
 function HomePageContent() {
   const router = useRouter();
+  const [isLeavingToRaid, setIsLeavingToRaid] = useState(false);
   const searchParams = useSearchParams();
   const modalParam = searchParams.get('modal');
 
@@ -338,16 +338,27 @@ function HomePageContent() {
     playSfx('correct', soundEnabled);
   };
 
+  // レイド出撃：画面をフェードアウトしてからレイド準備画面へ（背景と BGM はそのまま続く）
+  const handleGoRaid = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    playSfx('click', soundEnabled);
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    if (isLeavingToRaid) return;
+    setIsLeavingToRaid(true);
+    window.setTimeout(() => router.push('/raid'), RAID_FADE_MS);
+  };
+
   const handleDeleteExam = (examId: string) => {
     setExams((prev) => prev.filter((item) => item.id !== examId));
     playSfx('click', soundEnabled);
   };
   return (
-    <div className="relative flex min-h-screen flex-col justify-between overflow-hidden lg:h-screen lg:overflow-hidden">
-      {/* 右から左へゆっくり流れる背景 */}
-      <PanoramaBackground />
-      {/* ホーム画面の BGM（音OFFのときは鳴らさない） */}
-      <HomeBgm enabled={soundEnabled} />
+    <div
+      className={`animate-page-fade-in relative flex min-h-screen flex-col justify-between overflow-hidden transition-opacity duration-300 ease-out motion-reduce:transition-none lg:h-screen lg:overflow-hidden ${
+        isLeavingToRaid ? 'pointer-events-none opacity-0' : 'opacity-100'
+      }`}
+    >
+      {/* 流れる背景と BGM はレイアウトの HomeAmbience が出す（レイド準備画面へ移っても途切れない） */}
       {/* 自然背景の視認性を高める柔らかな上下シェード */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/35 via-transparent to-slate-950/55" />
 
@@ -639,7 +650,7 @@ function HomePageContent() {
                     </p>
                     <Link
                       href="/raid"
-                      onClick={() => playSfx('click', soundEnabled)}
+                      onClick={handleGoRaid}
                       className="rpg-btn-crimson inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-black"
                     >
                       <Swords className="h-3.5 w-3.5 text-amber-200" />
@@ -747,21 +758,47 @@ function HomePageContent() {
         {/* 中央：レイド出撃（大きめ） */}
         <Link
           href="/raid"
-          onClick={() => playSfx('click', soundEnabled)}
-          className="rpg-btn-crimson order-last col-span-2 flex items-center gap-3 justify-self-center px-10 py-3 text-xl font-black sm:order-none sm:col-span-1 sm:px-12 sm:text-2xl"
+          onClick={handleGoRaid}
+          aria-label="レイド出撃"
+          className="group relative order-last col-span-2 block w-[280px] justify-self-center drop-shadow-[0_5px_8px_rgba(0,0,0,0.5)] transition-transform hover:-translate-y-0.5 sm:order-none sm:col-span-1 sm:w-[360px]"
         >
-          <RpgSwordShieldIcon className="h-10 w-10 shrink-0" />
-          <span>レイド出撃</span>
+          {/* 門の絵の木枠（public/images/raid-gate-button.webp） */}
+          <Image
+            src="/images/raid-gate-button.webp"
+            alt=""
+            width={1518}
+            height={398}
+            priority
+            className="h-auto w-full select-none transition-[filter] group-hover:brightness-110"
+            draggable={false}
+          />
+          {/* 文字はボタンの横の真ん中にそろえる（枠の内側・縦 10%〜90%） */}
+          <span className="absolute inset-x-0 inset-y-[10%] flex items-center justify-center text-2xl font-black tracking-wider text-[#ffe7a3] [text-shadow:0_2px_0_#2a1206,0_0_10px_rgba(0,0,0,0.75)] sm:text-[1.75rem]">
+            レイド出撃
+          </span>
         </Link>
 
         {/* 右下：ボス牧場 */}
+        {/* 木の看板（public/images/ranch-signboard.webp）。看板の板の部分にアイコンと文字をのせる */}
         <Link
           href="/ranch"
           onClick={() => playSfx('click', soundEnabled)}
-          className="rpg-btn-forest flex items-center gap-2.5 justify-self-end px-6 py-2.5 text-base font-black"
+          aria-label="ボス牧場"
+          className="group relative block w-48 justify-self-end drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)] transition-transform hover:-translate-y-0.5 sm:w-60"
         >
-          <RpgRanchIcon className="h-9 w-9 shrink-0" />
-          <span>ボス牧場</span>
+          <Image
+            src="/images/ranch-signboard.webp"
+            alt=""
+            width={1000}
+            height={493}
+            className="h-auto w-full select-none"
+            draggable={false}
+          />
+          {/* 板の位置：横 15%〜85%・縦 45%〜93%（画像に合わせた割合） */}
+          <span className="absolute inset-x-[15%] bottom-[7%] top-[45%] flex items-center justify-center gap-1.5 text-base font-black text-[#3a1f0a] [text-shadow:0_1px_0_rgba(255,236,190,0.7)] sm:gap-2 sm:text-lg">
+            <RpgRanchIcon className="h-8 w-8 shrink-0 transition-transform group-hover:scale-110 sm:h-10 sm:w-10" />
+            <span>ボス牧場</span>
+          </span>
         </Link>
       </div>
 

@@ -17,7 +17,6 @@ import {
   Box,
   CheckCircle2,
   Flame,
-  Heart,
   Lightbulb,
   Scissors,
   RotateCw,
@@ -54,6 +53,7 @@ import {
 } from '@/lib/battle/result';
 import { BattleMotion, Difficulty, PlayerState, QuizQuestion, RaidRoom } from '@/types';
 import { DelayedHpBar } from '@/components/battle/DelayedHpBar';
+import { TeamHpGauge } from '@/components/battle/TeamHpGauge';
 import { PlayerCard } from '@/components/battle/PlayerCard';
 import { OnlineBattleRoom } from '@/components/battle/OnlineBattleRoom';
 import { SlashEffect } from '@/components/battle/SlashEffect';
@@ -1580,24 +1580,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 +{damagePopup.heal}
               </span>
             )}
-            <Heart
-              className="h-5 w-5 shrink-0 fill-pink-400 text-pink-200 drop-shadow-[0_1px_0_rgb(0_0_0/80%)]"
-              aria-hidden="true"
-            />
-            <DelayedHpBar
-              value={Math.max(0, teamHp)}
-              max={TEAM_MAX_HP}
-              fillClassName="bg-gradient-to-b from-pink-300 via-fuchsia-500 to-fuchsia-700"
-              trackClassName="bg-[#3a1030]"
-              className="h-4 flex-1 rounded-full border border-black/70"
-            >
-              <span
-                className="absolute inset-y-0 right-2 flex items-center font-mono text-[11px] font-black leading-none text-white [text-shadow:0_0_2px_#000,0_1px_0_#000,1px_0_0_#000,-1px_0_0_#000]"
-                aria-label={`味方HP ${teamHp} / ${TEAM_MAX_HP}`}
-              >
-                {teamHp}/{TEAM_MAX_HP}
-              </span>
-            </DelayedHpBar>
+            <TeamHpGauge value={Math.max(0, teamHp)} max={TEAM_MAX_HP} className="flex-1" />
           </div>
         </div>
         </div>
