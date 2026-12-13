@@ -1212,6 +1212,50 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       </div>
     ) : null;
 
+  // アイテムボタン。compact：タイマー行の小さいボタン（スマホ〜タブレット）、
+  // wide：PC の問題パネル下に3列で並べる大きいボタン（アイコン＋名前の下に残数）
+  const renderHelperItem = (item: (typeof helperItems)[number], variant: 'compact' | 'wide') => {
+    const Icon =
+      item.id === 'item-cut2' ? Scissors : item.id === 'item-hint' ? Lightbulb : Shield;
+    const disabled =
+      phase !== 'answering' ||
+      item.owned <= 0 ||
+      (item.id === 'item-cut2' && currentQuestion.choices.length <= 2) ||
+      (item.id === 'item-shield' && shieldActive);
+    const { name } = helperItemText(item);
+    if (variant === 'wide') {
+      return (
+        <button
+          key={item.id}
+          type="button"
+          disabled={disabled}
+          onClick={() => handleUseHelper(item.id)}
+          title={name}
+          className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-slate-900 bg-slate-100 px-2 py-2 text-xs font-black text-slate-900 shadow-[0_3px_0_#0f172a] hover:bg-amber-200 disabled:opacity-45 xl:text-sm"
+        >
+          <span className="flex max-w-full items-center gap-1.5">
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="truncate">{name}</span>
+          </span>
+          <span className="rounded bg-slate-900 px-2 text-xs text-white">残 {item.owned}</span>
+        </button>
+      );
+    }
+    return (
+      <button
+        key={item.id}
+        type="button"
+        disabled={disabled}
+        onClick={() => handleUseHelper(item.id)}
+        title={name}
+        className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-100 px-1 py-1 text-[11px] font-black text-slate-900 hover:bg-amber-200 disabled:opacity-45 sm:px-2.5"
+      >
+        <Icon className="h-3.5 w-3.5" />
+        <span className="rounded bg-slate-900 px-1 text-[10px] text-white">×{item.owned}</span>
+      </button>
+    );
+  };
+
   return (
     <div
       className="relative flex flex-col overflow-y-auto overflow-x-hidden p-2 sm:p-3"
@@ -1227,7 +1271,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       />
       <div className="pointer-events-none absolute inset-0 bg-slate-950/65" />
 
-      <div className="rpg-wood-panel relative z-10 mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-y-auto overflow-x-hidden bg-[#1b120b]">
+      {/* スマホ・タブレットは縦積み（ステージ→味方HP→問題）。PC（lg 以上）は左にステージ＋味方HP、右に問題パネルの2カラム */}
+      <div className="rpg-wood-panel relative z-10 mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-y-auto overflow-x-hidden bg-[#1b120b] lg:max-w-7xl lg:flex-row lg:overflow-hidden">
+        {/* 左カラム（PC）：ステージと味方HP */}
+        <div className="flex min-h-0 flex-1 flex-col lg:min-w-0">
         {/* ============================= */}
         {/* 上層：軽量2.5Dバトルステージ（3Dへ切替可）＋パズドラ風HUD */}
         {/* ============================= */}
@@ -1492,11 +1539,14 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             </DelayedHpBar>
           </div>
         </div>
+        </div>
 
         {/* ============================= */}
-        {/* 下層：タイムバー・問題板・石板チェック選択肢 */}
+        {/* 下層（PC は右カラム）：タイムバー・問題板・石板チェック選択肢・アイテム */}
         {/* ============================= */}
-        <div className={`stone-checker relative shrink-0 ${bossDefeatHideClass}`}>
+        <div
+          className={`stone-checker relative shrink-0 lg:flex lg:w-[46%] lg:flex-col lg:overflow-y-auto lg:border-l-[3px] lg:border-[#d4a64a] ${bossDefeatHideClass}`}
+        >
           {/* スマホで解説中に隠すタイマーバー・アイテム行の高さを測る（回答中との高さの差をうめる） */}
           <div ref={timerRowsRef}>
             <BattleTimerBar
@@ -1506,35 +1556,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               onTimeout={handleTimeout}
               hideRowOnMobile={isRevealed}
             >
-              {helperItems.map((item) => {
-                const Icon =
-                  item.id === 'item-cut2'
-                    ? Scissors
-                    : item.id === 'item-hint'
-                    ? Lightbulb
-                    : Shield;
-                const disabled =
-                  phase !== 'answering' ||
-                  item.owned <= 0 ||
-                  (item.id === 'item-cut2' && currentQuestion.choices.length <= 2) ||
-                  (item.id === 'item-shield' && shieldActive);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => handleUseHelper(item.id)}
-                    title={helperItemText(item).name}
-                    className="flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-slate-100 px-1 py-1 text-[11px] font-black text-slate-900 hover:bg-amber-200 disabled:opacity-45 sm:px-2.5"
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span className="hidden lg:inline">{helperItemText(item).name}</span>
-                    <span className="rounded bg-slate-900 px-1 text-[10px] text-white">
-                      ×{item.owned}
-                    </span>
-                  </button>
-                );
-              })}
+              {/* アイテム（PC は選択肢の下に3列で出すので、この行では隠す） */}
+              <div className="flex items-center gap-1 sm:gap-2 lg:hidden">
+                {helperItems.map((item) => renderHelperItem(item, 'compact'))}
+              </div>
               {shieldActive && (
                 <span className="rounded-lg border-2 border-slate-900 bg-sky-300 px-2 py-0.5 text-[11px] font-black text-slate-900">
                   🛡️<span className="hidden sm:inline"> バリア展開中</span>
@@ -1558,7 +1583,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             </BattleTimerBar>
           </div>
 
-          <div className="space-y-1.5 p-2 pt-2 sm:space-y-2.5 sm:p-4 sm:pt-2.5">
+          <div className="space-y-1.5 p-2 pt-2 sm:space-y-2.5 sm:p-4 sm:pt-2.5 lg:flex lg:flex-1 lg:flex-col">
 
             {/* ヒント表示 */}
             {activeHint && (
@@ -1627,8 +1652,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               </div>
             </div>
 
-            {/* 選択肢グリッド */}
-            <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
+            {/* 選択肢グリッド（PC は縦1列） */}
+            <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5 lg:grid-cols-1 lg:gap-2 xl:gap-3">
               {currentQuestion.choices.map((choice, idx) => {
                 const style = ELEMENT_STYLES[idx % ELEMENT_STYLES.length];
                 const isEliminated = eliminatedChoices.includes(idx);
@@ -1658,7 +1683,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     disabled={phase !== 'answering' || selfAnswered || isEliminated}
                     onClick={() => handleSelectChoice(idx)}
                     // スマホは解説を読めるよう選択肢を低めにする。回答中も同じ高さ（ステージの高さを変えない）
-                    className={`arcade-btn flex items-center gap-1.5 px-2 py-1 text-left text-xs font-black sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm ${stateClass}`}
+                    className={`arcade-btn flex items-center gap-1.5 px-2 py-1 text-left text-xs font-black sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm xl:min-h-[3.5rem] xl:py-3 xl:text-base ${stateClass}`}
                   >
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border-2 border-slate-900 bg-white text-xs font-black text-slate-900 sm:h-7 sm:w-7 sm:text-sm">
                       {idx + 1}
@@ -1672,6 +1697,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   </button>
                 );
               })}
+            </div>
+
+            {/* PC：アイテムを選択肢の下に3列で並べる（パネルの下端にそろえる） */}
+            <div className="hidden grid-cols-3 gap-2 pt-1 lg:!mt-auto lg:grid xl:gap-3">
+              {helperItems.map((item) => renderHelperItem(item, 'wide'))}
             </div>
           </div>
         </div>
