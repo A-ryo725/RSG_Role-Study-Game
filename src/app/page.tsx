@@ -762,7 +762,7 @@ function HomePageContent() {
           aria-label="レイド出撃"
           className="group relative order-last col-span-2 block w-[280px] justify-self-center drop-shadow-[0_5px_8px_rgba(0,0,0,0.5)] transition-transform hover:-translate-y-0.5 sm:order-none sm:col-span-1 sm:w-[360px]"
         >
-          {/* 門の絵の木枠（public/images/raid-gate-button.webp）。左 1/3 の門には文字を重ねない */}
+          {/* 門の絵の木枠（public/images/raid-gate-button.webp） */}
           <Image
             src="/images/raid-gate-button.webp"
             alt=""
@@ -772,8 +772,8 @@ function HomePageContent() {
             className="h-auto w-full select-none transition-[filter] group-hover:brightness-110"
             draggable={false}
           />
-          {/* 文字の位置：門の右（横 36%〜95%）・枠の内側（縦 10%〜90%） */}
-          <span className="absolute inset-y-[10%] left-[36%] right-[5%] flex items-center justify-center text-2xl font-black tracking-wider text-[#ffe7a3] [text-shadow:0_2px_0_#2a1206,0_0_10px_rgba(0,0,0,0.75)] sm:text-[1.75rem]">
+          {/* 文字はボタンの横の真ん中にそろえる（枠の内側・縦 10%〜90%） */}
+          <span className="absolute inset-x-0 inset-y-[10%] flex items-center justify-center text-2xl font-black tracking-wider text-[#ffe7a3] [text-shadow:0_2px_0_#2a1206,0_0_10px_rgba(0,0,0,0.75)] sm:text-[1.75rem]">
             レイド出撃
           </span>
         </Link>
