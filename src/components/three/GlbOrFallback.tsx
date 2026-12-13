@@ -17,6 +17,9 @@ import { FittedGlb } from './GlbModel';
 
 type DefeatPhase = 'none' | 'shake' | 'crumble' | 'chibi';
 
+/** ボス撃破後のゆるキャラが喜んで回る速さ（ラジアン／秒）。約 3.1 秒で1回転 */
+const CHIBI_HAPPY_SPIN_PER_SEC = 2.0;
+
 /** 雑魚撃破：回りながら上へ浮いて縮み、この時間で大きさ0になって消える（煙 900ms の中で消える） */
 export const MOB_DEFEAT_VANISH_MS = 650;
 const MOB_DEFEAT_SPIN_PER_SEC = 14;
@@ -485,7 +488,7 @@ function HappyGlbChibi({ spec, fallback }: { spec: GlbModelSpec; fallback: React
     const g = groupRef.current;
     if (!g) return;
     g.position.y = Math.abs(Math.sin(state.clock.elapsedTime * 4.5)) * 0.72;
-    g.rotation.y += delta * 4.5;
+    g.rotation.y += delta * CHIBI_HAPPY_SPIN_PER_SEC;
   });
   return (
     <group ref={groupRef}>
@@ -552,7 +555,7 @@ export function ProceduralChibiMonster({
     if (state === 'happy') {
       const jump = Math.abs(Math.sin(t * 4.5)) * 0.72;
       g.position.y = jump;
-      g.rotation.y += delta * 4.5;
+      g.rotation.y += delta * CHIBI_HAPPY_SPIN_PER_SEC;
       g.rotation.z = 0;
     } else if (state === 'rampage') {
       g.position.y = Math.abs(Math.sin(t * 14)) * 0.16;
