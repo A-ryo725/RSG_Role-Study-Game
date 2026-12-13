@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { BattleMotion, BossStyle } from '@/types';
 import { MOB_DEFEAT_VANISH_MS, ProceduralMobEnemy, ProceduralVoxelBoss } from './GlbOrFallback';
 import { BATTLE_CAMERA, BATTLE_CAMERA_FOV } from './battleCamera';
-import { BOSS_MODELS, CHIBI_MODELS } from './bossModels';
+import { BOSS_MODELS, CHIBI_MODELS, GlbModelSpec, MOB_MODELS } from './bossModels';
 import { preloadGlb } from './GlbModel';
 
 /** 敵の足元の暗い影（円）の濃さ */
@@ -282,6 +282,7 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   bossColor,
   accentColor,
   motion,
+  mobModel,
 }: {
   stage: 'mob' | 'boss';
   // 敵が入れ替わるたびに変わるキー（雑魚を作り直す）
@@ -290,7 +291,14 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   bossColor: string;
   accentColor: string;
   motion: BattleMotion;
+  /** 雑魚のモデル（pickMobModel で階ごとに選ぶ）。ないときは簡易モデル */
+  mobModel?: GlbModelSpec;
 }) {
+  // 雑魚はすぐ出るので最初にまとめて読み込む
+  useEffect(() => {
+    MOB_MODELS.forEach(preloadGlb);
+  }, []);
+
   // ボスとゆるキャラのモデルは雑魚戦のあいだに読み込んでおく
   useEffect(() => {
     preloadGlb(BOSS_MODELS[bossStyle]);
@@ -333,7 +341,7 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
         <EnemyFootShadow fading={stage === 'mob' && motion === 'defeat'} />
 
         {stage === 'mob' ? (
-          <ProceduralMobEnemy key={enemyKey} color={bossColor} motion={motion} />
+          <ProceduralMobEnemy key={enemyKey} color={bossColor} motion={motion} model={mobModel} />
         ) : (
           <ProceduralVoxelBoss
             style={bossStyle}

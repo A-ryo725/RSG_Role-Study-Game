@@ -23,17 +23,18 @@ const MOB_DEFEAT_SPIN_PER_SEC = 14;
 const MOB_DEFEAT_RISE_Y = 1.8;
 
 // ==========================================
-// 1. ダンジョン用：雑魚ボクセルモンスター
+// 1. ダンジョン用：雑魚モンスター（model の .glb。ないとき・読み込めないときはボクセルの簡易モデル）
 // ==========================================
 export function ProceduralMobEnemy({
   color = '#38bdf8',
   motion = 'idle',
+  model,
 }: {
   color?: string;
   motion?: BattleMotion;
+  model?: GlbModelSpec;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  const bodyMatRef = useRef<THREE.MeshStandardMaterial>(null);
   // 撃破演出の開始時刻と、そのときの大きさ・高さ（ここから0へ縮める）
   const defeatRef = useRef<{ start: number; scale: number; y: number } | null>(null);
 
@@ -51,17 +52,11 @@ export function ProceduralMobEnemy({
       g.position.z = THREE.MathUtils.lerp(g.position.z, -1.1, delta * 14);
       g.position.x = Math.sin(t * 50) * 0.25;
       g.rotation.z = Math.sin(t * 40) * 0.25;
-      if (bodyMatRef.current) {
-        bodyMatRef.current.emissive.set('#ffffff');
-        bodyMatRef.current.emissiveIntensity = 0.7;
-      }
+      tintEmissive(g, _hitColor, 0.45);
     } else if (motion === 'attack') {
       g.position.z = THREE.MathUtils.lerp(g.position.z, 2.2, delta * 10);
       g.position.y = 0.65 + Math.abs(Math.sin(t * 10)) * 0.5;
-      if (bodyMatRef.current) {
-        bodyMatRef.current.emissive.set('#ef4444');
-        bodyMatRef.current.emissiveIntensity = 0.35;
-      }
+      tintEmissive(g, _mobAttackColor, 0.35);
     } else if (motion === 'defeat') {
       // 以前は lerp で 0.05 に近づけるだけだったので、小さな敵（と影）が残っていた。
       // 時間で 0 まで縮め、縮みきったら見えなくする（影も落とさない）
@@ -82,10 +77,7 @@ export function ProceduralMobEnemy({
       g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, 0, delta * 6);
       g.rotation.y = Math.sin(t * 1.6) * 0.25;
       g.scale.setScalar(1);
-      if (bodyMatRef.current) {
-        bodyMatRef.current.emissive.set('#000000');
-        bodyMatRef.current.emissiveIntensity = 0;
-      }
+      restoreEmissive(g);
     }
   });
 
@@ -93,10 +85,27 @@ export function ProceduralMobEnemy({
     <>
     <MobDefeatSmoke active={motion === 'defeat'} />
     <group ref={groupRef} position={[0, 0.55, 0]}>
+      {/* 足元を簡易モデルの胴の下端（グループの 0.45 下）にそろえる */}
+      <group position={[0, -0.45, 0]}>
+        {model ? (
+          <FittedGlb spec={model} fallback={<ProceduralMobBody color={color} />} />
+        ) : (
+          <ProceduralMobBody color={color} />
+        )}
+      </group>
+    </group>
+    </>
+  );
+}
+
+/** 雑魚の簡易ボクセルモデル（.glb が使えないとき） */
+function ProceduralMobBody({ color }: { color: string }) {
+  return (
+    <group position={[0, 0.45, 0]}>
       {/* 下段ブロック */}
       <mesh castShadow receiveShadow position={[0, 0, 0]}>
         <boxGeometry args={[1.35, 0.9, 1.25]} />
-        <meshStandardMaterial ref={bodyMatRef} color={color} roughness={0.55} />
+        <meshStandardMaterial color={color} roughness={0.55} />
       </mesh>
       {/* 上段ブロック */}
       <mesh castShadow position={[0, 0.55, 0]}>
@@ -127,7 +136,6 @@ export function ProceduralMobEnemy({
         <meshStandardMaterial color="#f8fafc" />
       </mesh>
     </group>
-    </>
   );
 }
 
@@ -468,6 +476,7 @@ export function ProceduralVoxelBoss({
 
 const _hitColor = new THREE.Color('#ffffff');
 const _attackColor = new THREE.Color('#f97316');
+const _mobAttackColor = new THREE.Color('#ef4444');
 
 /** ゆるキャラ（.glb）：喜んでぴょんぴょん跳ねながら回る（ProceduralChibiMonster の happy と同じ動き） */
 function HappyGlbChibi({ spec, fallback }: { spec: GlbModelSpec; fallback: React.ReactNode }) {

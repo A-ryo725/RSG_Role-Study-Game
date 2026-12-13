@@ -47,12 +47,12 @@ export const ENEMY_EXTENTS_3D: {
   boss: Record<BossStyle, EnemyExtent>;
   chibi: EnemyExtent;
 } = {
-  // 本体 0.55±ゆれ0.32、アンテナの上端 +1.095、胴の下端 -0.45（手前 z=0.625）
-  // 横幅：胴 1.35 を左右に ±0.25rad 振る → 約 0.85
+  // 雑魚は .glb（bossModels.ts の MOB_MODELS）6体の頂点から測り、いちばん外側を取った値。
+  // 上端はガイコツ、下端・横は紫スライム。跳ね 0〜0.32・首振り ±0.25rad を含む
   mob: {
-    top: { y: 1.97, z: -0.15 },
-    bottom: { y: 0.1, z: 0.625 },
-    side: { x: 0.85, y: 0.7, z: 0.6 },
+    top: { y: 1.92, z: -0.53 },
+    bottom: { y: 0.1, z: 0.7 },
+    side: { x: 0.77, y: 0.12, z: 0.21 },
   },
   // ボスは .glb（bossModels.ts の高さ・位置で置いたもの）の頂点から測った値。
   // ゆれ ±0.14・首振り ±0.16rad を含む。モデルや bossModels.ts の値を変えたら測り直す

@@ -54,6 +54,7 @@ import { SlashEffect } from '@/components/battle/SlashEffect';
 import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/enemyStageLayout';
 import { computeRevealSpace } from '@/components/battle/revealSpace';
 import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS } from '@/components/three/defeatTiming';
+import { pickMobModel } from '@/components/three/bossModels';
 import { helperItemText } from '@/lib/itemImages';
 import { resolveAvatar } from '@/lib/avatar';
 
@@ -1241,6 +1242,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             <BattleDungeonScene
               enemyKey={`${enemy.kind}-${enemy.floor}`}
               stage={enemy.kind}
+              mobModel={pickMobModel(room.roomId, enemy.floor)}
               bossStyle={room.boss.style}
               bossColor={room.boss.color}
               accentColor={room.boss.accentColor}
