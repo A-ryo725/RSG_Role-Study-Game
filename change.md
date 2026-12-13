@@ -1,5 +1,20 @@
 # 変更履歴
 
+## 2026-12-13 プレイヤー表示をステージの下に、コンボを味方HPの上に（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`
+  - ボス撃破後、ゆるキャラが出たら敵の体力バーを出さない
+  - プレイヤー表示をステージの左右から、ステージの下の横一列（人数ぶん等分）に移動。敵にかからないようステージの外に置く
+  - コンボ表示を右上の HUD から、味方HPの帯の上の段（右寄せ）に移動
+- `src/components/battle/PlayerCard.tsx`：`cards` を省くと、親の大きさいっぱいに置く（横一列用）
+- `src/components/battle/enemyStageLayout.ts`：`sideCards: false` を追加。左右のカードが無い前提で、名前・体力バー・2D の絵・斬撃の幅を決める（省略時は今までどおり）
+- `src/components/battle/enemyStageLayout.test.ts`：`sideCards: false` のテストを追加
+
+### 確認したこと
+- `tsc --noEmit` と `npm test`（85 件）が通る
+- 1280×800 で回答中・解説中・ボス撃破後（ゆるキャラに体力バーが出ない）を確認
+
 ## 2026-12-13 ボス撃破後の演出・PC の問題パネルを調整（newbattle ブランチ）
 
 ### 変更したファイル

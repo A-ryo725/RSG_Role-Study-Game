@@ -1172,6 +1172,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         kind: enemy.kind,
         bossStyle: room.boss.style,
         showChibi,
+        // プレイヤーはステージの下の帯に並べる
+        sideCards: false,
       })
     : null;
   // 答え合わせの表示（〇✕・正解の色）を出す段階か
@@ -1367,6 +1369,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   </span>
                 </div>
               )}
+              {/* ボス撃破後のゆるキャラには体力バーを出さない */}
+              {!showChibi && (
               <DelayedHpBar
                 value={enemy.hp}
                 max={enemy.maxHp}
@@ -1385,6 +1389,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   width: stageLayout.bar.width,
                 }}
               />
+              )}
             </div>
           )}
 
@@ -1401,28 +1406,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               }}
             />
           )}
-
-          {/* プレイヤー表示：敵の左に2人・右に2人（上下）。位置と大きさは stageLayout.cards で決める */}
-          {stageLayout &&
-            players.map((p, idx) => {
-              const half = Math.ceil(players.length / 2);
-              const side = idx < half ? 'left' : 'right';
-              const row = idx < half ? idx : idx - half;
-              return (
-                <PlayerCard
-                  key={p.id}
-                  player={p}
-                  cards={stageLayout.cards}
-                  side={side}
-                  row={row}
-                  phase={phase}
-                  isRevealed={isRevealed}
-                  isCorrect={p.answeredIndex === currentQuestion.correctIndex}
-                  isReady={readyIds.includes(p.id)}
-                  className={bossDefeatHideClass}
-                />
-              );
-            })}
 
           {/* 上部HUD：左タグ・右タグを1行に並べ、縦位置をそろえる */}
           <div className="absolute inset-x-2 top-2 flex items-center gap-2 sm:inset-x-3 sm:top-3 sm:gap-3">
@@ -1441,7 +1424,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             {/* 中央はあける（敵名と体力バーは敵の上下に出す） */}
             <div className="min-w-0 flex-1" />
 
-            {/* 右：表示切替ボタン ＋ コンボバッジ */}
+            {/* 右：表示切替ボタン（コンボは味方HPの上に出す） */}
             <div
               data-hud-right
               className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2"
@@ -1460,12 +1443,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 <Box className="h-3.5 w-3.5" />
                 {renderMode === 'ui' ? '🎨 軽量UI' : '🧊 3D表示'}
               </button>
-              <div className="hud-skew pointer-events-none rounded-md border-2 border-slate-900 bg-amber-400 px-3 py-1 text-xs font-black text-slate-900 shadow-arcadeSm">
-                <span className="hud-unskew block">
-                  <Flame className="mr-0.5 inline h-3.5 w-3.5 text-rose-600" />
-                  {combo} COMBO
-                </span>
-              </div>
             </div>
           </div>
 
@@ -1511,9 +1488,37 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         </div>
 
         {/* ============================= */}
-        {/* 中層：濃茶ウッドの帯に味方チームHP（プレイヤー表示はステージの左右） */}
+        {/* プレイヤー表示：ステージの下に横一列（敵にかからないようステージの外に置く） */}
+        {/* ============================= */}
+        <div
+          className={`grid shrink-0 gap-1.5 bg-[#0d0f1a] px-2 py-1.5 sm:gap-3 sm:px-3 sm:py-2 ${bossDefeatHideClass}`}
+          style={{ gridTemplateColumns: `repeat(${Math.max(1, players.length)}, minmax(0, 1fr))` }}
+        >
+          {players.map((p) => (
+            <div key={p.id} className="h-9 sm:h-14">
+              <PlayerCard
+                player={p}
+                phase={phase}
+                isRevealed={isRevealed}
+                isCorrect={p.answeredIndex === currentQuestion.correctIndex}
+                isReady={readyIds.includes(p.id)}
+              />
+            </div>
+          ))}
+        </div>
+
+        {/* ============================= */}
+        {/* 中層：濃茶ウッドの帯に味方チームHP（上の段にコンボ） */}
         {/* ============================= */}
         <div className="shrink-0 border-y-[3px] border-[#d4a64a] bg-gradient-to-b from-[#432815] to-[#2b180b] px-2 py-1.5 sm:px-4 sm:py-2">
+          <div className={`mb-1 flex justify-end sm:mb-1.5 ${bossDefeatHideClass}`}>
+            <div className="hud-skew pointer-events-none rounded-md border-2 border-slate-900 bg-amber-400 px-3 py-0.5 text-xs font-black text-slate-900 shadow-arcadeSm">
+              <span className="hud-unskew block">
+                <Flame className="mr-0.5 inline h-3.5 w-3.5 text-rose-600" />
+                {combo} COMBO
+              </span>
+            </div>
+          </div>
           {/* 味方チームHP：ハート＋横長ゲージ＋ゲージに重ねた数値 */}
           <div className={`relative flex items-center gap-1.5 ${bossDefeatHideClass}`}>
             {/* 回復（緑）をゲージの上辺にまたがせる。被ダメージはステージ中央に出すのでここには出さない */}
