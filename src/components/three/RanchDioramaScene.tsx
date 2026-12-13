@@ -281,7 +281,7 @@ function SpeechBubbleBillboard({
 
       ctx.fillStyle = wordColor;
       ctx.font = '900 28px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
-      ctx.fillText(`💬 【${speech.word}】`, cx, pad + 34, boxW - 44);
+      ctx.fillText(`【${speech.word}】`, cx, pad + 34, boxW - 44);
 
       ctx.fillStyle = '#2d1807';
       ctx.font = '700 24px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
@@ -618,11 +618,11 @@ function RanchMonsterActor({
   });
 
   const badgeLabel = isRampage
-    ? `🔥 ${monster.name}`
+    ? `[暴走] ${monster.name}`
     : isGone
-    ? `👻 ${monster.name}`
+    ? `[脱走] ${monster.name}`
     : isHappy
-    ? `✨ ${monster.name}`
+    ? `[ごきげん] ${monster.name}`
     : monster.name;
 
   return (

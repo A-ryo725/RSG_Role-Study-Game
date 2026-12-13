@@ -96,8 +96,8 @@ interface AppContextValue {
   ) => Promise<AuthResult>;
   logout: () => Promise<AuthResult>;
   updateNickname: (nickname: string) => Promise<AuthResult>;
-  /** プレイヤーアイコン（絵文字・背景色 id）を変更する */
-  updateAvatar: (emoji: string, colorId: string) => void;
+  /** プレイヤーアイコン（背景色 id・カスタム画像）を変更する */
+  updateAvatar: (emoji: string, colorId: string, imageDataUrl?: string | null) => void;
   addUnitPoints: (delta: number) => void;
   helperItems: HelperItem[];
   buyHelperItem: (itemId: string) => boolean;
@@ -697,8 +697,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else demoUpdateNickname(name);
     });
 
-  const updateAvatar = (emoji: string, colorId: string) => {
-    setProfile((prev) => ({ ...prev, avatarEmoji: emoji, avatarColor: colorId }));
+  const updateAvatar = (
+    emoji: string,
+    colorId: string,
+    imageDataUrl?: string | null
+  ) => {
+    setProfile((prev) => ({
+      ...prev,
+      avatarEmoji: emoji,
+      avatarColor: colorId,
+      ...(imageDataUrl !== undefined
+        ? { avatarImage: imageDataUrl ?? undefined }
+        : {}),
+    }));
   };
 
   const addUnitPoints = (delta: number) => {

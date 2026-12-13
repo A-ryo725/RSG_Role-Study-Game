@@ -12,6 +12,7 @@ import {
 } from '@/types';
 import { BOSS_THEMES } from '@/lib/bossAssets';
 import { BATTLE_PLANS } from '@/lib/battle/progress';
+import { pickRaidRoster } from '@/lib/battle/enemyRoster';
 import { ONLINE_ITEMS } from '@/lib/onlineItems';
 
 export const INITIAL_PROFILE: UserProfile = {
@@ -28,7 +29,7 @@ export const INITIAL_HELPER_ITEMS: HelperItem[] = [
     name: '2択カットの鋏',
     description: 'バトル中、誤答の選択肢を2つまで消去します',
     cost: ONLINE_ITEMS['item-cut2'].cost,
-    icon: '✂️',
+    icon: 'cut',
     owned: 0,
   },
   {
@@ -36,7 +37,7 @@ export const INITIAL_HELPER_ITEMS: HelperItem[] = [
     name: 'スライド索引ルーペ',
     description: '該当スライドのページ番号とワンポイントヒントを表示します',
     cost: ONLINE_ITEMS['item-hint'].cost,
-    icon: '🔍',
+    icon: 'hint',
     owned: 0,
   },
   {
@@ -44,7 +45,7 @@ export const INITIAL_HELPER_ITEMS: HelperItem[] = [
     name: '単位防衛バリア',
     description: '誤答や時間切れの被ダメージを1回だけ半減します',
     cost: ONLINE_ITEMS['item-shield'].cost,
-    icon: '🛡️',
+    icon: 'shield',
     owned: 0,
   },
 ];
@@ -205,6 +206,27 @@ export function inferBossTemplate(titleOrFile: string): {
   };
 }
 
+export function buildRaidRosterFromSeed(
+  seed?: string,
+  overrideBossStyle?: BossStyle,
+  subjectLabel = 'この講義'
+) {
+  const roster = pickRaidRoster({ seed, mobCount: 2, overrideBossStyle });
+  const theme = BOSS_THEMES[roster.bossStyle];
+  return {
+    boss: {
+      name: theme.bossName,
+      title: theme.bossTitle,
+      style: roster.bossStyle,
+      color: theme.primaryColor,
+      accentColor: theme.accentColor,
+      keyPoints: createGenericKeyPoints(subjectLabel),
+    },
+    mobs: roster.mobs,
+    mobName: roster.mobs[0]?.name ?? '非正規スライム',
+  };
+}
+
 export function buildRoomFromSetup(params: {
   roomId: string;
   lectureTitle: string;
@@ -217,11 +239,11 @@ export function buildRoomFromSetup(params: {
   customKeyPoints?: string[];
   customRanchWords?: RanchWordItem[];
 }): RaidRoom {
-  const inferred = inferBossTemplate(`${params.lectureTitle} ${params.pdfFileName}`);
-  const finalStyle = params.overrideBossStyle || inferred.style;
-  const theme = BOSS_THEMES[finalStyle];
-  const bossName = params.overrideBossStyle ? theme.bossName : inferred.name;
-  const bossTitle = params.overrideBossStyle ? theme.bossTitle : inferred.title;
+  const roster = buildRaidRosterFromSeed(
+    params.roomId,
+    params.overrideBossStyle,
+    params.lectureTitle || 'この講義'
+  );
 
   // stage は生成時に指定した段階（雑魚用／ボス用）をそのまま使う
   const selected: QuizQuestion[] = params.customQuestions.map((q, i) => ({
@@ -232,7 +254,7 @@ export function buildRoomFromSetup(params: {
   const keyPoints =
     params.customKeyPoints && params.customKeyPoints.length > 0
       ? params.customKeyPoints
-      : inferred.keyPoints;
+      : roster.boss.keyPoints;
 
   const ranchWords: RanchWordItem[] =
     params.customRanchWords && params.customRanchWords.length > 0
@@ -254,16 +276,17 @@ export function buildRoomFromSetup(params: {
     format: params.format,
     timeLimitSec: params.timeLimitSec,
     boss: {
-      name: bossName,
-      title: bossTitle,
-      style: finalStyle,
-      color: theme.primaryColor,
-      accentColor: theme.accentColor,
+      name: roster.boss.name,
+      title: roster.boss.title,
+      style: roster.boss.style,
+      color: roster.boss.color,
+      accentColor: roster.boss.accentColor,
       maxHp,
       keyPoints,
       ranchWords,
     },
-    mobName: inferred.mobName,
+    mobName: roster.mobName,
+    mobs: roster.mobs,
     questions: selected,
     createdAt: new Date().toISOString(),
   };
@@ -273,7 +296,7 @@ export const INITIAL_PARTY_BOTS: Omit<PlayerState, 'isSelf'>[] = [
   {
     id: 'ally-1',
     name: 'ケンジ',
-    avatarEmoji: '⚔️',
+    avatarEmoji: 'sword',
     avatarColor: '#ef4444',
     answeredIndex: null,
     answerTimeSec: null,
@@ -284,7 +307,7 @@ export const INITIAL_PARTY_BOTS: Omit<PlayerState, 'isSelf'>[] = [
   {
     id: 'ally-2',
     name: 'サクラ',
-    avatarEmoji: '🪄',
+    avatarEmoji: 'magic',
     avatarColor: '#3b82f6',
     answeredIndex: null,
     answerTimeSec: null,
@@ -295,7 +318,7 @@ export const INITIAL_PARTY_BOTS: Omit<PlayerState, 'isSelf'>[] = [
   {
     id: 'ally-3',
     name: 'タロウ',
-    avatarEmoji: '🛡️',
+    avatarEmoji: 'shield',
     avatarColor: '#10b981',
     answeredIndex: null,
     answerTimeSec: null,

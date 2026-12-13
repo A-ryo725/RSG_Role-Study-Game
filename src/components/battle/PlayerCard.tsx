@@ -1,9 +1,10 @@
 'use client';
 
 import React from 'react';
-import { X } from 'lucide-react';
+import { Circle, X } from 'lucide-react';
 import type { PlayerState } from '@/types';
 import type { SideCardsLayout } from './enemyStageLayout';
+import { RpgRoleAvatarIcon } from '@/components/RpgIcons';
 
 /**
  * バトルステージの左右に置くプレイヤー表示（アバター・名前・状態・〇✕・スタンプ吹き出し）。
@@ -42,6 +43,8 @@ export function PlayerCard({
       ? p.answerTimeSec === null ? '回答済み' : `回答 ${p.answerTimeSec.toFixed(1)}s`
       : '思考中…';
 
+  const isBareCrest = !p.avatarImage && (p.avatarEmoji === 'crest' || !p.avatarEmoji);
+
   return (
     <div
       data-player-card={side}
@@ -75,7 +78,7 @@ export function PlayerCard({
           }`}
         >
           {isCorrect ? (
-            '⭕'
+            <Circle className="h-3 w-3 text-slate-900 sm:h-4 sm:w-4" strokeWidth={3.5} aria-label="正解" />
           ) : (
             // 赤い背景に埋もれないよう、不正解の×は白で描く
             <X className="h-3 w-3 text-white sm:h-4 sm:w-4" strokeWidth={3.5} aria-label="不正解" />
@@ -84,10 +87,14 @@ export function PlayerCard({
       )}
 
       <div
-        className="relative flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border-2 border-[#2d1807] text-[10px] sm:h-9 sm:w-9 sm:rounded-lg sm:text-lg"
-        style={{ backgroundColor: p.avatarColor }}
+        className={`relative flex h-[18px] w-[18px] shrink-0 items-center justify-center overflow-hidden sm:h-9 sm:w-9 ${
+          isBareCrest
+            ? ''
+            : 'rounded-md border-2 border-[#2d1807] p-0.5 sm:rounded-lg'
+        }`}
+        style={isBareCrest ? undefined : { backgroundColor: p.avatarColor }}
       >
-        {p.avatarEmoji}
+        <RpgRoleAvatarIcon roleId={p.avatarEmoji} customImage={p.avatarImage} className="h-full w-full" />
         {/* スマホ用：状態の文字を省く代わりに回答済み／準備OKの点 */}
         {((hasAnswered && phase === 'answering') || (phase === 'reveal' && isReady)) && (
           <span className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full border-2 border-[#2d1807] bg-emerald-400 sm:hidden" />

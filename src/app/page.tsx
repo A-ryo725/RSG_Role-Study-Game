@@ -1,22 +1,26 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
-  Backpack,
-  BookOpen,
   CalendarDays,
-  Settings,
+  Check,
   Flame,
   Plus,
+  RotateCcw,
   Save,
+  Settings,
   Sparkles,
+  Star,
   Swords,
   Trash2,
   Trophy,
+  Upload,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
@@ -26,8 +30,19 @@ import { AuthForm } from '@/components/AuthForm';
 import { PanoramaBackground } from '@/components/PanoramaBackground';
 import { HomeBgm } from '@/components/HomeBgm';
 import { OnlineShopSection } from '@/components/OnlineShopSection';
+import {
+  RpgCrestIcon,
+  RpgCrystalShopIcon,
+  RpgGrimoireIcon,
+  RpgRanchIcon,
+  RpgSwordShieldIcon,
+} from '@/components/RpgIcons';
 import { setAudioVolume, useAudioVolumes } from '@/lib/audioSettings';
-import { AVATAR_COLORS, AVATAR_EMOJIS, resolveAvatar } from '@/lib/avatar';
+import {
+  resizeAvatarImageFile,
+  resolveAvatar,
+  resolveAvatarImage,
+} from '@/lib/avatar';
 import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
 import { RanchMonster } from '@/types';
 
@@ -126,6 +141,7 @@ function HomePageContent() {
     buyHelperItem,
     monsters,
     soundEnabled,
+    toggleSound,
   } = useAppStore();
 
   const today = useMemo(() => {
@@ -235,13 +251,39 @@ function HomePageContent() {
   // 設定画面：アイコン、名前変更（入力中の値）とログアウト
   const audioVolumes = useAudioVolumes();
   const avatar = resolveAvatar(profile.avatarEmoji, profile.avatarColor);
+  const avatarImage = resolveAvatarImage(profile.avatarImage);
+  const avatarFileInputRef = useRef<HTMLInputElement>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarMessage, setAvatarMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [settingsName, setSettingsName] = useState(profile.nickname);
   const [settingsNameMessage, setSettingsNameMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const openSettings = () => {
     playSfx('click', soundEnabled);
     setSettingsName(profile.nickname);
     setSettingsNameMessage(null);
+    setAvatarMessage(null);
     setActiveModal('settings');
+  };
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAvatarBusy(true);
+    setAvatarMessage(null);
+    try {
+      const dataUrl = await resizeAvatarImageFile(file);
+      updateAvatar(avatar.emoji, avatar.color.id, dataUrl);
+      playSfx('correct', soundEnabled);
+      setAvatarMessage({ ok: true, text: 'アイコン画像を変更しました。' });
+    } catch (err) {
+      playSfx('wrong', soundEnabled);
+      setAvatarMessage({
+        ok: false,
+        text: err instanceof Error ? err.message : '画像を設定できませんでした。',
+      });
+    } finally {
+      setAvatarBusy(false);
+    }
   };
   const handleSettingsSaveName = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -301,7 +343,7 @@ function HomePageContent() {
     playSfx('click', soundEnabled);
   };
   return (
-    <div className="relative flex min-h-[calc(100vh-58px)] flex-col justify-between overflow-hidden lg:h-[calc(100vh-58px)] lg:overflow-hidden">
+    <div className="relative flex min-h-screen flex-col justify-between overflow-hidden lg:h-screen lg:overflow-hidden">
       {/* 右から左へゆっくり流れる背景 */}
       <PanoramaBackground />
       {/* ホーム画面の BGM（音OFFのときは鳴らさない） */}
@@ -316,13 +358,19 @@ function HomePageContent() {
         {/* 左上：木枠プレイヤー情報 ＋ えんじ垂れ幕戦績 */}
         <div className="space-y-1.5">
           <div className="rpg-wood-panel flex items-center gap-2.5 px-3.5 py-2 text-amber-50">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#f0c96d] text-xl shadow-[0_2px_0_#1c0f05]"
-              style={{ backgroundImage: `linear-gradient(to bottom, ${avatar.color.from}, ${avatar.color.to})` }}
-              aria-label="プレイヤーアイコン"
-            >
-              {avatar.emoji}
-            </div>
+            {avatarImage ? (
+              <div
+                className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#f0c96d] shadow-[0_2px_0_#1c0f05]"
+                aria-label="プレイヤーアイコン"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={avatarImage} alt="" className="h-full w-full object-cover" />
+              </div>
+            ) : (
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center" aria-label="プレイヤーアイコン">
+                <RpgCrestIcon className="h-12 w-12" />
+              </div>
+            )}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-200/85">
                 <span className="rounded border border-[#a88240] bg-[#2a170a] px-1.5 py-0.5">
@@ -451,8 +499,9 @@ function HomePageContent() {
                               <span className="text-sm font-black text-[#8f1d1d]">日！</span>
                             </>
                           ) : daysLeft === 0 ? (
-                            <span className="text-2xl font-black text-rose-700">
-                              🔥 本日 試験当日！
+                            <span className="inline-flex items-center gap-1.5 text-2xl font-black text-rose-700">
+                              <Flame className="h-6 w-6 text-rose-600" />
+                              本日 試験当日！
                             </span>
                           ) : (
                             <span className="text-lg font-black text-slate-600">
@@ -549,12 +598,18 @@ function HomePageContent() {
                       <span
                         className={`mt-0.5 flex h-6 w-6 items-center justify-center rounded-full text-xs ${
                           day.achieved
-                            ? 'border border-[#b37517] bg-gradient-to-b from-yellow-200 to-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.7)]'
+                            ? 'border border-[#b37517] bg-gradient-to-b from-yellow-200 to-amber-400 text-[#4a2c14] shadow-[0_0_8px_rgba(245,158,11,0.7)]'
                             : 'border border-dashed border-[#a88240] bg-white/60 text-[10px] text-[#a88240]'
                         }`}
                         title={day.achieved ? '学習達成！' : '未記録'}
                       >
-                        {day.isToday ? '🐉' : day.achieved ? '🔥' : '・'}
+                        {day.isToday ? (
+                          <Star className="h-3.5 w-3.5 fill-amber-700 text-amber-800" />
+                        ) : day.achieved ? (
+                          <Check className="h-3.5 w-3.5 stroke-[3] text-[#4a2c14]" />
+                        ) : (
+                          '・'
+                        )}
                       </span>
                     </div>
                   ))}
@@ -577,7 +632,7 @@ function HomePageContent() {
                 {monsters.length === 0 ? (
                   <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#c5a467] bg-white/80 px-3 py-4 text-center">
                     <p className="text-xs font-black text-[#3a210d]">
-                      🌱 まだ討伐・浄化した科目モンスターがいません
+                      まだ討伐・浄化した科目モンスターがいません
                     </p>
                     <p className="text-[11px] font-bold text-[#694322]">
                       講義資料（PDF / PPTX / PNG）から単位ボスを倒すと、科目ごとの記憶定着度がここに記録されます！
@@ -617,13 +672,13 @@ function HomePageContent() {
                                 {m.lectureTitle || m.name}
                               </span>
                               {m.state === 'rampage' && (
-                                <span className="shrink-0 rounded bg-rose-600 px-1 py-0.5 text-[9px] font-black text-white">
-                                  🔥暴走
+                                <span className="shrink-0 rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-black text-white">
+                                  暴走
                                 </span>
                               )}
                               {m.state === 'gone' && (
-                                <span className="shrink-0 rounded bg-slate-600 px-1 py-0.5 text-[9px] font-black text-white">
-                                  👻脱走
+                                <span className="shrink-0 rounded bg-slate-600 px-1.5 py-0.5 text-[9px] font-black text-white">
+                                  脱走
                                 </span>
                               )}
                             </div>
@@ -666,8 +721,8 @@ function HomePageContent() {
             }}
             className="flex flex-col items-center gap-1 group"
           >
-            <div className="rpg-medallion flex h-12 w-12 items-center justify-center text-amber-200 sm:h-14 sm:w-14">
-              <Backpack className="h-6 w-6" />
+            <div className="rpg-medallion flex h-12 w-12 items-center justify-center p-1 sm:h-14 sm:w-14">
+              <RpgCrystalShopIcon className="h-9 w-9 sm:h-11 sm:w-11" />
             </div>
             <span className="rounded-md border border-[#d4a64a] bg-[#2a170a]/90 px-2 py-0.5 text-[11px] font-black text-amber-100">
               交換所
@@ -679,8 +734,8 @@ function HomePageContent() {
             onClick={() => playSfx('click', soundEnabled)}
             className="flex flex-col items-center gap-1 group"
           >
-            <div className="rpg-medallion flex h-12 w-12 items-center justify-center text-amber-300 sm:h-14 sm:w-14">
-              <BookOpen className="h-6 w-6" />
+            <div className="rpg-medallion flex h-12 w-12 items-center justify-center p-1 sm:h-14 sm:w-14">
+              <RpgGrimoireIcon className="h-9 w-9 sm:h-11 sm:w-11" />
             </div>
             <span className="rounded-md border border-[#d4a64a] bg-[#2a170a]/90 px-2 py-0.5 text-[11px] font-black text-amber-100">
               ボス図鑑
@@ -693,9 +748,9 @@ function HomePageContent() {
         <Link
           href="/raid"
           onClick={() => playSfx('click', soundEnabled)}
-          className="rpg-btn-crimson order-last col-span-2 flex items-center gap-3 justify-self-center px-10 py-4 text-xl font-black sm:order-none sm:col-span-1 sm:px-12 sm:text-2xl"
+          className="rpg-btn-crimson order-last col-span-2 flex items-center gap-3 justify-self-center px-10 py-3 text-xl font-black sm:order-none sm:col-span-1 sm:px-12 sm:text-2xl"
         >
-          <Swords className="h-7 w-7 text-amber-200" />
+          <RpgSwordShieldIcon className="h-10 w-10 shrink-0" />
           <span>レイド出撃</span>
         </Link>
 
@@ -703,9 +758,9 @@ function HomePageContent() {
         <Link
           href="/ranch"
           onClick={() => playSfx('click', soundEnabled)}
-          className="rpg-btn-forest flex items-center gap-2.5 justify-self-end px-6 py-3 text-base font-black"
+          className="rpg-btn-forest flex items-center gap-2.5 justify-self-end px-6 py-2.5 text-base font-black"
         >
-          <Sparkles className="h-5 w-5 text-amber-200" />
+          <RpgRanchIcon className="h-9 w-9 shrink-0" />
           <span>ボス牧場</span>
         </Link>
       </div>
@@ -756,7 +811,7 @@ function HomePageContent() {
                             className="h-12 w-12 object-contain drop-shadow-[0_2px_2px_rgb(0_0_0/25%)]"
                           />
                         ) : (
-                          <span className="text-2xl">{item.icon}</span>
+                          <Sparkles className="h-8 w-8 text-amber-600" />
                         )}
                         <span className="rounded border border-[#7c4d21] bg-amber-100 px-2 py-0.5 text-[11px] font-black">
                           所持 {item.owned}
@@ -841,10 +896,31 @@ function HomePageContent() {
 
               {/* 音量 */}
               <section className="space-y-3">
-                <h3 className="text-sm font-black text-[#8f1d1d]">音量</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-[#8f1d1d]">音量</h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleSound();
+                      playSfx('click', !soundEnabled);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border-2 px-2.5 py-1 text-xs font-black transition-colors ${
+                      soundEnabled
+                        ? 'border-[#4a2c14] bg-sky-200 text-[#1e293b]'
+                        : 'border-[#7c5c2d] bg-[#e6ce99] text-[#5c3a21]'
+                    }`}
+                  >
+                    {soundEnabled ? (
+                      <Volume2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <VolumeX className="h-3.5 w-3.5" />
+                    )}
+                    <span>{soundEnabled ? 'サウンド ON' : 'サウンド OFF'}</span>
+                  </button>
+                </div>
                 {!soundEnabled && (
                   <p className="text-[11px] font-bold text-[#694322]">
-                    いまは「音OFF」です。画面上の「音ON」を押すと鳴ります。
+                    いまは消音中です。上の「サウンド OFF」を押すと音が出ます。
                   </p>
                 )}
                 {([
@@ -873,55 +949,79 @@ function HomePageContent() {
                 ))}
               </section>
 
-              {/* アイコン（選んだらすぐ反映） */}
-              <section className="space-y-2 border-t-2 border-[#c5a467] pt-3">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-black text-[#8f1d1d]">アイコン</h3>
-                  <span
-                    className="ml-auto flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#4a2c14] text-lg"
-                    style={{ backgroundImage: `linear-gradient(to bottom, ${avatar.color.from}, ${avatar.color.to})` }}
-                    aria-hidden="true"
-                  >
-                    {avatar.emoji}
-                  </span>
-                </div>
-                <div className="grid grid-cols-6 gap-1.5" role="group" aria-label="アイコンの絵文字">
-                  {AVATAR_EMOJIS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      aria-pressed={avatar.emoji === emoji}
-                      aria-label={`絵文字 ${emoji}`}
-                      onClick={() => {
-                        playSfx('click', soundEnabled);
-                        updateAvatar(emoji, avatar.color.id);
-                      }}
-                      className={`flex aspect-square items-center justify-center rounded-lg border-2 text-xl transition-transform hover:-translate-y-0.5 ${
-                        avatar.emoji === emoji ? 'border-[#b45309] bg-amber-200' : 'border-[#c5a467] bg-white'
-                      }`}
+              {/* アイコン（カスタム画像設定＋初期 R 紋章） */}
+              <section className="space-y-2.5 border-t-2 border-[#c5a467] pt-3">
+                <div className="flex items-center gap-3">
+                  <div>
+                    <h3 className="text-sm font-black text-[#8f1d1d]">アイコン</h3>
+                    <p className="text-[11px] font-bold text-[#694322]">
+                      初期アイコンは「R」紋章です。好きな画像を設定できます。
+                    </p>
+                  </div>
+                  {avatarImage ? (
+                    <span
+                      className="ml-auto flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#4a2c14] shadow-sm"
+                      aria-hidden="true"
                     >
-                      {emoji}
-                    </button>
-                  ))}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={avatarImage} alt="" className="h-full w-full object-cover" />
+                    </span>
+                  ) : (
+                    <span
+                      className="ml-auto flex h-12 w-12 shrink-0 items-center justify-center"
+                      aria-hidden="true"
+                    >
+                      <RpgCrestIcon className="h-12 w-12" />
+                    </span>
+                  )}
                 </div>
-                <div className="flex gap-2" role="group" aria-label="アイコンの背景色">
-                  {AVATAR_COLORS.map((color) => (
+
+                <input
+                  ref={avatarFileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => void handleAvatarFileChange(e)}
+                />
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={avatarBusy}
+                    onClick={() => {
+                      playSfx('click', soundEnabled);
+                      avatarFileInputRef.current?.click();
+                    }}
+                    className="rpg-btn-gold inline-flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-xs font-black disabled:opacity-60"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {avatarBusy ? '読み込み中...' : '自分の画像を選ぶ'}
+                  </button>
+                  {avatarImage && (
                     <button
-                      key={color.id}
                       type="button"
-                      aria-pressed={avatar.color.id === color.id}
-                      aria-label={`背景色 ${color.id}`}
+                      disabled={avatarBusy}
                       onClick={() => {
                         playSfx('click', soundEnabled);
-                        updateAvatar(avatar.emoji, color.id);
+                        updateAvatar(avatar.emoji, avatar.color.id, null);
+                        setAvatarMessage({ ok: true, text: '初期Rアイコンに戻しました。' });
                       }}
-                      className={`h-8 flex-1 rounded-lg border-2 ${
-                        avatar.color.id === color.id ? 'border-[#2d1807] ring-2 ring-[#b45309]' : 'border-[#c5a467]'
-                      }`}
-                      style={{ backgroundImage: `linear-gradient(to bottom, ${color.from}, ${color.to})` }}
-                    />
-                  ))}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border-2 border-[#7c4d21] bg-white px-3 py-2 text-xs font-black text-[#4a2c14] hover:bg-amber-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      初期Rに戻す
+                    </button>
+                  )}
                 </div>
+
+                {avatarMessage && (
+                  <p
+                    role={avatarMessage.ok ? 'status' : 'alert'}
+                    className={`text-xs font-bold ${avatarMessage.ok ? 'text-emerald-800' : 'text-rose-700'}`}
+                  >
+                    {avatarMessage.text}
+                  </p>
+                )}
               </section>
 
               {/* 名前変更 */}
@@ -1081,7 +1181,10 @@ function HomePageContent() {
                               {exam.subject}
                             </div>
                             <div className="mt-0.5 flex items-center gap-2 text-[11px] font-bold text-[#694322]">
-                              <span>🗓️ {formatDisplayDate(exam.date)}</span>
+                              <span className="inline-flex items-center gap-1">
+                                <CalendarDays className="h-3 w-3 text-[#7c4d21]" />
+                                {formatDisplayDate(exam.date)}
+                              </span>
                               <span className="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-black text-[#5c3a21]">
                                 {dLeft > 0
                                   ? `あと ${dLeft} 日`

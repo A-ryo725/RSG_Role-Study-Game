@@ -28,7 +28,7 @@ export default function RootLayout({
         <AppProvider>
           <AuthGate>
             <Navbar />
-            <main className="min-h-[calc(100vh-58px)]">{children}</main>
+            <main className="min-h-screen">{children}</main>
           </AuthGate>
         </AppProvider>
       </body>

@@ -24,7 +24,7 @@ export const BOSS_THEMES: Record<BossStyle, BossTheme> = {
   dragon: {
     id: 'dragon',
     subjectLabel: 'データベース',
-    attributeLabel: '🔥 炎属性',
+    attributeLabel: '炎属性',
     bossName: '第三正規化ドラゴン',
     bossTitle: '落単の魔神',
     chibiName: 'せいきたん',
@@ -38,7 +38,7 @@ export const BOSS_THEMES: Record<BossStyle, BossTheme> = {
   golem: {
     id: 'golem',
     subjectLabel: 'アルゴリズム',
-    attributeLabel: '💎 岩・結晶属性',
+    attributeLabel: '岩・結晶属性',
     bossName: '暴走計算量・鉄壁ゴーレム',
     bossTitle: 'O(N²) の守護者',
     chibiName: 'あるごくん',
@@ -52,7 +52,7 @@ export const BOSS_THEMES: Record<BossStyle, BossTheme> = {
   ghost: {
     id: 'ghost',
     subjectLabel: '組込みシステム',
-    attributeLabel: '👻 闇・幻影属性',
+    attributeLabel: '闇・幻影属性',
     bossName: '虚無割り込み・ファントム',
     bossTitle: 'タイマ暴走の亡霊',
     chibiName: 'わりこみん',
@@ -66,7 +66,7 @@ export const BOSS_THEMES: Record<BossStyle, BossTheme> = {
   slime: {
     id: 'slime',
     subjectLabel: 'オペレーティングシステム',
-    attributeLabel: '💧 水・魔導属性',
+    attributeLabel: '水・魔導属性',
     bossName: '仮想記憶・大魔導スライム',
     bossTitle: 'スラッシングの魔物',
     chibiName: 'かそうちゃん',
