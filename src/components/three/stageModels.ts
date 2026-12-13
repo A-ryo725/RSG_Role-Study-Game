@@ -31,8 +31,7 @@ const dir = '/models/stage';
 
 /**
  * ボスごとのステージ。どのモデルも Y が上。
- * スライムの石碑（stage_slime_prop_web）は横（+X）を向いているので回して奥に置き、
- * 水たまりの岩（stage_slime_back_web）を床の飾りに使う。
+ * スライムの石碑（stage_slime_back_web）は横（+X）を向いているので回して正面に向ける。
  */
 export const STAGE_THEMES: Record<BossStyle, StageTheme> = {
   dragon: {
@@ -61,9 +60,9 @@ export const STAGE_THEMES: Record<BossStyle, StageTheme> = {
   },
   slime: {
     pillar: { url: `${dir}/stage_slime_pillar_web.glb`, height: 3.4, lift: 0 },
-    prop: { url: `${dir}/stage_slime_back_web.glb`, height: 0.6, lift: 0 },
+    prop: { url: `${dir}/stage_slime_prop_web.glb`, height: 0.6, lift: 0 },
     back: {
-      url: `${dir}/stage_slime_prop_web.glb`,
+      url: `${dir}/stage_slime_back_web.glb`,
       height: 3.6,
       lift: 0,
       rotationY: -Math.PI / 2,

@@ -34,6 +34,6 @@
 | 床の飾り | `stage_<ボス>_prop_web.glb` | 敵の左右に2個 |
 | 奥の背景物 | `stage_<ボス>_back_web.glb` | 敵の後ろ |
 
-- スライムだけ、石碑（`stage_slime_prop_web.glb`）を奥の背景物に、水たまりの岩（`stage_slime_back_web.glb`）を床の飾りに使っています。石碑は横を向いているので `rotationY` で回しています。
+- スライムの石碑（`stage_slime_back_web.glb`）は横を向いているので `rotationY` で回しています。
 - 置く位置は `stageModels.ts` の `STAGE_PILLAR_PLACEMENTS` / `STAGE_PROP_PLACEMENTS` / `STAGE_BACK_PLACEMENT` です。敵が立つ中央（原点のまわり）は空けてください。
 - 柱が読み込めないときは石柱＋松明の簡易モデル、飾りと背景物は出しません。
