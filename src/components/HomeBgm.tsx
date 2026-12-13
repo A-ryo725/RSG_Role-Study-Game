@@ -4,20 +4,33 @@ import { useEffect, useRef } from 'react';
 import { loopPointsToSeconds } from '@/lib/bgmLoop';
 import { useAudioVolumes } from '@/lib/audioSettings';
 
+// Ogg を再生できない古い Safari 向けに、どの曲も AAC（m4a）も用意している
+
+/** ループ再生する BGM の曲 */
+interface BgmTrack {
+  sources: string[];
+  /** 曲に付いていたループ位置（単位はサンプル数）。ないときは曲全体を繰り返す */
+  loop?: { startSample: number; lengthSample: number; sampleRate: number };
+}
+
 // 曲：「道なりに」 制作：音楽の卵（http://ontama-m.com/）
-// Ogg を再生できない古い Safari 向けに AAC（m4a）も用意している
-const BGM_SOURCES = ['/audio/bgm-home-michinarini.ogg', '/audio/bgm-home-michinarini.m4a'];
-// 曲に付いていたループ位置（単位はサンプル数・44100Hz）。前奏のあと、この区間を途切れずに繰り返す
-const LOOP_START_SAMPLE = 1253805;
-const LOOP_LENGTH_SAMPLE = 3072599;
-const LOOP_SAMPLE_RATE = 44100;
+// 前奏のあと、ループ位置の区間を途切れずに繰り返す
+const HOME_TRACK: BgmTrack = {
+  sources: ['/audio/bgm-home-michinarini.ogg', '/audio/bgm-home-michinarini.m4a'],
+  loop: { startSample: 1253805, lengthSample: 3072599, sampleRate: 44100 },
+};
+
+// 曲：「農場開拓するよ♪」（ボス牧場）。末尾の無音は切ってあるので曲全体をそのまま繰り返す
+const RANCH_TRACK: BgmTrack = {
+  sources: ['/audio/bgm-ranch-noujou.ogg', '/audio/bgm-ranch-noujou.m4a'],
+};
 // 設定の「BGMの大きさ」100 のときの音量（0〜1）。既定の 50 で 0.25 になる
 export const HOME_BGM_MAX_GAIN = 0.5;
 // 鳴らし始め・止めるときのフェード時間
 const BGM_FADE_SEC = 0.6;
 
-async function loadBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
-  for (const src of BGM_SOURCES) {
+async function loadBuffer(ctx: AudioContext, sources: string[]): Promise<AudioBuffer | null> {
+  for (const src of sources) {
     try {
       const res = await fetch(src);
       if (!res.ok) continue;
@@ -29,12 +42,22 @@ async function loadBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
   return null;
 }
 
-/**
- * ホーム画面の BGM。画面にいる間だけループ再生する。
- * ブラウザは操作前の自動再生を止めることがあるので、そのときは最初のクリック・キー操作で鳴らし始める。
- * 音OFF（soundEnabled=false）のときは鳴らさない。
- */
+/** ホーム画面（とレイド出撃準備画面）の BGM */
 export function HomeBgm({ enabled }: { enabled: boolean }) {
+  return <LoopBgm track={HOME_TRACK} enabled={enabled} />;
+}
+
+/** ボス牧場の BGM */
+export function RanchBgm({ enabled }: { enabled: boolean }) {
+  return <LoopBgm track={RANCH_TRACK} enabled={enabled} />;
+}
+
+/**
+ * BGM をループ再生する。置かれている間だけ鳴らす。
+ * ブラウザは操作前の自動再生を止めることがあるので、そのときは最初のクリック・キー操作で鳴らし始める。
+ * 音OFF（enabled=false）のときは鳴らさない。
+ */
+function LoopBgm({ track, enabled }: { track: BgmTrack; enabled: boolean }) {
   const ctxRef = useRef<AudioContext | null>(null);
   const gainRef = useRef<GainNode | null>(null);
   const enabledRef = useRef(enabled);
@@ -74,14 +97,20 @@ export function HomeBgm({ enabled }: { enabled: boolean }) {
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
 
-    loadBuffer(ctx).then((buffer) => {
+    loadBuffer(ctx, track.sources).then((buffer) => {
       if (disposed || !buffer) return;
-      const { loopStart, loopEnd } = loopPointsToSeconds(LOOP_START_SAMPLE, LOOP_LENGTH_SAMPLE, LOOP_SAMPLE_RATE);
       source = ctx.createBufferSource();
       source.buffer = buffer;
       source.loop = true;
-      source.loopStart = loopStart;
-      source.loopEnd = Math.min(loopEnd, buffer.duration);
+      if (track.loop) {
+        const { loopStart, loopEnd } = loopPointsToSeconds(
+          track.loop.startSample,
+          track.loop.lengthSample,
+          track.loop.sampleRate
+        );
+        source.loopStart = loopStart;
+        source.loopEnd = Math.min(loopEnd, buffer.duration);
+      }
       source.connect(gain);
       source.start();
       if (enabledRef.current) {
@@ -105,7 +134,7 @@ export function HomeBgm({ enabled }: { enabled: boolean }) {
       ctxRef.current = null;
       gainRef.current = null;
     };
-  }, []);
+  }, [track]);
 
   // 音ON/OFF の切り替え・BGM の大きさの変更
   useEffect(() => {
