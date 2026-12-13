@@ -13,31 +13,31 @@ import {
 const normal = BATTLE_PLANS.normal;
 
 test('createInitialEnemy', () => {
-  assert.deepEqual(createInitialEnemy(normal), { kind: 'mob', floor: 1, hp: 2, maxHp: 2 });
+  assert.deepEqual(createInitialEnemy(normal), { kind: 'mob', floor: 1, hp: 3, maxHp: 3 });
 });
 
-test('mob with hp 2 loses 1 hp', () => {
+test('mob with hp 3 loses 1 hp', () => {
   const r = applyHitToEnemy(createInitialEnemy(normal), normal);
-  assert.deepEqual(r.enemy, { kind: 'mob', floor: 1, hp: 1, maxHp: 2 });
+  assert.deepEqual(r.enemy, { kind: 'mob', floor: 1, hp: 2, maxHp: 3 });
   assert.equal(r.mobDefeated, false);
   assert.equal(r.bossDefeated, false);
 });
 
 test('defeating floor 1 mob moves to floor 2', () => {
-  const r = applyHitToEnemy({ kind: 'mob', floor: 1, hp: 1, maxHp: 2 }, normal);
-  assert.deepEqual(r.enemy, { kind: 'mob', floor: 2, hp: 2, maxHp: 2 });
+  const r = applyHitToEnemy({ kind: 'mob', floor: 1, hp: 1, maxHp: 3 }, normal);
+  assert.deepEqual(r.enemy, { kind: 'mob', floor: 2, hp: 3, maxHp: 3 });
   assert.equal(r.mobDefeated, true);
   assert.equal(r.bossDefeated, false);
 });
 
 test('defeating last mob spawns boss', () => {
-  const r = applyHitToEnemy({ kind: 'mob', floor: 3, hp: 1, maxHp: 2 }, normal);
-  assert.deepEqual(r.enemy, { kind: 'boss', floor: 4, hp: 4, maxHp: 4 });
+  const r = applyHitToEnemy({ kind: 'mob', floor: 2, hp: 1, maxHp: 3 }, normal);
+  assert.deepEqual(r.enemy, { kind: 'boss', floor: 3, hp: 4, maxHp: 4 });
   assert.equal(r.mobDefeated, true);
 });
 
 test('defeating boss', () => {
-  const r = applyHitToEnemy({ kind: 'boss', floor: 4, hp: 1, maxHp: 4 }, normal);
+  const r = applyHitToEnemy({ kind: 'boss', floor: 3, hp: 1, maxHp: 4 }, normal);
   assert.equal(r.bossDefeated, true);
   assert.equal(r.mobDefeated, false);
   assert.equal(r.enemy.hp, 0);
@@ -65,11 +65,13 @@ test('出題数は難易度別に 5 / 10 / 15 問', () => {
 
 test('mob count is derived from main question count', () => {
   assert.equal(BATTLE_PLANS.easy.mobCount, 2);
-  assert.equal(BATTLE_PLANS.normal.mobCount, 3);
-  assert.equal(BATTLE_PLANS.hard.mobCount, 4);
-  assert.equal(BATTLE_PLANS.hard.lastMobHp, 1);
-  assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 3), 3);
-  assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 4), 1);
+  assert.equal(BATTLE_PLANS.normal.mobCount, 2);
+  assert.equal(BATTLE_PLANS.hard.mobCount, 2);
+  assert.equal(BATTLE_PLANS.easy.lastMobHp, 1);
+  assert.equal(BATTLE_PLANS.normal.lastMobHp, 3);
+  assert.equal(BATTLE_PLANS.hard.lastMobHp, 5);
+  assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 1), 5);
+  assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 2), 5);
 });
 
 test('all-hit run ends exactly at main question count', () => {

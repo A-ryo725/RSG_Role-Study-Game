@@ -15,11 +15,13 @@ import { useParams } from 'next/navigation';
 import {
   ArrowLeft,
   Box,
+  CheckCircle2,
   Flame,
   Heart,
   Lightbulb,
   Scissors,
   RotateCw,
+  ScrollText,
   Shield,
   Smartphone,
   Sparkles,
@@ -37,6 +39,7 @@ import {
   applyHitToEnemy,
   createInitialEnemy,
 } from '@/lib/battle/progress';
+import { resolveMobForFloor } from '@/lib/battle/enemyRoster';
 import { pickNextQuestion, updateMissedQueue } from '@/lib/battle/questionQueue';
 import {
   getAdvanceDeadlineMs,
@@ -52,13 +55,14 @@ import {
 import { BattleMotion, Difficulty, PlayerState, QuizQuestion, RaidRoom } from '@/types';
 import { DelayedHpBar } from '@/components/battle/DelayedHpBar';
 import { PlayerCard } from '@/components/battle/PlayerCard';
+import { OnlineBattleRoom } from '@/components/battle/OnlineBattleRoom';
 import { SlashEffect } from '@/components/battle/SlashEffect';
 import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/enemyStageLayout';
 import { computeRevealSpace } from '@/components/battle/revealSpace';
 import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS } from '@/components/three/defeatTiming';
 import { pickMobModel } from '@/components/three/bossModels';
 import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
-import { resolveAvatar } from '@/lib/avatar';
+import { resolveAvatar, resolveAvatarImage } from '@/lib/avatar';
 
 const BattleDungeonScene = dynamic(
   () =>
@@ -76,16 +80,14 @@ const BattleDungeonScene = dynamic(
 );
 
 const ELEMENT_STYLES = [
-  { bg: 'bg-rose-500', hover: 'hover:bg-rose-400', label: 'A', badge: '🔥' },
-  { bg: 'bg-sky-500', hover: 'hover:bg-sky-400', label: 'B', badge: '💧' },
-  { bg: 'bg-emerald-500', hover: 'hover:bg-emerald-400', label: 'C', badge: '🌿' },
-  { bg: 'bg-amber-400 text-slate-900', hover: 'hover:bg-amber-300', label: 'D', badge: '⚡' },
+  { bg: 'bg-rose-500', hover: 'hover:bg-rose-400', label: 'A' },
+  { bg: 'bg-sky-500', hover: 'hover:bg-sky-400', label: 'B' },
+  { bg: 'bg-emerald-500', hover: 'hover:bg-emerald-400', label: 'C' },
+  { bg: 'bg-amber-400 text-slate-900', hover: 'hover:bg-amber-300', label: 'D' },
 ];
 
-const QUICK_STAMPS = ['👍 ナイス!', '🔥 いくぞ!', '🙏 どんまい!', '🙌 ありがとう!'];
-
-// 1画面レイアウト用：ナビバー高さの初期値（実測できない間のフォールバック）
-const DEFAULT_NAV_HEIGHT_PX = 58;
+// 1画面レイアウト用：固定ホームボタンの横に配置するため上部バー高さの初期値は 0
+const DEFAULT_NAV_HEIGHT_PX = 0;
 
 // 解答解説の表示後は「次へ」の条件（全員押した／最初の1人から10秒／30秒）で進む
 // 進む条件を判定する間隔
@@ -235,9 +237,11 @@ export default function BattleRoomPage() {
     [getRoomById, roomId]
   );
 
+  if (/^[a-f0-9]{32}$/.test(roomId)) return <OnlineBattleRoom roomId={roomId} />;
+
   if (!room || room.questions.length === 0) {
     return (
-      <div className="relative flex min-h-[calc(100vh-58px)] items-center justify-center overflow-hidden px-4 py-10">
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 pb-10 pt-14">
         <Image
           src="/images/bg-raid-gate.jpg"
           alt=""
@@ -250,8 +254,8 @@ export default function BattleRoomPage() {
         <div className="pointer-events-none absolute inset-0 bg-slate-950/65" />
         <div className="rpg-wood-panel relative z-10 w-full max-w-lg p-5">
           <div className="rpg-parchment space-y-4 p-6 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#5c3a21] bg-amber-100 text-3xl">
-              📜
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#5c3a21] bg-amber-100 text-[#5c3a21]">
+              <ScrollText className="h-8 w-8" />
             </div>
             <h1 className="text-xl font-black text-[#2d1807]">
               レイドルームが見つかりません
@@ -327,7 +331,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [motion, setMotion] = useState<BattleMotion>('idle');
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('3d');
   const [purifiedUi, setPurifiedUi] = useState(false);
-  const [cutInText, setCutInText] = useState<string | null>('⚔️ レイドバトル開始！');
+  const [cutInText, setCutInText] = useState<string | null>('レイドバトル開始！');
   // ボス出現時の赤い WARNING 帯（値は再生のたびに変わるキー。null で非表示）
   const [bossWarningKey, setBossWarningKey] = useState<number | null>(null);
   const [bossWarningFading, setBossWarningFading] = useState(false);
@@ -360,12 +364,14 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
   // 自分の札はホームの設定で選んだアイコンを使う
   const selfAvatar = resolveAvatar(profile.avatarEmoji, profile.avatarColor);
+  const selfAvatarImage = resolveAvatarImage(profile.avatarImage) ?? undefined;
   const [players, setPlayers] = useState<PlayerState[]>(() => [
     {
       id: profile.uid,
       name: profile.nickname,
-      avatarEmoji: selfAvatar.emoji,
+      avatarEmoji: 'crest',
       avatarColor: selfAvatar.color.to,
+      avatarImage: selfAvatarImage,
       isSelf: true,
       answeredIndex: null,
       answerTimeSec: null,
@@ -390,11 +396,14 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     return () => timers.forEach(clearTimeout);
   }, []);
 
-  // ナビバーの実高さ（スマホでは折り返して高くなる）を測り、バトル画面を残りの高さに収める
+  // ナビバーの実高さ（存在しない場合は 0）を測り、バトル画面を残りの高さに収める
   const [navHeight, setNavHeight] = useState<number>(DEFAULT_NAV_HEIGHT_PX);
   useEffect(() => {
     const header = document.querySelector('header');
-    if (!header) return;
+    if (!header) {
+      setNavHeight(0);
+      return;
+    }
     const update = () => setNavHeight(header.offsetHeight);
     update();
     const observer = new ResizeObserver(update);
@@ -926,21 +935,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     );
   };
 
-  // スタンプ送信
-  const handleSendStamp = (stamp: string) => {
-    playSfx('stamp', soundEnabled);
-    setPlayers((prev) =>
-      prev.map((p, idx) => {
-        if (p.isSelf) return { ...p, lastStamp: stamp };
-        if (idx === 1 && Math.random() > 0.4) return { ...p, lastStamp: '🔥 いくぞ!' };
-        return p;
-      })
-    );
-    setTimeout(() => {
-      setPlayers((prev) => prev.map((p) => ({ ...p, lastStamp: null })));
-    }, 2100);
-  };
-
   // お助けアイテム使用
   const handleUseHelper = (itemId: string) => {
     if (phase !== 'answering') return;
@@ -991,7 +985,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     const resultAssets = getBossAssetUrls(room.boss.style);
 
     return (
-      <div className="relative min-h-[calc(100vh-58px)] overflow-hidden px-4 py-6">
+      <div className="relative min-h-screen overflow-hidden px-4 pb-6 pt-14">
         <Image
           src={resultAssets.bgDungeon}
           alt=""
@@ -1018,8 +1012,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   </p>
                   <h1 className="text-2xl font-black sm:text-3xl">
                     {victory
-                      ? '⚔️ 単位防衛成功！ボス浄化完了！'
-                      : '💀 惜敗…再履修の危機！'}
+                      ? '単位防衛成功！ボス浄化完了！'
+                      : '惜敗…再履修の危機！'}
                   </h1>
                 </div>
                 <div className="flex h-20 w-20 flex-col items-center justify-center rounded-2xl border-[3px] border-[#f0c96d] bg-[#fbf1d8] text-[#2d1807] shadow-[0_4px_0_#1c0f05]">
@@ -1102,7 +1096,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                       {q.prompt}
                     </p>
                     <p className="mt-1 text-xs font-bold text-[#5c3a21]">
-                      💡 根拠: {q.evidence}
+                      根拠: {q.evidence}
                     </p>
                   </div>
                 ))}
@@ -1143,6 +1137,14 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const selfAnswered = players.find((p) => p.isSelf)?.answeredIndex !== null;
   const theme = BOSS_THEMES[room.boss.style];
   const assets = getBossAssetUrls(room.boss.style);
+  const currentMob = resolveMobForFloor(room.mobs, enemy.floor, {
+    name: room.mobName,
+    style: room.boss.style,
+    color: room.boss.color,
+    accentColor: room.boss.accentColor,
+  });
+  const currentMobAssets = getBossAssetUrls(currentMob.style);
+  const currentMobTheme = BOSS_THEMES[currentMob.style];
   // ゆるキャラはボス撃破のときだけ（雑魚撃破では出さない）
   const showChibi = motion === 'defeat' && purifiedUi && enemy.kind === 'boss';
   const mobFading = motion === 'defeat' && enemy.kind === 'mob';
@@ -1334,6 +1336,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               bossStyle={room.boss.style}
               bossColor={room.boss.color}
               accentColor={room.boss.accentColor}
+              mobColor={currentMob.color}
+              mobAccentColor={currentMob.accentColor}
               motion={motion}
             />
           ) : (
@@ -1369,12 +1373,26 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     }`}
                   >
                     <Image
-                      src={showChibi ? assets.chibi : assets.boss}
-                      alt={showChibi ? theme.chibiName : room.boss.name}
+                      src={
+                        showChibi
+                          ? assets.chibi
+                          : enemy.kind === 'mob'
+                          ? currentMobAssets.boss
+                          : assets.boss
+                      }
+                      alt={
+                        showChibi
+                          ? theme.chibiName
+                          : enemy.kind === 'mob'
+                          ? currentMob.name
+                          : room.boss.name
+                      }
                       width={240}
                       height={240}
                       priority
-                      className={`h-full w-auto object-contain ${theme.glowShadow}`}
+                      className={`h-full w-auto object-contain ${
+                        enemy.kind === 'mob' ? currentMobTheme.glowShadow : theme.glowShadow
+                      }`}
                     />
                   </div>
                 </div>
@@ -1442,8 +1460,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             />
           )}
 
-          {/* 上部HUD：左タグ・右タグを1行に並べ、縦位置をそろえる */}
-          <div className="absolute inset-x-2 top-2 flex items-center gap-2 sm:inset-x-3 sm:top-3 sm:gap-3">
+          {/* 上部HUD：左タグ・右タグを1行に並べ、縦位置をそろえる（左上の固定ホームボタンを避ける） */}
+          <div className="absolute inset-x-2 top-2 flex items-center gap-2 pl-[6.25rem] sm:inset-x-3 sm:top-3 sm:gap-3 sm:pl-24">
             {/* 左：BATTLE 進行タグ */}
             <div
               data-hud-left
@@ -1476,7 +1494,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 title="軽量2.5D表示と3Dダンジョン表示を切り替え"
               >
                 <Box className="h-3.5 w-3.5" />
-                {renderMode === 'ui' ? '🎨 軽量UI' : '🧊 3D表示'}
+                {renderMode === 'ui' ? '軽量2D' : '3D表示'}
               </button>
             </div>
           </div>
@@ -1604,29 +1622,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 {helperItems.map((item) => renderHelperItem(item, 'compact'))}
               </div>
               {shieldActive && (
-                <span className="rounded-lg border-2 border-slate-900 bg-sky-300 px-2 py-0.5 text-[11px] font-black text-slate-900">
-                  🛡️<span className="hidden sm:inline"> バリア展開中</span>
+                <span className="inline-flex items-center gap-1 rounded-lg border-2 border-slate-900 bg-sky-300 px-2 py-0.5 text-[11px] font-black text-slate-900">
+                  <Shield className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">バリア展開中</span>
                 </span>
               )}
-              {/* クイックスタンプ3種（アイテムの右） */}
-              <div className="flex items-center gap-1 sm:ml-1 sm:gap-1.5 pl:ml-0 pl:gap-1">
-                {QUICK_STAMPS.map((stamp) => (
-                  <button
-                    key={stamp}
-                    type="button"
-                    onClick={() => handleSendStamp(stamp)}
-                    title={stamp}
-                    className="rpg-btn-gold px-0.5 py-0.5 text-[11px] font-black sm:px-2.5 pl:px-1.5 pl:py-0 pl:text-[10px]"
-                  >
-                    <span className="sm:hidden">{stamp.split(' ')[0]}</span>
-                    {/* 幅が狭いスマホ横画面は絵文字を省き、文字だけにして4つ並べる */}
-                    <span className="hidden whitespace-nowrap sm:inline">
-                      <span className="[@media(orientation:landscape)_and_(max-height:540px)_and_(max-width:759px)]:hidden">{stamp.split(' ')[0]} </span>
-                      {stamp.split(' ').slice(1).join(' ')}
-                    </span>
-                  </button>
-                ))}
-              </div>
             </BattleTimerBar>
           </div>
 
@@ -1634,8 +1634,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
             {/* ヒント表示 */}
             {activeHint && (
-              <div className="rounded-xl border-2 border-slate-900 bg-amber-200 px-3 py-1.5 text-xs font-black text-slate-900">
-                🔍 {activeHint}
+              <div className="flex items-center gap-1.5 rounded-xl border-2 border-slate-900 bg-amber-200 px-3 py-1.5 text-xs font-black text-slate-900">
+                <Lightbulb className="h-3.5 w-3.5 shrink-0 text-amber-800" />
+                <span>{activeHint}</span>
               </div>
             )}
 
@@ -1675,13 +1676,14 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                       className="min-w-0 flex-1 rounded-xl border-2 border-[#2d6a36] bg-emerald-100 px-2.5 py-1.5 text-[#14532d] sm:px-3 sm:py-2 pl:max-h-[3.5rem] pl:overflow-y-auto pl:px-2 pl:py-1"
                       {...(showRevealPanel ? { 'data-reveal-explanation': true } : {})}
                     >
-                      <p className="text-xs font-black leading-snug sm:text-sm pl:text-[11px] pl:leading-tight">
-                        ✅ 正解：{currentQuestion.choices[currentQuestion.correctIndex]}
+                      <p className="flex items-center gap-1 text-xs font-black leading-snug sm:text-sm pl:text-[11px] pl:leading-tight">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 pl:h-3.5 pl:w-3.5" />
+                        <span>正解：{currentQuestion.choices[currentQuestion.correctIndex]}</span>
                       </p>
                       {currentQuestion.evidence.trim() && (
                         <p className="mt-0.5 whitespace-pre-line break-words text-[11px] font-bold leading-snug text-[#1e3a24] sm:mt-1 sm:text-[13px] sm:leading-relaxed pl:mt-0 pl:text-[10px] pl:leading-tight">
                           <span className="font-black text-[#14532d]">
-                            💡 解説（p.{currentQuestion.pageNumber}）
+                            解説（p.{currentQuestion.pageNumber}）
                           </span>{' '}
                           {currentQuestion.evidence.trim()}
                         </p>

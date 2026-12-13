@@ -2,9 +2,10 @@ import 'server-only';
 import { getAdminServices } from './firebaseAdmin';
 import { consumeRoomQuota, createLobby, joinLobby } from './roomService';
 import { RoomError, type RoomAction, validateRoomId } from '../roomContracts';
+import { isSameRoomOrigin } from '../roomOrigin';
 import { answerTurn, advanceGame, assertDemoPreparationAllowed, prepareDemoQuiz, startGame, readyForNext } from './turnService';
 
-async function readSmallJson(request: Request): Promise<unknown> {
+export async function readSmallJson(request: Request): Promise<unknown> {
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
     throw new RoomError(415, 'JSON形式で送信してください。');
   }
@@ -29,8 +30,7 @@ async function readSmallJson(request: Request): Promise<unknown> {
 }
 
 export async function requireRoomUser(request: Request): Promise<string> {
-  const origin = request.headers.get('origin');
-  if (origin && origin !== new URL(request.url).origin) throw new RoomError(403, '許可されていない送信元です。');
+  if (!isSameRoomOrigin(request)) throw new RoomError(403, '許可されていない送信元です。');
   const token = request.headers.get('authorization')?.match(/^Bearer ([\w.-]{1,8192})$/)?.[1];
   if (!token) throw new RoomError(401, 'ログインしてから操作してください。');
   const { auth } = getAdminServices();

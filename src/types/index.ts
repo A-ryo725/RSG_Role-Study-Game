@@ -10,6 +10,14 @@ export interface RanchWordItem {
   line: string;
 }
 
+export interface MobInfo {
+  id: string;
+  name: string;
+  style: BossStyle;
+  color: string;
+  accentColor: string;
+}
+
 export interface BossInfo {
   name: string;
   title: string;
@@ -37,6 +45,7 @@ export interface PlayerState {
   name: string;
   avatarEmoji: string;
   avatarColor: string;
+  avatarImage?: string;
   isSelf: boolean;
   answeredIndex: number | null;
   answerTimeSec: number | null;
@@ -55,6 +64,7 @@ export interface RaidRoom {
   timeLimitSec: 10 | 15 | 20;
   boss: BossInfo;
   mobName: string;
+  mobs?: MobInfo[];
   questions: QuizQuestion[];
   createdAt: string;
 }
@@ -70,6 +80,8 @@ export interface UserProfile {
   avatarEmoji?: string;
   /** プレイヤーアイコンの背景色 id（未設定なら既定） */
   avatarColor?: string;
+  /** ユーザーが設定したカスタムアイコン画像（Data URL） */
+  avatarImage?: string;
 }
 
 export interface HelperItem {

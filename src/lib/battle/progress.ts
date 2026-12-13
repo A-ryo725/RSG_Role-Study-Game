@@ -22,8 +22,8 @@ export function buildBattlePlan(base: PlanBase): BattlePlan {
 
 export const BATTLE_PLANS: Record<Difficulty, BattlePlan> = {
   easy: buildBattlePlan({ mobHp: 1, bossHp: 3, mobStageQuestions: 5, bossStageQuestions: 3 }),
-  normal: buildBattlePlan({ mobHp: 2, bossHp: 4, mobStageQuestions: 10, bossStageQuestions: 4 }),
-  hard: buildBattlePlan({ mobHp: 3, bossHp: 5, mobStageQuestions: 15, bossStageQuestions: 5 }),
+  normal: buildBattlePlan({ mobHp: 3, bossHp: 4, mobStageQuestions: 10, bossStageQuestions: 4 }),
+  hard: buildBattlePlan({ mobHp: 5, bossHp: 5, mobStageQuestions: 15, bossStageQuestions: 5 }),
 };
 
 export function mobHpForFloor(plan: BattlePlan, floor: number): number {

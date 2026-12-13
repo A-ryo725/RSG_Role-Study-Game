@@ -7,6 +7,8 @@ import type { OnlineBattle } from '../roomContracts';
 import type { QuizQuestion } from '@/types';
 import { getAdvanceDeadlineMs, shouldAdvance } from '../battle/advance';
 import { updateMissedQueue } from '../battle/questionQueue';
+import { buildOnlineMonster, onlineMonsterId } from './onlineRanch';
+import type { RanchMonster } from '@/types';
 
 // サーバー内の問題型。正解・根拠を含むのでクライアントの型と分離する。
 interface PrivateQuestion {
@@ -29,7 +31,7 @@ export function assertDemoPreparationAllowed() {
   }
 }
 
-async function loadMemberRoom(tx: Transaction, uid: string, roomId: string) {
+export async function loadMemberRoom(tx: Transaction, uid: string, roomId: string) {
   const { db } = getAdminServices();
   const roomRef = db.doc(`rooms/${validateRoomId(roomId)}`);
   const [room, member] = await Promise.all([tx.get(roomRef), tx.get(roomRef.collection('members').doc(uid))]);
@@ -39,12 +41,13 @@ async function loadMemberRoom(tx: Transaction, uid: string, roomId: string) {
   return { roomRef, data };
 }
 
-function publicTurn(question: PrivateQuestion, index: number, now: Timestamp, timeLimitSec: number) {
+function publicTurn(question: PrivateQuestion, index: number, now: Timestamp, timeLimitSec: number, battle?: OnlineBattle | null) {
   // プロパティを明示して、correctIndexやevidenceの混入を防ぐ。
   return { index, status: 'answering', question: {
     id: question.id, prompt: question.prompt, choices: question.choices,
-    shortHint: question.shortHint, stage: question.stage,
-  }, startedAt: now, deadlineAt: Timestamp.fromMillis(now.toMillis() + timeLimitSec * 1000), answeredUids: [] };
+    shortHint: battle ? '' : question.shortHint, stage: question.stage,
+  }, startedAt: now, deadlineAt: Timestamp.fromMillis(now.toMillis() + timeLimitSec * 1000), answeredUids: [],
+    ...(battle ? { battleAtStart: { enemy: battle.enemy, teamHp: battle.teamHp } } : {}) };
 }
 
 function summarize(question: PrivateQuestion, uids: string[], answers: Map<string, DocumentData>): TurnResult {
@@ -96,7 +99,7 @@ export async function startGame(uid: string, roomId: string, raw: unknown) {
     const battle = data.battleVersion === 2 ? createOnlineBattle(data.difficulty, participantUids) : null;
     const first = battle ? questions.find(q => q.stage === 'mob') : questions[0];
     if (!first) throw new RoomError(409, '雑魚戦の問題を準備してください。');
-    tx.create(roomRef.collection('turns').doc('0'), publicTurn(first, 0, now, secret.data()!.timeLimitSec));
+    tx.create(roomRef.collection('turns').doc('0'), publicTurn(first, 0, now, secret.data()!.timeLimitSec, battle));
     if (battle) tx.update(secret.ref, { askedIds: [first.id], missedIds: [] });
     tx.update(roomRef, { status: 'answering', currentTurn: 0,
       participantUids, questionCount: questions.length, ...(battle ? { battle } : {}) });
@@ -119,7 +122,9 @@ async function loadTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentRefe
   const wallets = data.battle ? await Promise.all(uids.map(async uid => {
     const wallet = db.collection('onlineWallets').doc(uid);
     const receipt = wallet.collection('rewards').doc(roomRef.id);
-    return { uid, wallet, receipt, balance: (await tx.get(wallet)).data()?.points ?? 0, granted: (await tx.get(receipt)).exists };
+    const monster = db.doc(`onlineRanches/${uid}/monsters/${onlineMonsterId(data.lectureTitle)}`);
+    return { uid, wallet, receipt, monster, previousMonster: (await tx.get(monster)).data()?.monster as RanchMonster | undefined,
+      balance: (await tx.get(wallet)).data()?.points ?? 0, granted: (await tx.get(receipt)).exists };
   })) : [];
   return { ref, turn: turn.data()!, secret: secret.data()!, uids, answers: answerMap, wallets };
 }
@@ -129,19 +134,31 @@ function finishTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentReferenc
   const question = (data.battle ? state.secret.questions.find((q: PrivateQuestion) => q.id === state.turn.question.id)
     : state.secret.questions[state.turn.index]) as PrivateQuestion;
   const result = summarize(question, state.uids, state.answers);
-  const battle = data.battle ? settleOnlineBattle(data.battle, result, state.secret.timeLimitSec) : null;
+  const battle = data.battle ? settleOnlineBattle(data.battle, result, state.secret.timeLimitSec, state.turn.shieldActive === true) : null;
   const final = battle ? battle.outcome !== null : state.turn.index === state.secret.questions.length - 1;
   if (battle) {
     const missedIds = state.secret.missedIds ?? [];
     const missed = updateMissedQueue(missedIds, question.id, {
       missed: result.correctCount < result.totalCount, fromMissed: missedIds.includes(question.id) });
-    tx.update(getAdminServices().db.doc(`roomSecrets/${roomRef.id}`), { missedIds: missed });
+    const playerMistakes: Record<string, string[]> = { ...(state.secret.playerMistakes ?? {}) };
+    for (const answer of result.answers) {
+      if (!answer.correct) playerMistakes[answer.uid] = [...new Set([...(playerMistakes[answer.uid] ?? []), question.id])].slice(0, 3);
+    }
+    tx.update(getAdminServices().db.doc(`roomSecrets/${roomRef.id}`), { missedIds: missed, playerMistakes });
     if (final) for (const wallet of state.wallets) {
       if (wallet.granted) continue;
       const player = battle.players[wallet.uid];
       tx.create(wallet.receipt, { roomId: roomRef.id, points: player.earnedPoints,
         maxCombo: player.maxCombo, outcome: battle.outcome, grantedAt: now });
       tx.set(wallet.wallet, { points: wallet.balance + player.earnedPoints, updatedAt: now }, { merge: true });
+      if (battle.outcome === 'victory') {
+        const asked = (state.secret.askedIds ?? []) as string[];
+        const mistakes = (playerMistakes[wallet.uid] ?? []).filter(id => asked.includes(id));
+        const reviewIds = mistakes.length ? mistakes : asked;
+        const monster = buildOnlineMonster(data.lectureTitle, state.secret.questions as QuizQuestion[], reviewIds, wallet.previousMonster, roomRef.id);
+        // 報酬記録と同じトランザクション・同じ再送判定で、仲間の二重追加も防ぐ。
+        tx.set(wallet.monster, { monster, sourceRoomId: roomRef.id, updatedAt: now });
+      }
     }
   }
   tx.update(state.ref, { status: 'result', closedAt: now,
@@ -207,7 +224,7 @@ export async function advanceGame(uid: string, roomId: string, raw: unknown) {
       if (!question) throw new RoomError(409, data.generationComplete ? 'この段階の問題を補充してください。' : '次の問題を生成しています。');
       tx.update(db.doc(`roomSecrets/${roomId}`), { askedIds: [...new Set([...(state.secret.askedIds ?? []), question.id])] });
     }
-    tx.create(roomRef.collection('turns').doc(String(nextIndex)), publicTurn(question, nextIndex, now, state.secret.timeLimitSec));
+    tx.create(roomRef.collection('turns').doc(String(nextIndex)), publicTurn(question, nextIndex, now, state.secret.timeLimitSec, data.battle));
     tx.update(roomRef, { status: 'answering', currentTurn: nextIndex });
     return { changed: true, status: 'answering', currentTurn: nextIndex };
   });

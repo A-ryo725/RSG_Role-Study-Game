@@ -4,12 +4,13 @@ import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { getFirebaseClient } from './client';
 import { getSessionIdToken, resetDemoSession } from './auth';
 import { GameAction, LobbyMember, LobbyRoom, PublicTurn, ROOM_CAPACITY, validateRoomId } from '../roomContracts';
+import type { OnlineItemEffects, OnlineItemId, OnlineWallet } from '../onlineItems';
 
 export class RoomRequestError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-async function postRoom<T>(path: string, body: unknown): Promise<T> {
+export async function postRoom<T>(path: string, body: unknown): Promise<T> {
   const { auth } = getFirebaseClient();
   const user = auth.currentUser;
   if (!user) throw new Error('ログインしてから操作してください。');
@@ -52,7 +53,8 @@ export function subscribeToTurn(roomId: string, index: number, uid: string,
     const data = snapshot.data();
     onTurn({ index: data.index, status: data.status, question: data.question,
       startedAtMs: data.startedAt.toMillis(), deadlineAtMs: data.deadlineAt.toMillis(),
-      advanceAtMs: data.advanceAt?.toMillis() ?? null, answeredUids: data.answeredUids, result: data.result ?? null });
+      advanceAtMs: data.advanceAt?.toMillis() ?? null, answeredUids: data.answeredUids, result: data.result ?? null,
+      readyUids: data.readyUids ?? [], battleAtStart: data.battleAtStart, shieldActive: data.shieldActive === true });
   }, onError);
   const stopAnswer = onSnapshot(doc(ref, 'answers', uid), (snapshot) => onOwnAnswer(snapshot.data()?.choiceIndex ?? null), onError);
   return () => { stopTurn(); stopAnswer(); };
@@ -81,6 +83,21 @@ export function subscribeToLobby(roomId: string, onRoom: (room: LobbyRoom | null
 export function subscribeOnlineWallet(uid: string, onPoints: (points: number) => void, onError: () => void) {
   const { db } = getFirebaseClient();
   return onSnapshot(doc(db, 'onlineWallets', uid), snapshot => onPoints(snapshot.data()?.points ?? 0), onError);
+}
+
+export function subscribeOnlineInventory(uid: string, onWallet: (wallet: OnlineWallet) => void, onError: () => void) {
+  return onSnapshot(doc(getFirebaseClient().db, 'onlineWallets', uid), snapshot => {
+    const data = snapshot.data();
+    onWallet({ points: data?.points ?? 0, items: data?.items ?? {} });
+  }, onError);
+}
+
+export function subscribeOnlineItemEffects(roomId: string, index: number, uid: string, onEffects: (effects: OnlineItemEffects) => void, onError: () => void) {
+  return onSnapshot(doc(getFirebaseClient().db, 'rooms', validateRoomId(roomId), 'turns', String(index), 'items', uid), snapshot => onEffects(snapshot.data() ?? {}), onError);
+}
+
+export function requestOnlineItemUse(roomId: string, turnIndex: number, itemId: OnlineItemId) {
+  return postRoom(`/api/rooms/${validateRoomId(roomId)}/items`, { turnIndex, itemId });
 }
 
 export async function generateOnlineBatch(roomId: string, form: FormData) {

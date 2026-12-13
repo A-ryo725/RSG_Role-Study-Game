@@ -281,6 +281,8 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   bossStyle,
   bossColor,
   accentColor,
+  mobColor,
+  mobAccentColor,
   motion,
   mobModel,
 }: {
@@ -290,6 +292,8 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   bossStyle: BossStyle;
   bossColor: string;
   accentColor: string;
+  mobColor?: string;
+  mobAccentColor?: string;
   motion: BattleMotion;
   /** 雑魚のモデル（pickMobModel で階ごとに選ぶ）。ないときは簡易モデル */
   mobModel?: GlbModelSpec;
@@ -341,7 +345,13 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
         <EnemyFootShadow fading={stage === 'mob' && motion === 'defeat'} />
 
         {stage === 'mob' ? (
-          <ProceduralMobEnemy key={enemyKey} color={bossColor} motion={motion} model={mobModel} />
+          <ProceduralMobEnemy
+            key={enemyKey}
+            color={mobColor ?? bossColor}
+            accentColor={mobAccentColor ?? accentColor}
+            motion={motion}
+            model={mobModel}
+          />
         ) : (
           <ProceduralVoxelBoss
             style={bossStyle}

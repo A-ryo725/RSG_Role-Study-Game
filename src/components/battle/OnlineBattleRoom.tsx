@@ -1,0 +1,170 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useAppStore } from '@/lib/appStore';
+import { useOnlineRoom } from '@/lib/firebase/useOnlineRoom';
+import type { LobbyMember, LobbyRoom, OnlineBattle, PublicTurn } from '@/lib/roomContracts';
+import type { BattleMotion, PlayerState } from '@/types';
+import { buildRaidRosterFromSeed } from '@/data/mockData';
+import { resolveMobForFloor } from '@/lib/battle/enemyRoster';
+import { getBossAssetUrls } from '@/lib/bossAssets';
+import { resolveAvatarImage } from '@/lib/avatar';
+import { computeAccuracy, computeRank } from '@/lib/battle/result';
+import { RoomTurnPanel } from '@/components/RoomTurnPanel';
+import { PlayerCard } from './PlayerCard';
+import { DelayedHpBar } from './DelayedHpBar';
+import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
+
+const BattleDungeonScene = dynamic(() => import('@/components/three/BattleDungeonScene').then(module => module.BattleDungeonScene), {
+  ssr: false,
+  loading: () => <p className="p-8 text-center text-amber-100">3Dダンジョンを読み込み中…</p>,
+});
+
+class SceneFallback extends React.Component<{ children: React.ReactNode; onFallback: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onFallback(); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+export function OnlineBattleRoom({ roomId }: { roomId: string }) {
+  const { profile } = useAppStore();
+  const { room, members, error } = useOnlineRoom(roomId);
+  const back = `/raid#room=${roomId}&manage=1`;
+  if (error || !room) return <div className="mx-auto max-w-3xl space-y-5 p-6 text-amber-50">
+    <Link href={back} className="rpg-btn-gold inline-block px-4 py-2">レイド準備へ戻る</Link>
+    <p role={error ? 'alert' : 'status'} className="rounded-xl bg-[#2c1a0d] p-6">{error || 'バトルに接続しています…'}</p>
+  </div>;
+  if (!room.battle) return <div className="mx-auto max-w-3xl space-y-5 p-6">
+    <Link href={back} className="rpg-btn-gold inline-block px-4 py-2">集合画面へ戻る</Link>
+    <RoomTurnPanel room={room} members={members} uid={profile.uid} />
+  </div>;
+  return <OnlineBattleView key={`${roomId}:${profile.uid}`} room={room} battle={room.battle} members={members} uid={profile.uid} selfAvatarImage={resolveAvatarImage(profile.avatarImage) ?? undefined} />;
+}
+
+function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
+  room: LobbyRoom; battle: OnlineBattle; members: LobbyMember[]; uid: string; selfAvatarImage?: string;
+}) {
+  const [view, setView] = useState<{ turn: PublicTurn | null; ownChoice: number | null }>({ turn: null, ownChoice: null });
+  const [mode, setMode] = useState<'3d' | 'ui'>('3d');
+  const [showResult, setShowResult] = useState(false);
+  const [size, setSize] = useState({ width: 760, height: 440, isSm: true });
+  const stage = useRef<HTMLDivElement>(null);
+  const updateTurn = useCallback((turn: PublicTurn | null, ownChoice: number | null) => setView({ turn, ownChoice }), []);
+  const turn = view.turn?.index === room.currentTurn ? view.turn : null;
+  const revealed = turn?.status === 'result';
+  const settling = revealed || room.status === 'result' || room.status === 'finished';
+  // 結果表示中は、その問で戦った敵を残す。次の敵はサーバーの次問開始で表示する。
+  const enemy = settling && turn?.battleAtStart ? turn.battleAtStart.enemy : battle.enemy;
+  const sameEnemy = enemy.kind === battle.enemy.kind && enemy.floor === battle.enemy.floor;
+  const hp = sameEnemy ? battle.enemy.hp : 0;
+  let motion: BattleMotion = 'idle';
+  if (settling && turn) {
+    if (!sameEnemy || battle.outcome === 'victory') motion = 'defeat';
+    else if (hp < enemy.hp) motion = 'hit';
+    else if (turn.battleAtStart && battle.teamHp < turn.battleAtStart.teamHp) motion = 'attack';
+  }
+  const roster = buildRaidRosterFromSeed(room.roomId, undefined, room.lectureTitle);
+  const boss = roster.boss;
+  const currentMob = resolveMobForFloor(roster.mobs, enemy.floor, {
+    name: roster.mobName,
+    style: boss.style,
+    color: boss.color,
+    accentColor: boss.accentColor,
+  });
+  const assets = getBossAssetUrls(boss.style);
+  const currentMobAssets = getBossAssetUrls(currentMob.style);
+  const label = enemy.kind === 'mob' ? `B${enemy.floor}F ${currentMob.name}` : boss.name;
+  const layout = computeEnemyStageLayout({ stageWidth: size.width, stageHeight: size.height,
+    hud: { sideWidth: 112, bottom: 40 }, nameEm: estimateTextEm(label), isSm: size.isSm,
+    mode, kind: enemy.kind, bossStyle: boss.style, showChibi: false });
+  const back = `/raid#room=${room.roomId}&manage=1`;
+
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight, isSm: window.innerWidth >= 640 });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [showResult]);
+
+  const players: PlayerState[] = members.map((member, index) => {
+    const answer = revealed ? turn.result?.answers.find(row => row.uid === member.uid) : undefined;
+    const answered = turn?.answeredUids.includes(member.uid) ?? false;
+    const isSelf = member.uid === uid;
+    return { id: member.uid, name: member.nickname, avatarEmoji: isSelf ? 'crest' : ['sword', 'magic', 'shield', 'bow'][index % 4],
+      avatarColor: ['#fde68a', '#bae6fd', '#bbf7d0', '#fecdd3'][index % 4],
+      avatarImage: isSelf ? selfAvatarImage : undefined,
+      isSelf,
+      // 回答中、他人の選択内容・回答時間は配信されない。カードには受付済みだけを示す。
+      answeredIndex: answer ? answer.choiceIndex : isSelf ? view.ownChoice : answered ? 0 : null,
+      answerTimeSec: answer?.elapsedMs == null ? null : answer.elapsedMs / 1000,
+      lastStamp: null, combo: battle.players[member.uid]?.combo ?? 0, score: battle.players[member.uid]?.earnedPoints ?? 0 };
+  });
+
+  if (showResult && battle.outcome) {
+    const own = battle.players[uid];
+    const accuracy = computeAccuracy(own?.correctCount ?? 0, battle.askedCount);
+    return <main className="mx-auto max-w-3xl space-y-5 p-5" aria-label="オンラインリザルト">
+      <section className="rpg-wood-panel space-y-5 p-6 text-amber-50">
+        <h1 className="text-3xl font-black">{battle.outcome === 'victory' ? 'ステージクリア！' : '再挑戦しよう'}</h1>
+        <p>{room.lectureTitle} · ランク {computeRank(battle.outcome === 'victory', accuracy)} · 正答率 {accuracy}%</p>
+        <p className="text-xl font-bold">今回のオンライン報酬 +{own?.earnedPoints ?? 0}Pt</p>
+        <p>最大連続正解 {own?.maxCombo ?? 0}回 · コンボ追加報酬 {battle.outcome === 'victory' ? (own?.maxCombo ?? 0) * 10 : 0}Pt</p>
+        <p>オンライン獲得Ptへ反映済みです。</p>
+        <ul className="space-y-2" aria-label="チーム成績">{members.map(member => <li key={member.uid}>
+          {member.nickname} · 正解 {battle.players[member.uid]?.correctCount ?? 0}問 · 最大コンボ {battle.players[member.uid]?.maxCombo ?? 0}
+        </li>)}</ul>
+        <Link href={back} className="rpg-btn-gold inline-block px-5 py-3">レイド準備へ</Link>
+        {battle.outcome === 'victory' && <Link href="/ranch?source=online" className="rpg-btn-gold ml-3 inline-block px-5 py-3">仲間を牧場で見る</Link>}
+      </section>
+    </main>;
+  }
+
+  return <main className="mx-auto max-w-7xl space-y-4 px-4 pb-4 pt-14" aria-label="オンラインバトル">
+    <header className="rpg-wood-panel flex flex-wrap items-center justify-between gap-3 p-4 text-amber-50">
+      <div><h1 className="text-lg font-black">{room.lectureTitle}</h1><p className="text-sm">オンライン · {members.length}人 · 第{room.currentTurn + 1}問</p></div>
+      <Link href={back} className="text-sm text-amber-200 underline">資料・グループ管理</Link>
+    </header>
+    <div className="grid items-start gap-4 lg:grid-cols-12">
+      <section className="space-y-3 lg:col-span-7" aria-label="オンラインバトルステージ">
+        <div ref={stage} className="relative h-[52vh] min-h-[360px] overflow-hidden rounded-2xl border-2 border-[#a88240] bg-[#121423]" style={{ minHeight: Math.max(360, layout.minStageHeight) }}>
+          {mode === '3d' ? <SceneFallback onFallback={() => setMode('ui')}>
+            <BattleDungeonScene stage={enemy.kind} enemyKey={`${enemy.kind}-${enemy.floor}`} bossStyle={boss.style} bossColor={boss.color} accentColor={boss.accentColor} mobColor={currentMob.color} mobAccentColor={currentMob.accentColor} motion={motion} />
+          </SceneFallback> : <>
+            <Image src={assets.bgDungeon} alt="" fill sizes="(min-width: 1024px) 60vw, 100vw" className="object-cover opacity-60" />
+            {layout.image && <div className="absolute inset-x-0 flex justify-center" style={{ top: layout.image.top, height: layout.image.height }}>
+              <Image src={enemy.kind === 'mob' ? currentMobAssets.boss : assets.boss} alt={label} width={280} height={280} className="h-full w-auto object-contain" />
+            </div>}
+          </>}
+          <div className="absolute inset-x-2 top-2 flex justify-between gap-2 text-xs font-black text-amber-50">
+            <span className="rounded-lg bg-[#2c1a0d]/95 p-2">{enemy.kind === 'mob' ? `B${enemy.floor}F` : 'BOSS'}</span>
+            <button type="button" className="rounded-lg bg-[#2c1a0d]/95 p-2" onClick={() => setMode(mode === '3d' ? 'ui' : '3d')}>{mode === '3d' ? '2D表示へ' : '3D表示へ'}</button>
+          </div>
+          <p className="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center font-black text-amber-100" style={{ top: layout.name.top, height: layout.name.height, maxWidth: layout.name.maxWidth, fontSize: layout.name.fontSize }}>{label}</p>
+          <DelayedHpBar key={`${enemy.kind}-${enemy.floor}`} value={hp} max={enemy.maxHp} fillClassName="bg-gradient-to-r from-rose-600 to-orange-400"
+            className="absolute left-1/2 -translate-x-1/2 rounded-full border-2 border-slate-950" ariaLabel={`敵の体力 ${hp}/${enemy.maxHp}`}
+            style={{ top: layout.bar.top, height: layout.bar.height, width: layout.bar.width }} />
+          {players.map((player, index) => <PlayerCard key={player.id} player={player} cards={layout.cards} side={index % 2 ? 'right' : 'left'} row={Math.floor(index / 2)}
+            phase={revealed ? room.status === 'finished' ? 'finalReveal' : 'reveal' : 'answering'} isRevealed={revealed}
+            isCorrect={turn?.result?.answers.find(row => row.uid === player.id)?.correct ?? false} isReady={turn?.readyUids?.includes(player.id) ?? false} />)}
+        </div>
+        <div className="rpg-wood-panel space-y-2 p-4 text-amber-50">
+          <p className="font-bold">味方HP {battle.teamHp} / 1000</p>
+          <DelayedHpBar value={battle.teamHp} max={1000} fillClassName="bg-emerald-400" className="h-4 rounded-full" ariaLabel={`味方の体力 ${battle.teamHp}/1000`} />
+          <p>自分の最大連続正解 {battle.players[uid]?.maxCombo ?? 0}回</p>
+        </div>
+      </section>
+      <div className="space-y-4 lg:col-span-5">
+        <RoomTurnPanel room={room} members={members} uid={uid} onTurnUpdate={updateTurn} />
+        {room.status === 'finished' && turn?.result && <button type="button" className="rpg-btn-gold w-full px-5 py-4 text-lg font-black" onClick={() => setShowResult(true)}>リザルトへ</button>}
+        {!room.generationComplete && <Link href={back} className="block text-sm text-amber-300 underline">追加生成の再開・資料の管理</Link>}
+      </div>
+    </div>
+  </main>;
+}

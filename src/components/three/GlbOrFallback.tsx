@@ -30,10 +30,12 @@ const MOB_DEFEAT_RISE_Y = 1.8;
 // ==========================================
 export function ProceduralMobEnemy({
   color = '#38bdf8',
+  accentColor = '#facc15',
   motion = 'idle',
   model,
 }: {
   color?: string;
+  accentColor?: string;
   motion?: BattleMotion;
   model?: GlbModelSpec;
 }) {
@@ -91,9 +93,9 @@ export function ProceduralMobEnemy({
       {/* 足元を簡易モデルの胴の下端（グループの 0.45 下）にそろえる */}
       <group position={[0, -0.45, 0]}>
         {model ? (
-          <FittedGlb spec={model} fallback={<ProceduralMobBody color={color} />} />
+          <FittedGlb spec={model} fallback={<ProceduralMobBody color={color} accentColor={accentColor} />} />
         ) : (
-          <ProceduralMobBody color={color} />
+          <ProceduralMobBody color={color} accentColor={accentColor} />
         )}
       </group>
     </group>
@@ -102,7 +104,7 @@ export function ProceduralMobEnemy({
 }
 
 /** 雑魚の簡易ボクセルモデル（.glb が使えないとき） */
-function ProceduralMobBody({ color }: { color: string }) {
+function ProceduralMobBody({ color, accentColor }: { color: string; accentColor: string }) {
   return (
     <group position={[0, 0.45, 0]}>
       {/* 下段ブロック */}
@@ -118,7 +120,7 @@ function ProceduralMobBody({ color }: { color: string }) {
       {/* トゲ */}
       <mesh castShadow position={[0, 0.92, 0]}>
         <boxGeometry args={[0.3, 0.35, 0.3]} />
-        <meshStandardMaterial color="#facc15" roughness={0.4} />
+        <meshStandardMaterial color={accentColor} roughness={0.4} />
       </mesh>
       {/* 目 */}
       <mesh position={[-0.28, 0.15, 0.64]}>

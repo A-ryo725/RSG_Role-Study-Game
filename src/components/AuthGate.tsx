@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Sparkles } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
 import { AuthForm } from '@/components/AuthForm';
+import { RpgCrestIcon } from '@/components/RpgIcons';
 import { playSfx } from '@/lib/sound';
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
@@ -53,15 +54,13 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           className="rpg-parchment relative z-10 px-6 py-4 text-sm font-black"
           role="status"
         >
-          🐉 冒険の準備を整えています...
+          冒険の準備を整えています...
         </div>
       ) : (
         <div className="relative z-10 w-full max-w-md space-y-3">
           {/* タイトルロゴプレート（スリム化） */}
           <div className="rpg-wood-panel px-4 py-3 text-center text-amber-50">
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#f0c96d] bg-gradient-to-b from-amber-300 to-amber-500 text-2xl shadow-[0_2px_0_#1c0f05]">
-              🐉
-            </div>
+            <RpgCrestIcon className="mx-auto h-14 w-14" />
             <h1 className="mt-1.5 text-xl font-black tracking-tight text-amber-100 drop-shadow-[0_2px_2px_rgba(0,0,0,0.85)]">
               RSG Role-Study-Game
             </h1>

@@ -25,6 +25,8 @@ import { useAppStore } from '@/lib/appStore';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { RanchMotion, RanchWordItem } from '@/types';
+import { useOnlineRanch } from '@/lib/firebase/useOnlineRanch';
+import { OnlineRanch } from '@/components/OnlineRanch';
 
 interface StoredExamSchedule {
   id: string;
@@ -63,22 +65,22 @@ const STATE_BADGE: Record<
   { label: string; badgeClass: string; desc: string }
 > = {
   walk: {
-    label: '🌿 お散歩中',
+    label: 'お散歩中',
     badgeClass: 'bg-emerald-600 text-white border-emerald-200',
     desc: '牧場の草原でのんびり過ごしています（忘却曲線も安定）',
   },
   happy: {
-    label: '✨ ごきげん',
+    label: 'ごきげん',
     badgeClass: 'bg-amber-400 text-[#2d1807] border-[#4a2c14]',
     desc: '復習バッチリ！嬉しそうに飛び跳ねて喜んでいます',
   },
   rampage: {
-    label: '🔥 3日放置・暴走中',
+    label: '3日放置・暴走中',
     badgeClass: 'bg-rose-600 text-white border-amber-300',
     desc: '記憶が薄れて暴れています！下の3問ミニ復習で鎮静化しよう',
   },
   gone: {
-    label: '👻 7日放置・脱走中',
+    label: '7日放置・脱走中',
     badgeClass: 'bg-slate-700 text-slate-100 border-slate-300',
     desc: '完全に忘れて脱走してしまいました…3問テストで呼び戻そう！',
   },
@@ -195,19 +197,19 @@ function RanchPageContent() {
     if (selectedMonster.state === 'rampage') {
       const lines: { tag: string; text: string }[] = [
         {
-          tag: '🔥 暴走警告',
+          tag: '暴走警告',
           text: '3日放置されて記憶が暴走中！3問復習で鎮めてくれ！',
         },
       ];
       if (selectedMonster.keyPoints[0]) {
         lines.push({
-          tag: '🔥 忘却アラート',
+          tag: '忘却アラート',
           text: `このままじゃ「${selectedMonster.keyPoints[0]}」も忘れちゃうぞ！早く3問復習しよう！`,
         });
       }
       if (selectedMonster.weakQuestions[0]?.evidence) {
         lines.push({
-          tag: `🔥 弱点SOS (p.${selectedMonster.weakQuestions[0].pageNumber})`,
+          tag: `弱点SOS (p.${selectedMonster.weakQuestions[0].pageNumber})`,
           text: selectedMonster.weakQuestions[0].evidence,
         });
       }
@@ -217,11 +219,11 @@ function RanchPageContent() {
     if (selectedMonster.state === 'gone') {
       return [
         {
-          tag: '👻 脱走中',
+          tag: '脱走中',
           text: '記憶の彼方へ脱走中…3問テストで呼び戻そう！',
         },
         {
-          tag: '👻 遠くからの声',
+          tag: '遠くからの声',
           text: `……「${selectedMonster.lectureTitle}」の要点を思い出してくれたら、また牧場に戻るよ…`,
         },
       ];
@@ -236,7 +238,7 @@ function RanchPageContent() {
         const trimmedWord = rw.word.trim();
         if (trimmedWord && trimmedLine && !seen.has(trimmedLine)) {
           seen.add(trimmedLine);
-          lines.push({ tag: `💡 ${trimmedWord}`, text: trimmedLine });
+          lines.push({ tag: trimmedWord, text: trimmedLine });
         }
       }
     }
@@ -245,7 +247,7 @@ function RanchPageContent() {
       const trimmed = kp.trim();
       if (trimmed && !seen.has(trimmed)) {
         seen.add(trimmed);
-        lines.push({ tag: '💡 重要キーワード', text: trimmed });
+        lines.push({ tag: '重要キーワード', text: trimmed });
       }
     }
 
@@ -254,7 +256,7 @@ function RanchPageContent() {
       if (trimmed && !seen.has(trimmed)) {
         seen.add(trimmed);
         lines.push({
-          tag: `📝 弱点解説 (p.${wq.pageNumber})`,
+          tag: `弱点解説 (p.${wq.pageNumber})`,
           text: trimmed,
         });
       }
@@ -262,7 +264,7 @@ function RanchPageContent() {
 
     if (lines.length === 0) {
       lines.push({
-        tag: '✨ ひとこと',
+        tag: 'ひとこと',
         text: `${selectedMonster.lectureTitle}の復習、いつでも付き合うよ！`,
       });
     }
@@ -416,7 +418,7 @@ function RanchPageContent() {
 
   if (!selectedMonster) {
     return (
-      <div className="relative flex min-h-[calc(100vh-58px)] items-center justify-center overflow-hidden px-4 py-10">
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 pb-10 pt-14">
         <Image
           src="/images/bg-home-fantasy.jpg"
           alt=""
@@ -430,8 +432,8 @@ function RanchPageContent() {
         <div className="rpg-hud-wood relative z-10 w-full max-w-lg p-3.5">
           <BrassRivets />
           <div className="rpg-hud-parchment space-y-4 p-6 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#5c3a21] bg-emerald-100 text-3xl shadow-[0_2px_0_#5c3a21]">
-              🌿
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#5c3a21] bg-emerald-100 text-[#2d6a36] shadow-[0_2px_0_#5c3a21]">
+              <Sparkles className="h-8 w-8" />
             </div>
             <h1 className="text-xl font-black text-[#2d1807]">
               ボス牧場（まだ仲間がいません）
@@ -457,7 +459,7 @@ function RanchPageContent() {
   const affectionLevel = Math.max(1, Math.min(5, selectedMonster.leitnerBox));
 
   return (
-    <div className="relative flex min-h-[calc(100vh-58px)] flex-col overflow-hidden bg-gradient-to-b from-sky-400 via-sky-200 to-emerald-100 lg:h-[calc(100vh-58px)] lg:overflow-hidden">
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-b from-sky-400 via-sky-200 to-emerald-100 lg:h-screen lg:overflow-hidden">
       {/* CSS装飾：青空にふんわり浮かぶ白い雲 */}
       <div
         aria-hidden="true"
@@ -505,7 +507,7 @@ function RanchPageContent() {
       {/* ======================================================= */}
       {/* HUD 1：左上 パーティ・ポートレートHUD（縦並びキャラ切替） */}
       {/* ======================================================= */}
-      <aside className="pointer-events-none absolute left-3 top-3 z-20 flex flex-col gap-2">
+      <aside className="pointer-events-none absolute left-3 top-14 z-20 flex flex-col gap-2">
         <div className="pointer-events-auto inline-flex items-center justify-center gap-1 self-start rounded-full border-2 border-[#d9ab50] bg-[#2a1609]/92 px-2.5 py-0.5 text-[9px] font-black tracking-[0.16em] text-amber-200 shadow-[0_2px_0_#160b04]">
           <span>仲間</span>
           <span className="text-[#ffe28a]">{monsters.length}</span>
@@ -546,13 +548,13 @@ function RanchPageContent() {
 
                 {/* 暴走・脱走バッジ（右上重ね） */}
                 {isRampage && (
-                  <span className="animate-bounce absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#2d0a0a] bg-gradient-to-b from-rose-500 to-rose-700 text-[11px] shadow-[0_2px_6px_rgba(225,29,72,0.85)]">
-                    🔥
+                  <span className="animate-bounce absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#2d0a0a] bg-gradient-to-b from-rose-500 to-rose-700 text-white shadow-[0_2px_6px_rgba(225,29,72,0.85)]">
+                    <Flame className="h-3 w-3" />
                   </span>
                 )}
                 {isGone && (
-                  <span className="absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-slate-900 bg-slate-600 text-[11px] shadow">
-                    👻
+                  <span className="absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-slate-900 bg-slate-600 text-white shadow">
+                    <Ghost className="h-3 w-3" />
                   </span>
                 )}
 
@@ -641,8 +643,9 @@ function RanchPageContent() {
                     </span>
                   </span>
                 ) : (
-                  <span className="rounded-md bg-rose-700 px-2 py-0.5 text-xs font-black text-amber-100">
-                    🔥 本日 試験当日！
+                  <span className="inline-flex items-center gap-1 rounded-md bg-rose-700 px-2 py-0.5 text-xs font-black text-amber-100">
+                    <Flame className="h-3.5 w-3.5" />
+                    本日 試験当日！
                   </span>
                 )}
               </div>
@@ -884,7 +887,7 @@ function RanchPageContent() {
             <div className="flex items-start justify-between gap-2 border-b-2 border-[#c5a15d]/80 pb-2">
               <div className="min-w-0">
                 <div className="inline-flex items-center gap-1 rounded bg-[#8f1d1d]/10 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-[#8f1d1d]">
-                  <span>✦ 飼育カルテ・お世話</span>
+                  <span>飼育カルテ・お世話</span>
                 </div>
                 <h2 className="mt-0.5 truncate text-base font-black leading-tight text-[#2b1607]">
                   {selectedMonster.name}
@@ -925,11 +928,11 @@ function RanchPageContent() {
 
               {selectedMonster.daysNeglected === 0 ? (
                 <span className="rounded-full border border-emerald-700 bg-emerald-100 px-2 py-0.5 text-[9px] font-black text-emerald-900">
-                  🌿 今日おせわ済
+                  今日おせわ済
                 </span>
               ) : (
                 <span className="rounded-full border border-rose-700 bg-rose-100 px-2 py-0.5 text-[9px] font-black text-rose-800">
-                  ⏰ {selectedMonster.daysNeglected}日放置中
+                  {selectedMonster.daysNeglected}日放置中
                 </span>
               )}
             </div>
@@ -962,7 +965,7 @@ function RanchPageContent() {
                 onClick={handlePetMonster}
                 className="rpg-cmd-btn rpg-cmd-gold flex w-full items-center justify-center gap-1.5 py-1.5 text-xs"
               >
-                <span>🍎</span>
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
                 <span>なでなでする</span>
               </button>
 
@@ -978,10 +981,10 @@ function RanchPageContent() {
               >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                 {selectedMonster.state === 'rampage'
-                  ? '🔥 3問復習で暴走鎮静化 (+80 Pt)'
+                  ? '3問復習で暴走鎮静化 (+80 Pt)'
                   : selectedMonster.state === 'gone'
-                  ? '👻 3問テストで呼び戻す (+80 Pt)'
-                  : '✨ 3問ミニ復習 (+80 Pt)'}
+                  ? '3問テストで呼び戻す (+80 Pt)'
+                  : '3問ミニ復習 (+80 Pt)'}
               </button>
             </div>
           </div>
@@ -997,7 +1000,7 @@ function RanchPageContent() {
               <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-3">
                 <div>
                   <span className="text-xs font-black text-[#8f1d1d]">
-                    ✦ {selectedMonster.name} の弱点ミニ復習
+                    {selectedMonster.name} の弱点ミニ復習
                   </span>
                   <h3 className="text-lg font-black text-[#2d1807]">
                     {reviewFinished
@@ -1022,7 +1025,7 @@ function RanchPageContent() {
                   </p>
                   {reviewCorrect >= 2 || reviewCorrect === reviewQuestions.length ? (
                     <p className="rounded-xl border-2 border-[#2d6a36] bg-emerald-100 p-3 text-sm font-black text-emerald-900">
-                      ✨ お見事！{selectedMonster.name} はすっかり落ち着いて「ごきげん」になりました！（+80 単位Pt 獲得）
+                      お見事！{selectedMonster.name} はすっかり落ち着いて「ごきげん」になりました！（+80 単位Pt 獲得）
                     </p>
                   ) : (
                     <p className="rounded-xl border-2 border-rose-700 bg-rose-100 p-3 text-sm font-black text-rose-900">
@@ -1081,7 +1084,7 @@ function RanchPageContent() {
                   {pickedAnswer !== null && (
                     <div className="space-y-3">
                       <div className="rounded-xl border-2 border-[#7c4d21] bg-amber-100 p-3 text-xs font-bold text-[#2d1807]">
-                        💡 根拠: {activeQuestion.evidence}
+                        根拠: {activeQuestion.evidence}
                       </div>
                       <button
                         type="button"
@@ -1104,10 +1107,25 @@ function RanchPageContent() {
   );
 }
 
+function RanchTabs() {
+  const { firebaseEnabled } = useAppStore();
+  const searchParams = useSearchParams();
+  const tab = searchParams.get('source') === 'solo' || searchParams.has('monster') ? 'solo' : 'online';
+  const online = useOnlineRanch();
+  if (!firebaseEnabled) return <RanchPageContent />;
+  return <>
+    <nav className="flex flex-wrap justify-center gap-3 bg-[#2c1a0d] p-3" aria-label="牧場の種類">
+      <Link className="rpg-btn-gold px-5 py-2 text-sm font-bold" aria-current={tab === 'online' ? 'page' : undefined} href="/ranch?source=online" scroll={false}>オンラインの仲間</Link>
+      <Link className="rpg-btn-gold px-5 py-2 text-sm font-bold" aria-current={tab === 'solo' ? 'page' : undefined} href="/ranch?source=solo" scroll={false}>ソロの仲間</Link>
+    </nav>
+    {tab === 'online' ? <OnlineRanch key={online.uid} monsters={online.monsters} loading={online.loading} error={online.error} /> : <RanchPageContent />}
+  </>;
+}
+
 export default function RanchPage() {
   return (
     <Suspense fallback={null}>
-      <RanchPageContent />
+      <RanchTabs />
     </Suspense>
   );
 }

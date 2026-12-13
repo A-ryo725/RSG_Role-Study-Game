@@ -65,7 +65,7 @@ const batchGenerator = async (form: FormData) => ({ ...generated,
     id: String(i), prompt: `${form.get('stage')}-${String(form.get('excludePrompts')).length}-${i}`,
     stage: form.get('stage') as 'mob' | 'boss' })) });
 
-test('オンライン鬼ルームは追加生成で40問になり、ホスト以外や同時生成を拒否する', async () => {
+test('オンライン鬼ルームは最新計画の20問になり、ホスト以外や同時生成を拒否する', async () => {
   const game = await onlineGame();
   assert.equal((await handleRoomGeneration(materialRequest(game.guest), game.roomId, batchGenerator)).status, 403);
   let entered!: () => void, release!: () => void;
@@ -83,11 +83,11 @@ test('オンライン鬼ルームは追加生成で40問になり、ホスト以
     assert.equal('questions' in value, false);
   }
   const secret = (await getAdminServices().db.doc(`roomSecrets/${game.roomId}`).get()).data()!;
-  assert.equal(secret.questions.length, 40);
-  assert.equal(secret.questions.filter((q: { stage: string }) => q.stage === 'boss').length, 10);
+  assert.equal(secret.questions.length, 20);
+  assert.equal(secret.questions.filter((q: { stage: string }) => q.stage === 'boss').length, 5);
   assert.equal((await roomRef(game.roomId).get()).data()!.generationComplete, true);
   assert.equal((await handleRoomGeneration(materialRequest(game.host), game.roomId, batchGenerator)).status, 200);
-  assert.equal((await getAdminServices().db.doc(`roomSecrets/${game.roomId}`).get()).data()!.questions.length, 40);
+  assert.equal((await getAdminServices().db.doc(`roomSecrets/${game.roomId}`).get()).data()!.questions.length, 20);
 });
 
 test('新ルールは個人コンボと敵体力を同期し、全員の次へで進み、ボス用生成を待つ', async () => {
@@ -96,15 +96,29 @@ test('新ルールは個人コンボと敵体力を同期し、全員の次へ�
   assert.equal((await api(game.host, 'answer', { turnIndex: 0, choiceIndex: 0 }, game.roomId)).status, 200);
   assert.equal((await api(game.guest, 'answer', { turnIndex: 0, choiceIndex: 0 }, game.roomId)).status, 200);
   const room = (await roomRef(game.roomId).get()).data()!;
-  assert.equal(room.battle.enemy.hp, 2);
+  assert.equal(room.battle.enemy.hp, 4);
   assert.equal(room.battle.players[game.host.uid].maxCombo, 1);
   assert.equal(room.battle.teamHp, 1000);
+  assert.equal((await turnRef(game.roomId).get()).data()!.battleAtStart.enemy.hp, 5);
   assert.equal((await api(game.host, 'advance', { turnIndex: 0 }, game.roomId)).status, 409);
   for (const user of [game.host, game.guest]) assert.equal((await api(user, 'ready', { turnIndex: 0 }, game.roomId)).status, 200);
   // 次の敵がボスで、ボス問題が未生成なら雑魚用を流用しない。
   await roomRef(game.roomId).update({ 'battle.enemy': { kind: 'boss', floor: 10, hp: 5, maxHp: 5 } });
   assert.equal((await api(game.host, 'advance', { turnIndex: 0 }, game.roomId)).status, 409);
   assert.equal((await roomRef(game.roomId).get()).data()!.currentTurn, 0);
+});
+
+test('新規ルームの初回生成数は最新の難易度別計画に従う', async () => {
+  for (const [difficulty, count] of [['easy', 5], ['normal', 10], ['hard', 10]] as const) {
+    const host = await actor();
+    const response = await handleMaterialRoom(materialRequest(host, { difficulty }), async form => {
+      assert.equal(Number(form.get('count')), count);
+      assert.equal(form.get('stage'), 'mob');
+      return { ...generated, questions: generated.questions.slice(0, count) };
+    });
+    assert.equal(response.status, 201);
+    assert.equal((await response.json()).questionCount, count);
+  }
 });
 
 async function finalBattle(outcome: 'victory' | 'defeat', existingHost?: Actor) {
@@ -177,13 +191,13 @@ test('不完全な追加生成は保存せず、生成ロックを解除して�
   assert.equal((await ref.get()).data()!.questions.length, 10);
   assert.equal((await ref.get()).data()!.generationLease, null);
   assert.equal((await handleRoomGeneration(materialRequest(game.host), game.roomId, batchGenerator)).status, 200);
-  assert.equal((await ref.get()).data()!.questions.length, 20);
+  assert.equal((await ref.get()).data()!.questions.length, 15);
 });
 const generated = { questions: Array.from({ length: 10 }, (_, i) => ({ id: String(i), pageNumber: 1, prompt: `生成した検証問題${i}`,
   choices: ['正しい', '誤り'], correctIndex: 0, shortHint: '検証用ヒント', evidence: '非公開の検証用根拠', stage: 'mob' as const })), keyPoints: [], model: 'test-double' };
 function materialRequest(user?: Actor, changes: Record<string, string> = {}) {
   const form = new FormData();
-  const fields = { lectureTitle: '生成問題の同期', nickname: 'ホスト', difficulty: 'easy', format: 'ox',
+  const fields = { lectureTitle: '生成問題の同期', nickname: 'ホスト', difficulty: 'normal', format: 'ox',
     timeLimitSec: '20', materialText: 'テスト資料', ...changes };
   for (const [key, value] of Object.entries(fields)) form.set(key, value);
   return new Request('http://localhost:3000/api/rooms/from-materials', { method: 'POST', body: form,
