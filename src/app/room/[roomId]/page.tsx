@@ -1616,10 +1616,14 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     type="button"
                     onClick={() => handleSendStamp(stamp)}
                     title={stamp}
-                    className="rpg-btn-gold px-0.5 py-0.5 text-[11px] font-black sm:px-2.5 pl:px-1 pl:py-0"
+                    className="rpg-btn-gold px-0.5 py-0.5 text-[11px] font-black sm:px-2.5 pl:px-1.5 pl:py-0 pl:text-[10px]"
                   >
-                    <span className="sm:hidden pl:inline">{stamp.split(' ')[0]}</span>
-                    <span className="hidden sm:inline pl:hidden">{stamp}</span>
+                    <span className="sm:hidden">{stamp.split(' ')[0]}</span>
+                    {/* 幅が狭いスマホ横画面は絵文字を省き、文字だけにして4つ並べる */}
+                    <span className="hidden whitespace-nowrap sm:inline">
+                      <span className="[@media(orientation:landscape)_and_(max-height:540px)_and_(max-width:759px)]:hidden">{stamp.split(' ')[0]} </span>
+                      {stamp.split(' ').slice(1).join(' ')}
+                    </span>
                   </button>
                 ))}
               </div>
