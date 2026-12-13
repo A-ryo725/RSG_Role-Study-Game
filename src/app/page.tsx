@@ -767,13 +767,26 @@ function HomePageContent() {
         </Link>
 
         {/* 右下：ボス牧場 */}
+        {/* 木の看板（public/images/ranch-signboard.webp）。看板の板の部分にアイコンと文字をのせる */}
         <Link
           href="/ranch"
           onClick={() => playSfx('click', soundEnabled)}
-          className="rpg-btn-forest flex items-center gap-2.5 justify-self-end px-6 py-2.5 text-base font-black"
+          aria-label="ボス牧場"
+          className="group relative block w-48 justify-self-end drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)] transition-transform hover:-translate-y-0.5 sm:w-60"
         >
-          <RpgRanchIcon className="h-9 w-9 shrink-0" />
-          <span>ボス牧場</span>
+          <Image
+            src="/images/ranch-signboard.webp"
+            alt=""
+            width={1002}
+            height={504}
+            className="h-auto w-full select-none"
+            draggable={false}
+          />
+          {/* 板の位置：横 15%〜85%・縦 44%〜91%（画像に合わせた割合） */}
+          <span className="absolute inset-x-[15%] bottom-[9%] top-[44%] flex items-center justify-center gap-1.5 text-base font-black text-[#3a1f0a] [text-shadow:0_1px_0_rgba(255,236,190,0.7)] sm:gap-2 sm:text-lg">
+            <RpgRanchIcon className="h-8 w-8 shrink-0 transition-transform group-hover:scale-110 sm:h-10 sm:w-10" />
+            <span>ボス牧場</span>
+          </span>
         </Link>
       </div>
 
