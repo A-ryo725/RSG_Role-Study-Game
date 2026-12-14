@@ -131,6 +131,7 @@ function HomePageContent() {
 
   const {
     authMode,
+    loginMethod,
     profile,
     firebaseEnabled,
     authBusy,
@@ -1113,7 +1114,20 @@ function HomePageContent() {
                   </>
                 ) : (
                   <>
-                    <h3 className="text-sm font-black text-[#8f1d1d]">ログアウト</h3>
+                    <h3 className="text-sm font-black text-[#8f1d1d]">
+                      ログアウト
+                      {loginMethod && (
+                        <span className="ml-1 text-xs text-[#694322]">
+                          （
+                          {loginMethod === 'google'
+                            ? 'Googleでログイン'
+                            : loginMethod === 'email'
+                              ? 'メールアドレスでログイン'
+                              : 'ニックネームでログイン'}
+                          ）
+                        </span>
+                      )}
+                    </h3>
                     <button
                       type="button"
                       disabled={authBusy}
