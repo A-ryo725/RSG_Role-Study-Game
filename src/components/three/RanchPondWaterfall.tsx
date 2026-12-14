@@ -11,7 +11,7 @@ import { RANCH_MODELS } from './ranchModels';
 //
 // 水はコードで描く（アニメ調のシェーダー）。
 // 池の器（縁の石・小川の溝）は TRELLIS.2 の .glb（ranchModels.ts の pondBasin）。
-// 読み込めないときは丸い石を並べた簡易モデルを出す。滝の岩棚は図形。
+// 読み込めないときは丸い石を並べた簡易モデルを出す。滝が流れる崖も .glb（waterfallCliff）。
 //
 // 座標は「池 → 島の縁 → 岩盤側面」が +X になるように回したローカル座標。
 // ================================================================
@@ -200,32 +200,44 @@ const FALL_FRAGMENT = /* glsl */ `
 
 // ---------------------------------------------------------------
 // 滝の通り道（ローカル x: 外向き, y: 上）と泡の強さ
-// 落ち口 → 1段目の岩棚 → 2段目の岩棚 → 霧へ
+// 崖の .glb（ranchModels.ts の waterfallCliff）の水路の段に合わせてある。
+// 崖を CLIFF_X / CLIFF_BASE_Y に置いたとき、水路の段の上面は
+//   1段目 y≈-0.60（x 7.26〜7.71） / 2段目 y≈-1.41（x 7.82〜8.27） / 3段目 y≈-2.22（x 8.38〜8.95）
 // ---------------------------------------------------------------
+/** 崖の .glb を置く位置（モデルの奥行きの中心 / 底の高さ） */
+const CLIFF_X = 7.37;
+const CLIFF_BASE_Y = -2.85;
+
 const FALL_PATH: { p: [number, number]; foam: number }[] = [
   { p: [6.93, WATER_Y + 0.006], foam: 0 },
-  { p: [7.1, 0.245], foam: 0.15 },
-  { p: [7.22, 0.15], foam: 0.35 },
-  { p: [7.28, -0.08], foam: 0.05 },
-  { p: [7.31, -0.5], foam: 0 },
-  { p: [7.34, -0.88], foam: 0.95 },
-  { p: [7.5, -0.93], foam: 0.75 },
-  { p: [7.63, -0.97], foam: 0.35 },
-  { p: [7.7, -1.15], foam: 0.1 },
-  { p: [7.73, -1.5], foam: 0 },
-  { p: [7.76, -1.86], foam: 0.95 },
-  { p: [7.9, -1.91], foam: 0.7 },
-  { p: [8.02, -1.96], foam: 0.3 },
-  { p: [8.08, -2.18], foam: 0.05 },
-  { p: [8.12, -2.7], foam: 0 },
-  { p: [8.14, -3.5], foam: 0 },
+  { p: [7.08, 0.25], foam: 0.1 },
+  { p: [7.17, 0.18], foam: 0.3 },
+  { p: [7.2, 0.0], foam: 0.05 },
+  { p: [7.22, -0.35], foam: 0 },
+  { p: [7.25, -0.56], foam: 0.95 },
+  { p: [7.45, -0.56], foam: 0.7 },
+  { p: [7.66, -0.58], foam: 0.35 },
+  { p: [7.74, -0.72], foam: 0.1 },
+  { p: [7.77, -1.1], foam: 0 },
+  { p: [7.8, -1.37], foam: 0.95 },
+  { p: [8.0, -1.37], foam: 0.7 },
+  { p: [8.22, -1.39], foam: 0.35 },
+  { p: [8.3, -1.55], foam: 0.1 },
+  { p: [8.33, -1.9], foam: 0 },
+  { p: [8.36, -2.18], foam: 0.95 },
+  { p: [8.6, -2.18], foam: 0.7 },
+  { p: [8.9, -2.2], foam: 0.35 },
+  { p: [8.98, -2.4], foam: 0.1 },
+  { p: [9.02, -2.9], foam: 0 },
+  { p: [9.05, -3.8], foam: 0 },
 ];
 
 // 泡が立つところ（しぶき・泡の塊を置く）
 const SPLASH_POINTS: [number, number][] = [
-  [7.36, -0.86],
-  [7.78, -1.84],
-  [8.14, -3.35],
+  [7.27, -0.54],
+  [7.82, -1.35],
+  [8.38, -2.16],
+  [9.05, -3.55],
 ];
 
 function buildFallGeometry() {
@@ -352,15 +364,6 @@ const STREAM_BANK_STONES: { pos: [number, number, number]; radius: number }[] = 
   { pos: [6.2, 0.27, 0.68], radius: 0.22 },
   { pos: [6.6, 0.27, 0.7], radius: 0.25 },
   { pos: [6.95, 0.25, 0.64], radius: 0.21 },
-];
-
-// 滝を受ける岩棚（島の岩盤から張り出す）。色は浮島の .glb の岩盤に合わせた灰茶色
-const CLIFF_LEDGES: { pos: [number, number, number]; scale: [number, number, number]; color: string }[] = [
-  { pos: [7.0, -1.25, 0], scale: [0.85, 0.42, 0.95], color: '#857560' },
-  { pos: [6.6, -1.55, -0.35], scale: [0.7, 0.5, 0.7], color: '#736552' },
-  { pos: [7.15, -2.3, 0.05], scale: [1.05, 0.5, 1.05], color: '#736552' },
-  { pos: [6.3, -2.45, 0.3], scale: [1.1, 0.6, 0.9], color: '#645847' },
-  { pos: [6.75, -2.9, -0.2], scale: [0.8, 0.45, 0.8], color: '#564b3d' },
 ];
 
 // 池の器の .glb が読み込めないときの縁の石（座標は器の中心から）
@@ -573,25 +576,10 @@ export function PondAndWaterfall() {
         <planeGeometry args={[1.16, 1.12]} />
       </mesh>
 
-      {/* ===== 滝を受ける岩棚（仮置き） ===== */}
-      {CLIFF_LEDGES.map((l, i) => (
-        <mesh key={i} position={l.pos} scale={l.scale} rotation={[0, i * 0.7, 0]} castShadow>
-          <icosahedronGeometry args={[1, 1]} />
-          <meshStandardMaterial color={l.color} roughness={0.95} flatShading />
-        </mesh>
-      ))}
-      {/* 岩棚の上の苔 */}
-      {[
-        [6.6, -0.86, -0.55, 0.32],
-        [6.75, -0.86, 0.55, 0.28],
-        [7.0, -1.84, -0.6, 0.34],
-        [6.6, -1.9, 0.6, 0.36],
-      ].map(([x, y, z, r], i) => (
-        <mesh key={i} position={[x, y, z]} scale={[1, 0.32, 1]}>
-          <icosahedronGeometry args={[r, 1]} />
-          <meshStandardMaterial color="#5cae45" roughness={0.9} flatShading />
-        </mesh>
-      ))}
+      {/* ===== 滝が流れる崖（.glb）。読み込めないときは出さない ===== */}
+      <group position={[CLIFF_X, CLIFF_BASE_Y, 0]}>
+        <FittedGlb spec={RANCH_MODELS.waterfallCliff} />
+      </group>
 
       {/* ===== 滝（段々に落ちる水） ===== */}
       <mesh geometry={fall.geo} material={fallMaterial} renderOrder={2} />
@@ -612,14 +600,14 @@ export function PondAndWaterfall() {
             [0.12, -0.03, -0.12, 0.13],
             [0.12, -0.02, 0.18, 0.12],
           ].map(([px, py, pz, r], k) => (
-            <mesh key={k} position={[px, py, pz * (i === 2 ? 1.25 : 1)]}>
-              <icosahedronGeometry args={[r * (i === 2 ? 1.5 : 1), 1]} />
+            <mesh key={k} position={[px, py, pz * (i === SPLASH_POINTS.length - 1 ? 1.25 : 1)]}>
+              <icosahedronGeometry args={[r * (i === SPLASH_POINTS.length - 1 ? 1.5 : 1), 1]} />
               <meshStandardMaterial
                 color="#ffffff"
                 roughness={0.6}
                 flatShading
                 transparent
-                opacity={i === 2 ? 0.75 : 0.95}
+                opacity={i === SPLASH_POINTS.length - 1 ? 0.75 : 0.95}
               />
             </mesh>
           ))}

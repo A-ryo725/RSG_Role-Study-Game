@@ -42,6 +42,16 @@ export const RANCH_MODELS = {
     fitBy: 'width',
     scaleY: 0.5,
   },
+  /**
+   * 滝が流れる段々の崖。水路が +Z を向いているので、島の外（池の小川の向き）へ回す。
+   * 水の通り道（RanchPondWaterfall.tsx の FALL_PATH）はこの大きさ・位置の段に合わせてある
+   */
+  waterfallCliff: {
+    url: `${dir}/prop_waterfall_cliff_web.glb`,
+    height: 3.29,
+    lift: 0,
+    modelRotationY: Math.PI / 2,
+  },
   floatingIslandSmall: { url: `${dir}/prop_floating_island_web.glb`, height: 1.0, lift: -0.6 },
   /** 水の入っていない池の器。小川の出口が -Z なので +X（島の縁）へ回す。水はコードで描く */
   pondBasin: {
