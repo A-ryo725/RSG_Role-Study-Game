@@ -35,6 +35,7 @@ export function DexModelViewer({
 
   // モデルの高さから、全身がちょうど収まるカメラ位置を決める
   const h = spec.height;
+  const isBoss = form === 'boss';
   const target: [number, number, number] = [0, h * 0.48, 0];
 
   return (
@@ -44,10 +45,13 @@ export function DexModelViewer({
       style={{ background: 'transparent' }}
       camera={{ position: [0, h * 0.75, h * 2.35], fov: 35 }}
     >
-      <hemisphereLight args={['#fff7ed', '#3f2412', 0.9]} />
-      <ambientLight intensity={0.6} />
-      <directionalLight position={[3, 5, 4]} intensity={1.4} />
-      <directionalLight position={[-3, 2, -3]} intensity={0.5} color="#fde68a" />
+      <hemisphereLight args={['#fff7ed', '#3f2412', isBoss ? 1.5 : 0.9]} />
+      <ambientLight intensity={isBoss ? 1.2 : 0.6} />
+      <directionalLight position={[3, 5, 4]} intensity={isBoss ? 2.4 : 1.4} />
+      {/* ボスは暗い色が多いので、正面と左からも照らす */}
+      {isBoss && <directionalLight position={[0, 2, 6]} intensity={1.6} />}
+      {isBoss && <directionalLight position={[-4, 3, 2]} intensity={1.0} />}
+      <directionalLight position={[-3, 2, -3]} intensity={isBoss ? 1.0 : 0.5} color="#fde68a" />
 
       <FittedGlb spec={spec} castShadow={false} silhouette={silhouette} />
 

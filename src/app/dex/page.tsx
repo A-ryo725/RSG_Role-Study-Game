@@ -9,7 +9,8 @@ import {
   Eye,
   EyeOff,
   Lock,
-  RefreshCw,
+  RotateCcw,
+  RotateCw,
   ScrollText,
   Sparkles,
   Star,
@@ -464,12 +465,18 @@ export default function BossDexPage() {
                             interactive
                           />
                         </div>
-                        <span className="pointer-events-none absolute bottom-2 right-3 z-20 text-[10px] font-black text-white/80 drop-shadow">
-                          ドラッグで回せます
-                        </span>
+                        {/* 回せることを示す目印（飾り）。左上はラベルの下に置く */}
+                        <RotateCcw
+                          aria-hidden
+                          className="pointer-events-none absolute left-3 top-11 z-20 h-6 w-6 text-white/85 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]"
+                        />
+                        <RotateCw
+                          aria-hidden
+                          className="pointer-events-none absolute right-3 top-3 z-20 h-6 w-6 text-white/85 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]"
+                        />
                       </div>
 
-                      {/* 2択タブ + ワンクリック切替ボタン */}
+                      {/* 2択タブ */}
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
@@ -495,16 +502,6 @@ export default function BossDexPage() {
                         </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleToggleForm()}
-                        className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2.5 text-xs font-black"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        {isBossView
-                          ? '浄化後のゆるキャラ姿へ切替'
-                          : '怖いボス姿へ切替'}
-                      </button>
                     </div>
 
                     {/* 右：戦績・講義名・重要キーワード一覧 */}
