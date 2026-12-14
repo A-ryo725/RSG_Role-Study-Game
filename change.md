@@ -1,5 +1,137 @@
 # 変更履歴
 
+## 2026-12-14 レイド準備画面：グループ作成後の集合ロビーUIを統合枠＋下部操作バーに変更（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/raid/page.tsx`：
+  - グループ作成後（`activeRoom` 表示時）は、左側のタブ・ファイルドロップゾーン・設定・出撃ボタン等を非表示にし、ボード全体で `OnlineRoomPanel` をスクロール無しで表示するように変更（フォールバック用に難易度・形式・制限時間も渡す）
+  - 作成した募集ルーム（`roomId`・`inviteToken`）と作成時の資料・設定フィンガープリントを保持し、「募集をやめる」後に同じ資料・同じ設定で再度ボタンを押したときは問題再生成をスキップして即座に募集を再開できるよう対応（ボタン表示も「同じ募集をすぐ再開する」に切替）
+- `src/components/OnlineRoomPanel.tsx`：
+  - 茶色背景（`bg-[#2c1a0d]`）を廃止し、「仲間を招待」と同じ明るい枠（`bg-[#fffaf0]/95`・角丸なし）を1つに大きく統合
+  - 統合枠の左側にファイル名・設定サマリー（例：`やさしい / 4択 / 15秒`）・集合人数（枠・罫線なし）・有効期限・出撃パーティ（余白を埋める均等高さ＋名前の左横にプレイヤーアイコン表示）を配置し、右側に「仲間を招待」・参加コード・QRコード（140px）・「リンクをコピー」ボタンを配置
+  - 接続中・エラー時も統合枠と同じ最小高さ（`min-h-[348px]`）を維持し、背景ボードのサイズが変わらないよう調整
+  - 下部操作バーも茶色背景無しに変更し、左に「募集をやめる」（枠・背景なしのテキストボタン）、右に「全員で開始」ボタンを配置
+- `src/lib/roomContracts.ts`・`src/lib/server/preparedQuiz.ts`・`src/lib/server/materialRoom.ts`・`src/lib/server/roomService.ts`・`src/lib/firebase/rooms.ts`：
+  - ルーム公開情報（`LobbyRoom`）に `difficulty`・`format`・`timeLimitSec` を保存・購読できるようにし、ゲスト画面でも設定サマリーを表示可能に対応
+
+### 確認したこと
+- `npx tsc --noEmit`（型エラーなし）
+- `npm test`（全件成功）
+
+## 2026-12-14 クイズ生成：1人用・グループ用の検証ロジック・重複判定・設定定数を共通化（newbattle ブランチ）
+
+### 変更したファイル
+- `src/lib/quizValidation.ts`（新規）・`src/lib/quizValidation.test.ts`（新規）：
+  - 難易度・回答形式・制限時間・リトライ設定の共通定数および型ガード（`isValidDifficulty` / `isValidAnswerFormat` / `isValidTimeLimitSec` / `expectedChoiceCount`）を集約
+  - 問題文の重複判定を正規化する `normalizeQuizPrompt`、単一問題検証 `isValidQuizQuestionShape`、重複除去 `dedupeQuizQuestions`、バッチ一括検証 `validateQuizBatch` を共通化（ユニットテスト5件を追加）
+- `src/lib/quizBatchGeneration.ts`・`src/lib/quizBatchGeneration.test.ts`：
+  - 1人用バッチ生成でも `validateQuizBatch` による形式・段階・選択肢数・件数の検証を行い、不備時はリトライ対象にするように強化
+  - 1バッチ目のみ `includeExtras: true`、2バッチ目以降は `false` を渡すように変更し、関連テストを追加・更新
+- `src/lib/server/preparedQuiz.ts`・`src/lib/server/materialRoom.ts`・`src/lib/server/roomGeneration.ts`：
+  - 共通の型ガード・`validateQuizBatch` を使うように統一し、グループ側の重複判定も `normalizeQuizPrompt` 基準に揃えた
+  - グループ生成リクエストに `includeExtras: 'false'` を付与し、未使用の `keyPoints` / `ranchWords` の生成を省略
+- `src/lib/server/materialQuiz.ts`・`src/lib/geminiQuiz.ts`：
+  - `includeExtras` オプションを追加し、`false` のときはプロンプトと JSON スキーマから `keyPoints` / `ranchWords` を省くように対応
+  - `generateQuizFromMaterials` の結合時重複除去も `normalizeQuizPrompt` に統一
+- `src/app/raid/page.tsx`：
+  - オンライン追加生成のリトライ定数を `quizValidation.ts` から参照
+  - 1人用出撃で `format` と `includeExtras` をバッチ生成へ渡すように更新
+
+### 確認したこと
+- `npm test`（117件すべて成功）
+- `npm run typecheck`（型エラーなし）
+- `npm run build`（Lint・型チェック・本番ビルド成功）
+
+## 2026-12-14 バトル画面：ボス撃破時に味方UIを消さないよう変更・雑魚撃破時の空HPバーを消去（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`：
+  - ボス撃破演出中にチームメンバー表示・コンボ表示・味方チームHPゲージを非表示にしていた処理を廃止し、常時表示のままに変更
+  - 道中の雑魚敵を倒したとき（`mobFading`）に敵の名前と空のHPバーがフェードアウトして消えるように修正
+- `src/components/battle/OnlineBattleRoom.tsx`：
+  - オンラインバトルでも雑魚敵撃破時に敵の名前と空のHPバーが残らないようフェードアウト消去を追加
+
+### 確認したこと
+- `npx tsc --noEmit`（型エラーなし）
+
+## 2026-12-14 バトル画面：敵が暗く見えないよう正面・補助ライトを追加（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/three/BattleDungeonScene.tsx`：
+  - ライティング定数（`AMBIENT_LIGHT_INTENSITY` / `HEMI_LIGHT_INTENSITY` / `MAIN_DIR_LIGHT_INTENSITY` / `ENEMY_FILL_LIGHT_INTENSITY` / `ENEMY_FRONT_LIGHT_*`）をファイル先頭に整理
+  - 敵の正面を照らす暖白色の `pointLight`（`position={[0, 2.8, 3.2]}`・`distance={7.5}`）と、左側面を補う `directionalLight`・`hemisphereLight` を追加し、環境光・メイン光も微調整
+
+### 確認したこと
+- `npx tsc --noEmit`（型エラーなし）
+
+## 2026-12-14 リザルト画面：牧場加入カードの文字とキャラ画像を拡大（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`：
+  - 「牧場加入」カードのキャラクター画像を `48px`（`h-12 w-12`）→ `68px`（`h-[68px] w-[68px]`）に拡大
+  - 「牧場加入」ラベルを `text-xs` → `text-sm`、「仲間としてお迎え！／リベンジで仲間入り」を `text-sm` → `text-[17px]` に拡大
+
+### 確認したこと
+- `npx tsc --noEmit`（型エラーなし）
+
+## 2026-12-14 リザルト画面：獲得単位Ptアニメーションの間を0.8秒ずつに調整（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/resultPointsAnimation.ts`：
+  - `BONUS_SHOW_DELAY_MS`（基本ポイント到達後→追加ボーナス表示の間）を `200` → `800` ms（0.8秒）に変更
+  - `BONUS_ADD_DELAY_MS`（追加ボーナス表示→コンボボーナス加算開始の間）を `250` → `800` ms（0.8秒）に変更
+
+### 確認したこと
+- `npm test`（111件すべて成功）
+- `npx tsc --noEmit`（型エラーなし）
+
+## 2026-12-14 リザルト画面：下部3ボタンの配置・幅・文言を変更（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`：
+  - リザルト画面下部ボタンの並びを「同じレイドに再挑戦」「ホームに戻る」「ボス牧場へ行く」の順に変更
+  - `sm:grid-cols-[1fr_1.5fr_1fr]` を適用し、中央の「ホームに戻る」ボタンを他の2つより幅広に調整
+  - 「< ホーム」の文言と左矢印アイコンを削除し「ホームに戻る」に変更（未使用となった `ChevronLeft` import を削除）
+
+### 確認したこと
+- `npx tsc --noEmit`（型エラーなし）
+
+## 2026-12-14 リザルト画面：結果発表BGMの追加と獲得単位Ptの2段階カウントアップ演出（newbattle ブランチ）
+
+### 変更したファイル
+- `public/audio/bgm-result.mp3`（新規）：
+  - 結果発表（リザルト）画面用の BGM ファイルを追加
+- `src/components/HomeBgm.tsx`：
+  - `RESULT_TRACK`（`/audio/bgm-result.mp3`）と `ResultBgm` コンポーネントを追加
+- `src/components/battle/resultPointsAnimation.ts`（新規）・`src/components/battle/resultPointsAnimation.test.ts`（新規）：
+  - 獲得ポイントの2段階カウントアップ演出（0 → 基本ポイント → 追加ボーナス行の表示 → 上の数字へ加算）を計算する純粋関数 `samplePointsAnimation` とユニットテスト5件を追加
+- `src/components/battle/AnimatedEarnedPoints.tsx`（新規）：
+  - 獲得単位ポイントのカウントアップと追加ボーナス加算を表示するUIコンポーネントを追加（`prefers-reduced-motion` 対応）
+- `src/app/room/[roomId]/page.tsx`・`src/components/battle/OnlineBattleRoom.tsx`：
+  - リザルト画面に `<ResultBgm enabled={soundEnabled} />` を配置
+  - 獲得単位Ptの表示を `<AnimatedEarnedPoints>` に差し替え、基本ポイント → 最大コンボ追加ボーナスの順でアニメーション加算するように変更
+
+### 確認したこと
+- `npm test`（111件すべて成功）
+- `npx tsc --noEmit`（型エラーなし）
+
+## 2026-12-14 バトル：ボス撃破の発光時にBGMを停止・崩壊時に効果音を再生（newbattle ブランチ）
+
+### 変更したファイル
+- `public/audio/sfx-boss-crumble.mp3`（新規）：
+  - ボス崩壊時の効果音ファイルを追加
+- `src/lib/sound.ts`：
+  - `SAMPLES` に `bossCrumble`（`/audio/sfx-boss-crumble.mp3`）を追加し、`preloadBattleSfx()` で先読み・`playSfx('bossCrumble', enabled)` で再生できるように対応
+- `src/app/room/[roomId]/page.tsx`：
+  - ボス撃破で発光が始まった時点（`enemy.kind === 'boss' && (motion === 'defeat' || enemy.hp <= 0)`）で `<BattleBgm>` を停止するように変更
+  - ボス撃破後、崩壊開始タイミング（3D: `DEFEAT_CRUMBLE_AT_MS` / 2D: `DEFEAT_CHIBI_2D_AT_MS`）で `playSfx('bossCrumble', soundEnabled)` を再生するように追加
+- `src/components/battle/OnlineBattleRoom.tsx`：
+  - オンラインバトルでも同様に、ボス撃破の発光開始で `<BattleBgm>` を停止し、崩壊タイミングで `playSfx('bossCrumble', soundEnabled)` を1回だけ再生するように対応
+
+### 確認したこと
+- `npm test`（106件すべて成功）
+- `npx tsc --noEmit`（型エラーなし）
+
 ## 2026-12-14 ボス牧場：ゆるキャラの表示サイズを少し縮小（newbattle ブランチ）
 
 ### 変更したファイル

@@ -15,7 +15,6 @@ import { useParams } from 'next/navigation';
 import {
   Box,
   CheckCircle2,
-  ChevronLeft,
   Flame,
   Lightbulb,
   Scissors,
@@ -59,7 +58,8 @@ import { OnlineBattleRoom } from '@/components/battle/OnlineBattleRoom';
 import { SlashEffect } from '@/components/battle/SlashEffect';
 import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/enemyStageLayout';
 import { computeRevealSpace } from '@/components/battle/revealSpace';
-import { BattleBgm } from '@/components/HomeBgm';
+import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
+import { AnimatedEarnedPoints } from '@/components/battle/AnimatedEarnedPoints';
 
 /** 右の列の文字を小さくして収める画面（PC。スマホ横画面は元から小さい文字なので対象外。globals.css と同じ条件） */
 /** 残り時間がこの秒数を切ったらタイマー音を鳴らす */
@@ -68,7 +68,11 @@ const TIMER_TICK_FROM_SEC = 5;
 const ANSWER_FIT_MEDIA = '(min-width: 1024px) and (min-height: 541px)';
 /** 文字を小さくする段階の上限（それでも収まらないときだけ列の中でスクロールする） */
 const ANSWER_FIT_MAX_LEVEL = 4;
-import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS } from '@/components/three/defeatTiming';
+import {
+  DEFEAT_CHIBI_2D_AT_MS,
+  DEFEAT_CHIBI_AT_MS,
+  DEFEAT_CRUMBLE_AT_MS,
+} from '@/components/three/defeatTiming';
 import { pickMobModel } from '@/components/three/bossModels';
 import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
 import { resolveAvatar, resolveAvatarImage } from '@/lib/avatar';
@@ -721,6 +725,12 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         setBossDefeatPending(true);
         setCutInText('LEVEL COMPLETE!');
         playSfx('defeat', soundEnabled);
+        // ボスが崩壊する瞬間に崩壊効果音を鳴らす（3D は DEFEAT_CRUMBLE_AT_MS 後）
+        const crumbleTimer = setTimeout(
+          () => playSfx('bossCrumble', soundEnabled),
+          renderMode === '3d' ? DEFEAT_CRUMBLE_AT_MS : DEFEAT_CHIBI_2D_AT_MS
+        );
+        timersRef.current.push(crumbleTimer);
         const t = setTimeout(
           () => {
             setCutInText(null);
@@ -1007,7 +1017,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const victory = outcome === 'victory';
   const rank = computeRank(victory, accuracy);
   const earnedPt = computeEarnedPoints(victory, correctCount, maxCombo);
-  const comboPt = maxCombo * COMBO_BONUS_PER;
+  const comboPt = victory ? maxCombo * COMBO_BONUS_PER : 0;
+  const basePt = Math.max(0, earnedPt - comboPt);
 
   useEffect(() => {
     if (phase === 'result' && !outcomeSavedRef.current) {
@@ -1034,6 +1045,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         data-hide-navbar="true"
         className="relative flex min-h-screen items-center overflow-hidden px-4 py-3 sm:py-4"
       >
+        <ResultBgm enabled={soundEnabled} />
         <Image
           src={resultAssets.bgDungeon}
           alt=""
@@ -1089,26 +1101,25 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   <div className="text-xs font-bold text-amber-200/80">
                     獲得 単位Pt
                   </div>
-                  <div className="mt-1 text-2xl font-black text-emerald-400">
-                    +{earnedPt} Pt
-                  </div>
-                  <div className="mt-1 text-xs font-bold text-amber-200/80">
-                    追加ボーナス：最大コンボ {maxCombo} × {COMBO_BONUS_PER}pt = +{comboPt}pt
-                  </div>
+                  <AnimatedEarnedPoints
+                    basePt={basePt}
+                    maxCombo={maxCombo}
+                    bonusPt={comboPt}
+                  />
                 </div>
-                <div className="flex items-center gap-3 rounded-xl border-2 border-[#a88240] bg-[#241409] p-3.5">
+                <div className="flex items-center gap-3 rounded-xl border-2 border-[#a88240] bg-[#241409] p-3">
                   <Image
                     src={resultAssets.chibi}
                     alt="報酬キャラ"
-                    width={52}
-                    height={52}
-                    className="h-12 w-12 shrink-0 object-contain"
+                    width={72}
+                    height={72}
+                    className="h-[68px] w-[68px] shrink-0 object-contain"
                   />
-                  <div>
-                    <div className="text-xs font-bold text-amber-200/80">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-amber-200/80">
                       牧場加入
                     </div>
-                    <div className="text-sm font-black text-sky-300">
+                    <div className="mt-0.5 text-[17px] font-black leading-snug text-sky-300">
                       {victory ? '仲間としてお迎え！' : 'リベンジで仲間入り'}
                     </div>
                   </div>
@@ -1152,14 +1163,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   </div>
                 </div>
 
-                <div className="mt-3.5 flex flex-wrap gap-2.5">
-                  <Link
-                    href="/ranch"
-                    onClick={() => playSfx('click', soundEnabled)}
-                    className="rpg-btn-forest flex items-center justify-center px-4 py-2.5 text-sm font-black"
-                  >
-                    ボス牧場へ行く
-                  </Link>
+                <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1.5fr_1fr]">
                   <button
                     type="button"
                     onClick={resetBattle}
@@ -1170,10 +1174,16 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   <Link
                     href="/"
                     onClick={() => playSfx('click', soundEnabled)}
-                    className="arcade-btn flex items-center gap-1 bg-white px-4 py-2.5 text-sm font-black text-slate-900"
+                    className="arcade-btn flex items-center justify-center bg-white px-6 py-2.5 text-sm font-black text-slate-900"
                   >
-                    <ChevronLeft className="h-4 w-4" />
-                    ホーム
+                    ホームに戻る
+                  </Link>
+                  <Link
+                    href="/ranch"
+                    onClick={() => playSfx('click', soundEnabled)}
+                    className="rpg-btn-forest flex items-center justify-center px-4 py-2.5 text-sm font-black"
+                  >
+                    ボス牧場へ行く
                   </Link>
                 </div>
               </section>
@@ -1198,12 +1208,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   // ゆるキャラはボス撃破のときだけ（雑魚撃破では出さない）
   const showChibi = motion === 'defeat' && purifiedUi && enemy.kind === 'boss';
   const mobFading = motion === 'defeat' && enemy.kind === 'mob';
-  // ボス撃破演出中（ゆるキャラが出るまで）は体力・パーティ・問題・敵名などを隠し、崩壊シーンを見せる
-  // レイアウトが動かないよう、場所は残したまま見えなくする
-  const hideForBossDefeat = motion === 'defeat' && enemy.kind === 'boss' && !purifiedUi;
-  const bossDefeatHideClass = `transition-[opacity,visibility] duration-300 ${
-    hideForBossDefeat ? 'invisible opacity-0' : ''
-  }`;
+  // ボス撃破演出中や雑魚撃破後は、敵の名前と空の体力バーを消す（チームメンバーや味方体力は残す）
+  const hideEnemyHud = (motion === 'defeat' && enemy.kind === 'boss' && !purifiedUi) || mobFading;
+  const enemyHudHideClass = hideEnemyHud
+    ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200'
+    : 'transition-[opacity,visibility] duration-300';
   // 雑魚は階ごとに出る 3D モデルの名前を出す（2D 表示は雑魚もボスの絵なので名前を出さない）
   const mobModel = pickMobModel(room.roomId, enemy.floor);
   // ボス撃破後のゆるキャラには名前を出さない
@@ -1337,8 +1346,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       className="relative flex flex-col overflow-y-auto overflow-x-hidden p-2 sm:p-3 pl:p-1"
       style={{ height: `calc(100dvh - ${navHeight}px)` }}
     >
-      {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、リザルト画面に切り替わると止まる） */}
-      <BattleBgm enabled={soundEnabled} quiet={isRevealed} />
+      {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、ボス撃破の発光開始で止める） */}
+      <BattleBgm
+        enabled={soundEnabled && !(enemy.kind === 'boss' && (motion === 'defeat' || enemy.hp <= 0))}
+        quiet={isRevealed}
+      />
       {/* スマホの縦画面ではバトル画面を出さず、横向きにしてもらう（縦画面用のUIは作らない） */}
       <div
         className="fixed inset-0 z-[60] hidden flex-col items-center justify-center gap-4 bg-[#140c06] px-8 text-center text-amber-50 pp:flex"
@@ -1455,7 +1467,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           {/* 敵の名前（敵のすぐ上）と体力バー（敵のすぐ下）を中央ぞろえで重ねる。
               名前は左右のタグにかからない幅に収め、ステージが低いときは文字とバーを小さくする */}
           {stageLayout && (
-            <div className={`pointer-events-none absolute inset-0 ${bossDefeatHideClass}`}>
+            <div className={`pointer-events-none absolute inset-0 ${enemyHudHideClass}`}>
               {enemyLabel && (
                 <div
                   className="absolute inset-x-0 flex justify-center"
@@ -1596,7 +1608,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         {/* プレイヤー表示：ステージの下に横一列（敵にかからないようステージの外に置く） */}
         {/* ============================= */}
         <div
-          className={`grid shrink-0 gap-1.5 bg-[#0d0f1a] px-2 py-1.5 sm:gap-3 sm:px-3 sm:py-2 pl:gap-1.5 pl:py-1 ${bossDefeatHideClass}`}
+          className="grid shrink-0 gap-1.5 bg-[#0d0f1a] px-2 py-1.5 sm:gap-3 sm:px-3 sm:py-2 pl:gap-1.5 pl:py-1"
           style={{ gridTemplateColumns: `repeat(${Math.max(1, players.length)}, minmax(0, 1fr))` }}
         >
           {players.map((p) => (
@@ -1616,7 +1628,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         {/* 中層：濃茶ウッドの帯に味方チームHP（上の段にコンボ） */}
         {/* ============================= */}
         <div className="shrink-0 border-y-[3px] border-[#d4a64a] bg-gradient-to-b from-[#432815] to-[#2b180b] px-2 py-1.5 sm:px-4 sm:py-2 pl:py-1">
-          <div className={`mb-1 flex justify-end sm:mb-1.5 pl:mb-0.5 ${bossDefeatHideClass}`}>
+          <div className="mb-1 flex justify-end sm:mb-1.5 pl:mb-0.5">
             <div className="hud-skew pointer-events-none rounded-md border-2 border-slate-900 bg-amber-400 px-3 py-0.5 text-xs font-black text-slate-900 shadow-arcadeSm">
               <span className="hud-unskew block">
                 <Flame className="mr-0.5 inline h-3.5 w-3.5 text-rose-600" />
@@ -1625,7 +1637,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             </div>
           </div>
           {/* 味方チームHP：ハート＋横長ゲージ＋ゲージに重ねた数値 */}
-          <div className={`relative flex items-center gap-1.5 ${bossDefeatHideClass}`}>
+          <div className="relative flex items-center gap-1.5">
             {/* 回復（緑）をゲージの上辺にまたがせる。被ダメージはステージ中央に出すのでここには出さない */}
             {damagePopup && damagePopup.heal > 0 && (
               <span className="pointer-events-none absolute -top-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap text-lg font-black leading-none text-emerald-400 [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000,0_-1px_0_#000]">

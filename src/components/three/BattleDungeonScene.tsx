@@ -22,6 +22,15 @@ import {
 /** 敵の足元の暗い影（円）の濃さ */
 const FOOT_SHADOW_OPACITY = 0.65;
 
+/** バトル中の敵を照らすライティング設定 */
+const AMBIENT_LIGHT_INTENSITY = 0.95;
+const HEMI_LIGHT_INTENSITY = 0.65;
+const MAIN_DIR_LIGHT_INTENSITY = 1.6;
+const ENEMY_FILL_LIGHT_INTENSITY = 0.7;
+const ENEMY_FRONT_LIGHT_POS: [number, number, number] = [0, 2.8, 3.2];
+const ENEMY_FRONT_LIGHT_INTENSITY = 6.5;
+const ENEMY_FRONT_LIGHT_DISTANCE = 7.5;
+
 /**
  * 敵の足元の暗い影。雑魚を倒したら本体と同じ時間で薄くして消す。
  * 次の雑魚（motion が idle に戻る）やボスでは元の濃さで出す。
@@ -655,13 +664,23 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
         <color attach="background" args={[stageTheme.fogColor]} />
         <fog attach="fog" args={[stageTheme.fogColor, 6.5, 16]} />
 
-        <ambientLight intensity={0.75} />
+        <ambientLight intensity={AMBIENT_LIGHT_INTENSITY} />
+        <hemisphereLight args={['#fff7ed', '#334155', HEMI_LIGHT_INTENSITY]} />
         <directionalLight
           castShadow
           position={[4, 7, 5]}
-          intensity={1.35}
+          intensity={MAIN_DIR_LIGHT_INTENSITY}
           shadow-mapSize-width={512}
           shadow-mapSize-height={512}
+        />
+        {/* 敵の正面・左側面を照らす補助ライト（ダンジョン奥の雰囲気は保ちつつ敵を見やすくする） */}
+        <directionalLight position={[-3, 2.5, 4]} intensity={ENEMY_FILL_LIGHT_INTENSITY} color="#e2e8f0" />
+        <pointLight
+          position={ENEMY_FRONT_LIGHT_POS}
+          intensity={ENEMY_FRONT_LIGHT_INTENSITY}
+          distance={ENEMY_FRONT_LIGHT_DISTANCE}
+          decay={2}
+          color="#fff9ed"
         />
         <pointLight position={[-3.5, 2.6, 1]} intensity={1.2} color={stageTheme.lightColor} distance={8} />
         <pointLight position={[3.5, 2.6, 1]} intensity={1.2} color={stageTheme.lightColor} distance={8} />

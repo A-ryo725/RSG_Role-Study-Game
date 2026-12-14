@@ -51,11 +51,13 @@ function parseBatchOptions(formData: FormData) {
   const countField = formData.get('count');
   const parsedCount =
     typeof countField === 'string' && countField.trim() !== '' ? Math.round(Number(countField)) : NaN;
+  const includeExtrasField = formData.get('includeExtras');
   return {
     stage: stageField as 'mob' | 'boss',
     count: Number.isFinite(parsedCount) ? Math.min(10, Math.max(1, parsedCount)) : 10,
     excludePrompts: parseExcludePrompts(formData.get('excludePrompts')),
     part: parsePart(formData.get('partIndex'), formData.get('partTotal')),
+    ...(includeExtrasField === 'false' ? { includeExtras: false } : {}),
   };
 }
 

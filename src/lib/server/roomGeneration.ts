@@ -9,7 +9,8 @@ import { validatePreparedQuiz } from './preparedQuiz';
 import { consumeRoomQuota } from './roomService';
 import { RoomError, validateRoomId } from '../roomContracts';
 import { BATTLE_PLANS, planGenerationBatches } from '../battle/progress';
-import type { Difficulty, QuizQuestion } from '@/types';
+import { validateQuizBatch } from '../quizValidation';
+import type { AnswerFormat, Difficulty, QuizQuestion } from '@/types';
 
 export async function handleRoomGeneration(request: Request, roomId: string,
   generate = (form: FormData) => generateMaterialQuiz(form, { allowBatchOptions: true })) {
@@ -45,23 +46,25 @@ export async function handleRoomGeneration(request: Request, roomId: string,
     if (!claim) return Response.json({ complete: true }, { headers });
     claimed = true;
     await consumeRoomQuota(uid, 'generate');
+    const format: AnswerFormat = claim.questions[0].choices.length === 2 ? 'ox' : '4choice';
     form.set('stage', claim.batch.stage);
     form.set('count', String(claim.batch.count));
     form.set('lectureTitle', claim.title);
     form.set('difficulty', claim.difficulty);
-    form.set('format', claim.questions[0].choices.length === 2 ? 'ox' : '4choice');
+    form.set('format', format);
+    form.set('includeExtras', 'false');
     form.set('excludePrompts', JSON.stringify(claim.questions.map(q => q.prompt)));
     const result = await generate(form);
     if (result instanceof Response) throw new RoomError(result.status, '追加問題を生成できませんでした。再試行してください。');
     const prepared = validatePreparedQuiz(result.questions, claim.timeLimitSec);
-    const known = new Set(claim.questions.map(q => q.prompt.trim()));
-    const added = prepared.questions.filter(q => {
-      const prompt = q.prompt.trim();
-      if (known.has(prompt)) return false;
-      known.add(prompt);
-      return true;
+    const batchCheck = validateQuizBatch(prepared.questions, {
+      expectedCount: claim.batch.count,
+      stage: claim.batch.stage,
+      format,
+      existingPrompts: claim.questions.map(q => q.prompt),
     });
-    if (added.length !== claim.batch.count || added.some(q => q.stage !== claim.batch.stage || q.choices.length !== claim.questions[0].choices.length)) throw new RoomError(502, '生成された問題数・段階・回答形式を確認できませんでした。再試行してください。');
+    if (!batchCheck.ok) throw new RoomError(502, '生成された問題数・段階・回答形式を確認できませんでした。再試行してください。');
+    const added = batchCheck.questions;
     return await db.runTransaction(async tx => {
       const [room, secret] = await Promise.all([tx.get(roomRef), tx.get(secretRef)]);
       const saved = secret.data()!;

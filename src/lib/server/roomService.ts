@@ -39,6 +39,7 @@ export async function createLobby(uid: string, raw: unknown, prepared?: Prepared
     lectureTitle, hostUid: uid, status: 'waiting', memberCount: 1,
     capacity: ROOM_CAPACITY, createdAt: now, expiresAt,
     quizReady: !!prepared, questionCount: prepared?.questions.length ?? 0, currentTurn: -1,
+    ...(prepared ? { timeLimitSec: prepared.timeLimitSec, ...(prepared.format ? { format: prepared.format } : {}) } : {}),
     ...(prepared?.difficulty ? { difficulty: prepared.difficulty, battleVersion: 2, generationComplete: false } : {}),
   });
   batch.create(db.doc(`rooms/${roomId}/members/${uid}`), { nickname, joinedAt: now });

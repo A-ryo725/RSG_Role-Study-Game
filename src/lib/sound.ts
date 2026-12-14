@@ -57,6 +57,8 @@ const SAMPLES = {
   quizWrong: { sources: ['/audio/sfx-quiz-wrong.ogg', '/audio/sfx-quiz-wrong.m4a'], gain: 1 },
   // 制限時間の残りが少ないときにループで鳴らすタイマー音（1.6 秒で 8 回刻む）
   timer: { sources: ['/audio/sfx-timer-tick.ogg', '/audio/sfx-timer-tick.m4a'], gain: 0.35 },
+  // ボス撃破後に崩壊するとき
+  bossCrumble: { sources: ['/audio/sfx-boss-crumble.mp3'], gain: 0.8 },
 } as const;
 // タイマー音を繰り返す長さ（m4a の末尾に付く余白をループに入れない）
 const TIMER_LOOP_SEC = 1.6;
@@ -128,6 +130,7 @@ export function playSfx(
     | 'quizCorrect'
     | 'quizWrong'
     | 'defeat'
+    | 'bossCrumble'
     | 'stamp'
     | 'heal'
     | 'click',
@@ -175,6 +178,9 @@ export function playSfx(
         playTone(659.25, 0.12, 'triangle', 0.13, 0.1);
         playTone(783.99, 0.12, 'triangle', 0.13, 0.2);
         playTone(1046.5, 0.38, 'triangle', 0.15, 0.3);
+        break;
+      case 'bossCrumble':
+        playSample('bossCrumble', () => {});
         break;
       case 'heal':
         playTone(587.33, 0.1, 'sine', 0.11, 0);

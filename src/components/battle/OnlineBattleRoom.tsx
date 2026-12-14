@@ -12,10 +12,12 @@ import { buildRaidRosterFromSeed } from '@/data/mockData';
 import { resolveMobForFloor } from '@/lib/battle/enemyRoster';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { resolveAvatarImage } from '@/lib/avatar';
-import { computeAccuracy, computeRank } from '@/lib/battle/result';
+import { COMBO_BONUS_PER, computeAccuracy, computeRank } from '@/lib/battle/result';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
 import { playSfx, preloadBattleSfx } from '@/lib/sound';
-import { BattleBgm } from '@/components/HomeBgm';
+import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
+import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CRUMBLE_AT_MS } from '@/components/three/defeatTiming';
+import { AnimatedEarnedPoints } from './AnimatedEarnedPoints';
 import { PlayerCard } from './PlayerCard';
 import { DelayedHpBar } from './DelayedHpBar';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
@@ -101,6 +103,19 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
     // 敵への攻撃と同じ問題で受けたときは、斬る音のあとに鳴らす
     window.setTimeout(() => playSfx('damage', soundEnabled), enemyHitTurn === teamDamagedTurn ? 420 : 140);
   }, [teamDamagedTurn, enemyHitTurn, soundEnabled]);
+  // ボス撃破時は発光開始でBGMを止め、崩壊の瞬間に崩壊効果音を1回だけ鳴らす
+  const isBossDefeated = enemy.kind === 'boss' && (motion === 'defeat' || battle.outcome === 'victory');
+  const bossDefeatTurn = enemy.kind === 'boss' && motion === 'defeat' && turn ? turn.index : null;
+  const playedBossCrumbleTurnRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (bossDefeatTurn === null || playedBossCrumbleTurnRef.current === bossDefeatTurn) return;
+    playedBossCrumbleTurnRef.current = bossDefeatTurn;
+    const timer = window.setTimeout(
+      () => playSfx('bossCrumble', soundEnabled),
+      mode === '3d' ? DEFEAT_CRUMBLE_AT_MS : DEFEAT_CHIBI_2D_AT_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [bossDefeatTurn, mode, soundEnabled]);
   const roster = buildRaidRosterFromSeed(room.roomId, undefined, room.lectureTitle);
   const boss = roster.boss;
   const currentMob = resolveMobForFloor(roster.mobs, enemy.floor, {
@@ -144,12 +159,25 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   if (showResult && battle.outcome) {
     const own = battle.players[uid];
     const accuracy = computeAccuracy(own?.correctCount ?? 0, battle.askedCount);
+    const totalPt = own?.earnedPoints ?? 0;
+    const maxCombo = own?.maxCombo ?? 0;
+    const bonusPt = battle.outcome === 'victory' ? maxCombo * COMBO_BONUS_PER : 0;
+    const basePt = Math.max(0, totalPt - bonusPt);
     return <main className="mx-auto max-w-3xl space-y-5 p-5" aria-label="オンラインリザルト">
+      <ResultBgm enabled={soundEnabled} />
       <section className="rpg-wood-panel space-y-5 p-6 text-amber-50">
         <h1 className="text-3xl font-black">{battle.outcome === 'victory' ? 'ステージクリア！' : '再挑戦しよう'}</h1>
         <p>{room.lectureTitle} · ランク {computeRank(battle.outcome === 'victory', accuracy)} · 正答率 {accuracy}%</p>
-        <p className="text-xl font-bold">今回のオンライン報酬 +{own?.earnedPoints ?? 0}Pt</p>
-        <p>最大連続正解 {own?.maxCombo ?? 0}回 · コンボ追加報酬 {battle.outcome === 'victory' ? (own?.maxCombo ?? 0) * 10 : 0}Pt</p>
+        <div>
+          <p className="text-xs font-bold text-amber-200/80">今回のオンライン獲得 単位Pt</p>
+          <AnimatedEarnedPoints
+            basePt={basePt}
+            maxCombo={maxCombo}
+            bonusPt={bonusPt}
+            valueClassName="mt-1 text-2xl font-black text-emerald-400"
+            bonusClassName="mt-1 text-sm font-bold text-amber-200/85"
+          />
+        </div>
         <p>オンライン獲得Ptへ反映済みです。</p>
         <ul className="space-y-2" aria-label="チーム成績">{members.map(member => <li key={member.uid}>
           {member.nickname} · 正解 {battle.players[member.uid]?.correctCount ?? 0}問 · 最大コンボ {battle.players[member.uid]?.maxCombo ?? 0}
@@ -161,8 +189,8 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   }
 
   return <main className="mx-auto max-w-7xl space-y-4 px-4 pb-4 pt-14" aria-label="オンラインバトル">
-    {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、リザルト画面に切り替わると止まる） */}
-    <BattleBgm enabled={soundEnabled} quiet={revealed} />
+    {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、ボス撃破の発光開始で止める） */}
+    <BattleBgm enabled={soundEnabled && !isBossDefeated} quiet={revealed} />
     <header className="rpg-wood-panel flex flex-wrap items-center justify-between gap-3 p-4 text-amber-50">
       <div><h1 className="text-lg font-black">{room.lectureTitle}</h1><p className="text-sm">オンライン · {members.length}人 · 第{room.currentTurn + 1}問</p></div>
       <Link href={back} className="text-sm text-amber-200 underline">資料・グループ管理</Link>
@@ -182,9 +210,9 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
             <span className="rounded-lg bg-[#2c1a0d]/95 p-2">{enemy.kind === 'mob' ? `B${enemy.floor}F` : 'BOSS'}</span>
             <button type="button" className="rounded-lg bg-[#2c1a0d]/95 p-2" onClick={() => setMode(mode === '3d' ? 'ui' : '3d')}>{mode === '3d' ? '2D表示へ' : '3D表示へ'}</button>
           </div>
-          <p className="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center font-black text-amber-100" style={{ top: layout.name.top, height: layout.name.height, maxWidth: layout.name.maxWidth, fontSize: layout.name.fontSize }}>{label}</p>
+          <p className={`pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center font-black text-amber-100 ${enemy.kind === 'mob' && motion === 'defeat' ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200' : 'transition-[opacity,visibility] duration-300'}`} style={{ top: layout.name.top, height: layout.name.height, maxWidth: layout.name.maxWidth, fontSize: layout.name.fontSize }}>{label}</p>
           <DelayedHpBar key={`${enemy.kind}-${enemy.floor}`} value={hp} max={enemy.maxHp} fillClassName="bg-gradient-to-r from-rose-600 to-orange-400"
-            className="absolute left-1/2 -translate-x-1/2 rounded-full border-2 border-slate-950" ariaLabel={`敵の体力 ${hp}/${enemy.maxHp}`}
+            className={`absolute left-1/2 -translate-x-1/2 rounded-full border-2 border-slate-950 ${enemy.kind === 'mob' && motion === 'defeat' ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200' : 'transition-[opacity,visibility] duration-300'}`} ariaLabel={`敵の体力 ${hp}/${enemy.maxHp}`}
             style={{ top: layout.bar.top, height: layout.bar.height, width: layout.bar.width }} />
           {players.map((player, index) => <PlayerCard key={player.id} player={player} cards={layout.cards} side={index % 2 ? 'right' : 'left'} row={Math.floor(index / 2)}
             phase={revealed ? room.status === 'finished' ? 'finalReveal' : 'reveal' : 'answering'} isRevealed={revealed}
