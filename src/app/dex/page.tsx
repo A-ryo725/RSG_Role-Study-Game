@@ -151,28 +151,20 @@ export default function BossDexPage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-black text-amber-100 sm:text-2xl">
-                  科目ボス図鑑
+                  ボス図鑑
                 </h1>
                 <span className="rpg-ribbon-crimson rounded-full px-3 py-0.5 text-xs font-black text-amber-100">
                   解放済み {unlockedCount} / {BOSS_ORDER.length} 体
                 </span>
               </div>
               <p className="mt-1 text-xs font-bold text-amber-200/85">
-                討伐した講義ボスの記録と重要キーワードを閲覧できます。カードをクリックしてボス姿と浄化後の姿を見比べよう！
+                討伐した講義ボスの記録と重要キーワードを閲覧できます。
               </p>
             </div>
           </div>
 
-          {/* 牧場・レイドへの導線 ＋ デモ発表用：未討伐枠デモ表示スイッチ */}
+          {/* レイドへの導線 ＋ デモ発表用：未討伐枠デモ表示スイッチ */}
           <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/ranch"
-              onClick={() => playSfx('click', soundEnabled)}
-              className="rpg-btn-forest inline-flex items-center gap-2 px-3.5 py-2 text-xs font-black"
-            >
-              <Sparkles className="h-4 w-4 text-amber-200" />
-              ボス牧場へ行く
-            </Link>
             <Link
               href="/raid"
               onClick={() => playSfx('click', soundEnabled)}
