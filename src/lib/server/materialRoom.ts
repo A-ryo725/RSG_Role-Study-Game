@@ -73,6 +73,7 @@ export async function handleMaterialRoom(request: Request, generate: MaterialGen
     }
     quiz.questions = batchCheck.questions;
     quiz.difficulty = difficulty;
+    quiz.format = format;
     // 問題と招待情報を同一バッチで保存。正解を含む生成結果はブラウザへ返さない。
     const room = await createLobby(uid, { lectureTitle: title, nickname }, quiz);
     return Response.json({ ...room, questionCount: quiz.questions.length }, { status: 201, headers });

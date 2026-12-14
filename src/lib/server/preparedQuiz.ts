@@ -7,7 +7,7 @@ import {
 } from '../quizValidation';
 import type { QuizQuestion } from '@/types';
 
-export interface PreparedQuiz { questions: QuizQuestion[]; timeLimitSec: QuizTimeLimitSec; difficulty?: 'easy' | 'normal' | 'hard' }
+export interface PreparedQuiz { questions: QuizQuestion[]; timeLimitSec: QuizTimeLimitSec; difficulty?: 'easy' | 'normal' | 'hard'; format?: '4choice' | 'ox' }
 
 /** AIの出力も未信頼の入力。保存する属性を選び、Firestoreの文書上限内に収める。 */
 export function validatePreparedQuiz(questions: QuizQuestion[], timeLimitSec: unknown): PreparedQuiz {

@@ -36,6 +36,7 @@ import {
 import { getFirebaseClient } from '@/lib/firebase/client';
 import { getSessionIdToken, resetDemoSession } from '@/lib/firebase/auth';
 import { createOnlineRoom, generateOnlineBatch, RoomRequestError } from '@/lib/firebase/rooms';
+import { ROOM_LIFETIME_MS } from '@/lib/roomContracts';
 import { parseRoomInvite } from '@/lib/roomInvite';
 import { OnlineRoomPanel } from '@/components/OnlineRoomPanel';
 
@@ -68,6 +69,28 @@ function joinMaterialTexts(items: AttachedMaterial[]): string {
     .join('\n\n');
 }
 
+function buildSetupFingerprint(params: {
+  lectureTitle: string;
+  materialText: string;
+  attachedMaterials: AttachedMaterial[];
+  difficulty: Difficulty;
+  format: AnswerFormat;
+  timeLimitSec: number;
+}): string {
+  const filesKey = params.attachedMaterials
+    .map((m) => `${m.name}:${m.sizeBytes}:${m.file.lastModified}:${m.needsVision ? 'v' : 't'}`)
+    .join('|');
+  return JSON.stringify([
+    params.lectureTitle,
+    params.difficulty,
+    params.format,
+    params.timeLimitSec,
+    params.materialText.length,
+    params.materialText,
+    filesKey,
+  ]);
+}
+
 export default function RaidCreatePage() {
   const {
     profile,
@@ -79,6 +102,12 @@ export default function RaidCreatePage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [activeRoom, setActiveRoom] = useState<{ roomId: string; inviteToken?: string } | null>(null);
+  const [lastCreatedRoom, setLastCreatedRoom] = useState<{
+    roomId: string;
+    inviteToken: string;
+    fingerprint: string;
+    createdAtMs: number;
+  } | null>(null);
   const generationSource = useRef<{ roomId: string; form: FormData } | null>(null);
   const generationRunning = useRef(false);
   const [generationError, setGenerationError] = useState('');
@@ -167,6 +196,19 @@ export default function RaidCreatePage() {
     ? new Blob([materialText]).size
     : 0;
   const canSubmit = Boolean(materialText.trim() || visionMaterials.length > 0);
+  const currentSetupFingerprint = buildSetupFingerprint({
+    lectureTitle: resolvedLectureTitle,
+    materialText,
+    attachedMaterials,
+    difficulty,
+    format,
+    timeLimitSec,
+  });
+  const canResumeLastRoom = Boolean(
+    lastCreatedRoom &&
+      lastCreatedRoom.fingerprint === currentSetupFingerprint &&
+      Date.now() - lastCreatedRoom.createdAtMs < ROOM_LIFETIME_MS - 60_000
+  );
   const isBusy = isExtracting || isSummarizing || isGenerating;
   // グループ作成・1人で出撃を押したあと（作成中・作成後）は、難易度・制限時間を変えられない
   const settingsLocked = isGenerating || !!activeRoom;
@@ -387,6 +429,19 @@ export default function RaidCreatePage() {
       return;
     }
 
+    // 同じ資料・同じ設定で作成済みの募集ルームがあれば、再生成せず即座に再開する
+    if (canResumeLastRoom && lastCreatedRoom) {
+      playSfx('click', soundEnabled);
+      setTab('create');
+      setJoinNotice(null);
+      setGenerationNotice(null);
+      showRoom(lastCreatedRoom.roomId, lastCreatedRoom.inviteToken);
+      if (generationSource.current?.roomId === lastCreatedRoom.roomId) {
+        void fillOnlineQuestions();
+      }
+      return;
+    }
+
     playSfx('click', soundEnabled);
     setTab('create');
     setJoinNotice(null);
@@ -447,6 +502,12 @@ export default function RaidCreatePage() {
       }
 
       showRoom(data.roomId, data.inviteToken);
+      setLastCreatedRoom({
+        roomId: data.roomId,
+        inviteToken: data.inviteToken,
+        fingerprint: currentSetupFingerprint,
+        createdAtMs: Date.now(),
+      });
       generationSource.current = { roomId: data.roomId, form: formData };
       void fillOnlineQuestions();
       playSfx('correct', soundEnabled);
@@ -592,6 +653,38 @@ export default function RaidCreatePage() {
 
         {/* メインのクエストボード（ホームの「ギルド学習作戦ボード」と同じ木枠＋羊皮紙） */}
         <div className="guild-board-frame p-3.5 sm:p-[18px]">
+          {activeRoom ? (
+            <div className="rpg-parchment p-3.5 sm:p-4">
+              <OnlineRoomPanel
+                key={activeRoom.roomId}
+                roomId={activeRoom.roomId}
+                inviteToken={activeRoom.inviteToken}
+                fallbackSettings={{ difficulty, format, timeLimitSec }}
+                generationBusy={fillingQuestions}
+                generationError={generationError}
+                canRetryGeneration={Boolean(generationSource.current)}
+                onRetryGeneration={() => void fillOnlineQuestions()}
+                onResumeGeneration={() => {
+                  if (generationSource.current?.roomId !== activeRoom.roomId) {
+                    if (!materialText.trim() && visionMaterials.length === 0) {
+                      setGenerationError('募集をやめて同じ講義資料を選んでから、追加生成を再開してください。');
+                      return;
+                    }
+                    const form = new FormData();
+                    form.set('materialText', materialText);
+                    for (const material of visionMaterials) form.append('files', material.file);
+                    generationSource.current = { roomId: activeRoom.roomId, form };
+                  }
+                  void fillOnlineQuestions();
+                }}
+                onClose={(invalidateCachedRoom) => {
+                  if (invalidateCachedRoom) setLastCreatedRoom(null);
+                  setActiveRoom(null);
+                  window.history.replaceState(null, '', '/raid');
+                }}
+              />
+            </div>
+          ) : (
           <div className="rpg-parchment grid gap-3.5 p-3.5 sm:p-4 lg:grid-cols-12">
             {/* 左カラム：作成／参加パネル（背景はボードの羊皮紙） */}
             <section className="space-y-2.5 lg:col-span-7 lg:max-h-[calc(100vh-160px)] lg:overflow-y-auto lg:pb-1 lg:pr-1">
@@ -910,6 +1003,8 @@ export default function RaidCreatePage() {
                         ? '資料からテキスト抽出中...'
                         : isSummarizing
                         ? '要点ノートへ凝縮中...'
+                        : canResumeLastRoom
+                        ? '同じ募集をすぐ再開する'
                         : canSubmit
                         ? 'グループを作成して出撃'
                         : '先に資料を添付してください'}
@@ -970,87 +1065,47 @@ export default function RaidCreatePage() {
               </div>
             </section>
 
-            {/* 右カラム：オンライン集合ロビー */}
+            {/* 右カラム：オンライン集合ロビー案内 */}
             <section
               aria-label="グループ集合"
-              className={`min-w-0 rounded-2xl border-2 border-[#a88240] bg-[#1f130a]/90 p-3.5 text-amber-50 lg:col-span-5 lg:max-h-[calc(100vh-160px)] lg:overflow-y-auto ${
-                activeRoom ? 'order-first lg:order-none' : ''
-              }`}
+              className="min-w-0 rounded-2xl border-2 border-[#a88240] bg-[#1f130a]/90 p-3.5 text-amber-50 lg:col-span-5 lg:max-h-[calc(100vh-160px)] lg:overflow-y-auto"
             >
-              {activeRoom ? (
-                <div className="space-y-3">
-                  <OnlineRoomPanel
-                    key={activeRoom.roomId}
-                    roomId={activeRoom.roomId}
-                    inviteToken={activeRoom.inviteToken}
-                    generationBusy={fillingQuestions}
-                    onResumeGeneration={() => {
-                      if (generationSource.current?.roomId !== activeRoom.roomId) {
-                        if (!materialText.trim() && visionMaterials.length === 0) {
-                          setGenerationError('左側で同じ講義資料を選んでから、追加生成を再開してください。');
-                          return;
-                        }
-                        const form = new FormData();
-                        form.set('materialText', materialText);
-                        for (const material of visionMaterials) form.append('files', material.file);
-                        generationSource.current = { roomId: activeRoom.roomId, form };
-                      }
-                      void fillOnlineQuestions();
-                    }}
-                  />
-                  {fillingQuestions && <p role="status" className="text-sm text-amber-200">残りの問題を生成しています。準備済みの問題から開始できます。</p>}
-                  {generationError && <div role="alert" className="space-y-2 text-sm text-rose-200">
-                    <p>{generationError}</p>
-                    {generationSource.current && <button type="button" className="rpg-btn-gold px-3 py-2" onClick={() => void fillOnlineQuestions()}>追加生成を再試行</button>}
-                  </div>}
-                  <button
-                    type="button"
-                    className="text-sm font-bold text-amber-200 underline"
-                    onClick={() => {
-                      setActiveRoom(null);
-                      window.history.replaceState(null, '', '/raid');
-                    }}
-                  >
-                    集合パネルを閉じる
-                  </button>
-                </div>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center space-y-3 py-4 text-center">
-                  <Users className="mx-auto h-12 w-12 text-amber-300" />
-                  <h2 className="text-lg font-black">仲間と集合してレイドへ</h2>
-                  <p className="text-xs leading-relaxed text-amber-100">
-                    グループを作成すると、ここにメンバー表・QR・招待リンクが表示されます。最大4人で集合し、全員が揃ったらホストが開始します。
+              <div className="flex h-full flex-col items-center justify-center space-y-3 py-4 text-center">
+                <Users className="mx-auto h-12 w-12 text-amber-300" />
+                <h2 className="text-lg font-black">仲間と集合してレイドへ</h2>
+                <p className="text-xs leading-relaxed text-amber-100">
+                  グループを作成すると、ここにメンバー表・QR・招待リンクが表示されます。最大4人で集合し、全員が揃ったらホストが開始します。
+                </p>
+                <p className="text-xs text-amber-200">
+                  招待は24時間有効です。開始後の途中参加はできません。
+                </p>
+                <p className="text-xs text-amber-200">
+                  画像を含む送信内容は合計4MB未満にしてください。大きな資料はテキストへまとめてから作成してください。
+                </p>
+                {!firebaseEnabled && (
+                  <p role="alert" className="text-xs font-bold text-rose-300">
+                    グループの作成・参加にはFirebase認証の設定が必要です。
                   </p>
-                  <p className="text-xs text-amber-200">
-                    招待は24時間有効です。開始後の途中参加はできません。
-                  </p>
-                  <p className="text-xs text-amber-200">
-                    画像を含む送信内容は合計4MB未満にしてください。大きな資料はテキストへまとめてから作成してください。
-                  </p>
-                  {!firebaseEnabled && (
-                    <p role="alert" className="text-xs font-bold text-rose-300">
-                      グループの作成・参加にはFirebase認証の設定が必要です。
+                )}
+                {process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true' && (
+                  <div className="space-y-2 rounded-xl border border-sky-400 p-3">
+                    <p className="text-xs">
+                      ローカル確認環境です。AIを使わず、サンプル問題で集合・同期を確認できます。
                     </p>
-                  )}
-                  {process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true' && (
-                    <div className="space-y-2 rounded-xl border border-sky-400 p-3">
-                      <p className="text-xs">
-                        ローカル確認環境です。AIを使わず、サンプル問題で集合・同期を確認できます。
-                      </p>
-                      <button
-                        type="button"
-                        disabled={isBusy || !firebaseEnabled || !!activeRoom}
-                        onClick={() => void openDemoRoom()}
-                        className="rpg-btn-gold px-4 py-2 text-xs font-black disabled:opacity-50"
-                      >
-                        サンプル確認用グループを作成
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
+                    <button
+                      type="button"
+                      disabled={isBusy || !firebaseEnabled || !!activeRoom}
+                      onClick={() => void openDemoRoom()}
+                      className="rpg-btn-gold px-4 py-2 text-xs font-black disabled:opacity-50"
+                    >
+                      サンプル確認用グループを作成
+                    </button>
+                  </div>
+                )}
+              </div>
             </section>
           </div>
+          )}
         </div>
       </div>
       {/* 読み込み済み資料・軽量まとめテキスト確認モーダル */}

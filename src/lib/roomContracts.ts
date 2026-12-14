@@ -24,6 +24,9 @@ export interface LobbyRoom {
   quizReady: boolean;
   questionCount: number;
   currentTurn: number;
+  difficulty?: 'easy' | 'normal' | 'hard';
+  format?: '4choice' | 'ox';
+  timeLimitSec?: number;
   battle?: OnlineBattle | null;
   generationComplete?: boolean;
 }

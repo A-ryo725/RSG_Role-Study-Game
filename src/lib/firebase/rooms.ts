@@ -72,6 +72,9 @@ export function subscribeToLobby(roomId: string, onRoom: (room: LobbyRoom | null
       status: data.status, memberCount: data.memberCount, capacity: Math.min(data.capacity, ROOM_CAPACITY),
       expiresAtMs: data.expiresAt.toMillis(), quizReady: data.quizReady === true,
       questionCount: data.questionCount ?? 0, currentTurn: data.currentTurn ?? -1,
+      difficulty: data.difficulty ?? data.battle?.difficulty,
+      format: data.format,
+      timeLimitSec: data.timeLimitSec,
       battle: data.battle ?? null, generationComplete: data.generationComplete ?? true });
   }, onError);
   const stopMembers = onSnapshot(collection(roomRef, 'members'), (snapshot) => {
