@@ -8,7 +8,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { CHIBI_MODELS } from './bossModels';
 import { FittedGlb } from './GlbModel';
-import { PondAndWaterfall, WATERFALL_ANGLE } from './RanchPondWaterfall';
+import { PondAndWaterfall, POND_BASIN_RADIUS, POND_CENTER_LOCAL_X, WATERFALL_ANGLE } from './RanchPondWaterfall';
+import { RANCH_MODELS, WINDMILL_HUB } from './ranchModels';
+import type { GlbModelSpec } from './bossModels';
 import { BossStyle, RanchMonster, RanchMotion, RanchWordItem } from '@/types';
 
 const ISLAND_POSITIONS: [number, number, number][] = [
@@ -891,8 +893,29 @@ function FloatingSkyParticles() {
 }
 
 // ゆっくり羽根が回転する木製の風車（ウィンドミル）
+// 牧場の小物（.glb）を置く。読み込めないときは fallback（図形の簡易モデル）を同じ位置に出す
+function RanchProp({
+  model,
+  position,
+  rotation,
+  fallback = null,
+}: {
+  model: GlbModelSpec;
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  fallback?: React.ReactNode;
+}) {
+  return (
+    <group position={position} rotation={rotation}>
+      <FittedGlb spec={model} fallback={fallback} />
+    </group>
+  );
+}
+
+// 風車（.glb の塔＋回る羽根）。塔が読み込めないときは図形の風車を出す
 function WoodenWindmill({ position }: { position: [number, number, number] }) {
   const bladesRef = useRef<THREE.Group>(null);
+  const tower = RANCH_MODELS.windmillTower;
 
   useFrame((_, delta) => {
     if (!bladesRef.current) return;
@@ -901,6 +924,30 @@ function WoodenWindmill({ position }: { position: [number, number, number] }) {
 
   return (
     <group position={position} rotation={[0, 0.28, 0]}>
+      <FittedGlb spec={tower} fallback={<ProceduralWindmill />} />
+      <group
+        ref={bladesRef}
+        position={[0, WINDMILL_HUB.y * tower.height, WINDMILL_HUB.z * tower.height + 0.02]}
+      >
+        <group rotation={[Math.PI / 2, 0, 0]}>
+          <FittedGlb spec={RANCH_MODELS.windmillBlades} />
+        </group>
+      </group>
+    </group>
+  );
+}
+
+// 図形で作った風車（.glb が読み込めないとき）
+function ProceduralWindmill() {
+  const bladesRef = useRef<THREE.Group>(null);
+
+  useFrame((_, delta) => {
+    if (!bladesRef.current) return;
+    bladesRef.current.rotation.z -= delta * 0.55;
+  });
+
+  return (
+    <group>
       {/* 石の土台 */}
       <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
         <cylinderGeometry args={[0.62, 0.72, 0.28, 10]} />
@@ -979,7 +1026,7 @@ function HayBalesAndTrough() {
   return (
     <group>
       {/* 干草ロール（藁の俵：3個積み＋手前に1個転がり） */}
-      <group position={[-4.85, 0.25, 2.35]} rotation={[0, 0.42, 0]}>
+      <RanchProp model={RANCH_MODELS.hayBales} position={[-4.85, 0.25, 2.35]} rotation={[0, 0.42, 0]} fallback={<>
         {[
           { pos: [-0.39, 0.3, 0] as [number, number, number], rotY: 0 },
           { pos: [0.39, 0.3, 0.08] as [number, number, number], rotY: 0.12 },
@@ -1013,10 +1060,10 @@ function HayBalesAndTrough() {
           <boxGeometry args={[0.72, 0.44, 0.48]} />
           <meshStandardMaterial color="#f59e0b" roughness={0.94} />
         </mesh>
-      </group>
+      </>} />
 
       {/* 木製エサ箱（こんもり牧草入り） */}
-      <group position={[-4.25, 0.25, 3.65]} rotation={[0, 0.48, 0]}>
+      <RanchProp model={RANCH_MODELS.feedTrough} position={[-4.25, 0.25, 3.65]} rotation={[0, 0.48, 0]} fallback={<>
         <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
           <boxGeometry args={[1.18, 0.12, 0.54]} />
           <meshStandardMaterial color="#653a18" roughness={0.88} />
@@ -1046,10 +1093,10 @@ function HayBalesAndTrough() {
           <sphereGeometry args={[0.25, 8, 6]} />
           <meshStandardMaterial color="#eab308" roughness={0.95} />
         </mesh>
-      </group>
+      </>} />
 
       {/* 水の入った木製水飲み桶 ＋ ミルク缶 */}
-      <group position={[-2.95, 0.25, 4.45]} rotation={[0, 0.35, 0]}>
+      <RanchProp model={RANCH_MODELS.waterTroughMilkCan} position={[-2.95, 0.25, 4.45]} rotation={[0, 0.35, 0]} fallback={<>
         <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
           <boxGeometry args={[1.24, 0.12, 0.58]} />
           <meshStandardMaterial color="#653a18" roughness={0.88} />
@@ -1095,7 +1142,7 @@ function HayBalesAndTrough() {
             <meshStandardMaterial color="#94a3b8" metalness={0.5} roughness={0.35} />
           </mesh>
         </group>
-      </group>
+      </>} />
     </group>
   );
 }
@@ -1105,7 +1152,7 @@ function RanchSignpostAndStump() {
   return (
     <group>
       {/* 入口横の小さな木製案内看板 */}
-      <group position={[2.25, 0.25, 5.55]} rotation={[0, -0.35, 0]}>
+      <RanchProp model={RANCH_MODELS.signboard} position={[2.25, 0.25, 5.55]} rotation={[0, -0.35, 0]} fallback={<>
         <mesh castShadow position={[0, 0.48, 0]}>
           <cylinderGeometry args={[0.06, 0.075, 0.96, 8]} />
           <meshStandardMaterial color="#653a18" roughness={0.88} />
@@ -1118,10 +1165,10 @@ function RanchSignpostAndStump() {
           <boxGeometry args={[0.58, 0.2, 0.06]} />
           <meshStandardMaterial color="#c88d55" roughness={0.8} />
         </mesh>
-      </group>
+      </>} />
 
       {/* 切り株 ＋ 可愛い赤きのこ */}
-      <group position={[-5.35, 0.25, -0.35]}>
+      <RanchProp model={RANCH_MODELS.treeStump} position={[-5.35, 0.25, -0.35]} fallback={<>
         <mesh castShadow receiveShadow position={[0, 0.2, 0]}>
           <cylinderGeometry args={[0.3, 0.38, 0.4, 10]} />
           <meshStandardMaterial color="#78350f" roughness={0.92} />
@@ -1146,7 +1193,7 @@ function RanchSignpostAndStump() {
             <meshStandardMaterial color="#ef4444" roughness={0.55} />
           </mesh>
         </group>
-      </group>
+      </>} />
     </group>
   );
 }
@@ -1229,7 +1276,7 @@ function RedRanchBarnAndSilo() {
   return (
     <group position={[0.42, 0.58, -3.72]}>
       {/* ================= 牧場納屋（バーン）本体 ================= */}
-      <group>
+      <FittedGlb spec={RANCH_MODELS.barn} fallback={<group>
         {/* 石の基礎台座 */}
         <mesh receiveShadow position={[0, 0.1, 0]}>
           <boxGeometry args={[2.46, 0.2, 1.94]} />
@@ -1427,10 +1474,11 @@ function RedRanchBarnAndSilo() {
             </mesh>
           </group>
         ))}
-      </group>
+      </group>} />
 
       {/* ================= 隣接する牧場サイロ（穀物貯蔵庫） ================= */}
-      <group position={[1.82, 0, -0.12]}>
+      <group position={[2.2, 0, -0.12]}>
+        <FittedGlb spec={RANCH_MODELS.silo} fallback={<group position={[-0.38, 0, 0]}>
         {/* 石造りの基礎 */}
         <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
           <cylinderGeometry args={[0.72, 0.78, 0.28, 16]} />
@@ -1480,6 +1528,7 @@ function RedRanchBarnAndSilo() {
           <sphereGeometry args={[0.09, 10, 10]} />
           <meshStandardMaterial color="#facc15" metalness={0.5} roughness={0.3} />
         </mesh>
+      </group>} />
       </group>
     </group>
   );
@@ -1577,8 +1626,8 @@ function distanceToPath(x: number, z: number) {
 
 // 池の位置（PondAndWaterfall と同じ回転で求める）
 const POND_CENTER: [number, number] = [
-  5.15 * Math.cos(WATERFALL_ANGLE),
-  5.15 * Math.sin(WATERFALL_ANGLE),
+  POND_CENTER_LOCAL_X * Math.cos(WATERFALL_ANGLE),
+  POND_CENTER_LOCAL_X * Math.sin(WATERFALL_ANGLE),
 ];
 
 const GRASS_COLORS = {
@@ -1671,9 +1720,10 @@ function buildGrassLipGeometry() {
     const a = (j / segs) * Math.PI * 2;
     const x = Math.cos(a);
     const z = Math.sin(a);
-    // 大小2つの波でしずく状の垂れを作る
+    // 大小2つの波でしずく状の垂れを作る。下の浮島の .glb の草の上端まで届く長さにして、
+    // 横から見たときに地面と島の間に隙間が見えないようにする
     const drip =
-      0.16 +
+      0.3 +
       0.14 * Math.pow(Math.max(0, Math.sin(a * 23 + Math.sin(a * 5) * 2)), 3) +
       0.08 * fbm(x * 3 + 7, z * 3 + 7);
     positions.push(x * radius, topY + 0.01, z * radius);
@@ -1785,7 +1835,7 @@ function isTuftBlocked(x: number, z: number) {
   const r = Math.hypot(x, z);
   if (r > 6.45) return true;
   if (distanceToPath(x, z) < 0.75) return true;
-  if (Math.hypot(x - POND_CENTER[0], z - POND_CENTER[1]) < 1.75) return true;
+  if (Math.hypot(x - POND_CENTER[0], z - POND_CENTER[1]) < POND_BASIN_RADIUS) return true;
   // 池から滝の落ち口への小川
   const along = x * Math.cos(WATERFALL_ANGLE) + z * Math.sin(WATERFALL_ANGLE);
   const across = -x * Math.sin(WATERFALL_ANGLE) + z * Math.cos(WATERFALL_ANGLE);
@@ -1870,6 +1920,11 @@ function GrassTufts() {
   );
 }
 
+// 浮島の .glb の底の高さ。モデル（横幅 0.992）の芝生の上面は底から 0.72 なので、
+// 広げた後の芝生の上面が地面より少し下に来るようにそろえる
+const ISLAND_BASE_Y =
+  GROUND_Y - (0.72 / 0.992) * RANCH_MODELS.islandBase.height * RANCH_MODELS.islandBase.scaleY - 0.1;
+
 function IslandTerrain() {
   const ground = useMemo(() => buildGroundGeometry(), []);
   const lip = useMemo(() => buildGrassLipGeometry(), []);
@@ -1889,14 +1944,44 @@ function IslandTerrain() {
       <mesh geometry={ground} receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.95} />
       </mesh>
-      {/* 縁から垂れる芝生 */}
+      {/* 縁から垂れる芝生（地面と下の岩盤の境目をふさぐ） */}
       <mesh geometry={lip}>
-        <meshStandardMaterial color="#3fae55" roughness={0.9} />
+        <meshStandardMaterial color="#4c9a3c" roughness={0.9} side={THREE.DoubleSide} />
       </mesh>
-      {/* 地層の岩盤 */}
-      <mesh geometry={rock}>
-        <meshStandardMaterial vertexColors roughness={0.97} flatShading />
+      {/* 下の岩盤と縁から垂れる草（浮島の .glb）。上面より少し下げて芝生の下に隠す。
+          読み込めないときは、コードで作った地層の岩盤・垂れる芝生・張り出す岩を出す */}
+      <group position={[0, ISLAND_BASE_Y, 0]}>
+        <FittedGlb
+          spec={RANCH_MODELS.islandBase}
+          castShadow={false}
+          fallback={
+            <group position={[0, -ISLAND_BASE_Y, 0]}>
+              {/* 地層の岩盤 */}
+              <mesh geometry={rock}>
+                <meshStandardMaterial vertexColors roughness={0.97} flatShading />
+              </mesh>
+    {/* 岩盤側面から張り出すゴツゴツした岩塊（シルエットのアクセント） */}
+    {[
+      { pos: [-4.55, -1.45, 3.35] as [number, number, number], r: 1.05, c: '#95582c' },
+      { pos: [2.1, -1.75, 5.0] as [number, number, number], r: 0.95, c: '#844b24' },
+      { pos: [-2.4, -3.0, 2.55] as [number, number, number], r: 0.9, c: '#62361a' },
+      { pos: [-4.1, -2.1, -2.9] as [number, number, number], r: 1.0, c: '#73401f' },
+      { pos: [0.7, -3.75, 1.75] as [number, number, number], r: 0.75, c: '#532d16' },
+    ].map((rock, idx) => (
+      <mesh
+        key={idx}
+        position={rock.pos}
+        rotation={[idx * 0.4, idx * 0.7, idx * 0.25]}
+        scale={[1, 0.78, 1]}
+      >
+        <dodecahedronGeometry args={[rock.r, 0]} />
+        <meshStandardMaterial color={rock.c} roughness={0.95} flatShading />
       </mesh>
+    ))}
+            </group>
+          }
+        />
+      </group>
       <GrassTufts />
     </group>
   );
@@ -2051,27 +2136,8 @@ function FloatingIslandEnvironment() {
       {/* コード生成の地形：芝生の上面・丘・土の小道・垂れる芝・地層の岩盤・草むら */}
       <IslandTerrain />
 
-      {/* 岩盤側面から張り出すゴツゴツした岩塊（シルエットのアクセント） */}
-      {[
-        { pos: [-4.55, -1.45, 3.35] as [number, number, number], r: 1.05, c: '#95582c' },
-        { pos: [2.1, -1.75, 5.0] as [number, number, number], r: 0.95, c: '#844b24' },
-        { pos: [-2.4, -3.0, 2.55] as [number, number, number], r: 0.9, c: '#62361a' },
-        { pos: [-4.1, -2.1, -2.9] as [number, number, number], r: 1.0, c: '#73401f' },
-        { pos: [0.7, -3.75, 1.75] as [number, number, number], r: 0.75, c: '#532d16' },
-      ].map((rock, idx) => (
-        <mesh
-          key={idx}
-          position={rock.pos}
-          rotation={[idx * 0.4, idx * 0.7, idx * 0.25]}
-          scale={[1, 0.78, 1]}
-        >
-          <dodecahedronGeometry args={[rock.r, 0]} />
-          <meshStandardMaterial color={rock.c} roughness={0.95} flatShading />
-        </mesh>
-      ))}
-
       {/* 周囲に浮かぶ小さなミニ浮遊岩島 */}
-      <group position={[-8.25, -0.75, -1.45]}>
+      <RanchProp model={RANCH_MODELS.floatingIslandLarge} position={[-8.25, -0.75, -1.45]} fallback={<>
         <mesh>
           <dodecahedronGeometry args={[0.72, 0]} />
           <meshStandardMaterial color="#78350f" roughness={0.95} flatShading />
@@ -2080,8 +2146,8 @@ function FloatingIslandEnvironment() {
           <cylinderGeometry args={[0.6, 0.5, 0.18, 8]} />
           <meshStandardMaterial color="#4ade80" roughness={0.85} />
         </mesh>
-      </group>
-      <group position={[8.35, -0.55, -1.75]}>
+      </>} />
+      <RanchProp model={RANCH_MODELS.floatingIslandSmall} position={[8.35, -0.55, -1.75]} fallback={<>
         <mesh>
           <dodecahedronGeometry args={[0.6, 0]} />
           <meshStandardMaterial color="#92400e" roughness={0.95} flatShading />
@@ -2090,10 +2156,10 @@ function FloatingIslandEnvironment() {
           <cylinderGeometry args={[0.48, 0.4, 0.16, 8]} />
           <meshStandardMaterial color="#4ade80" roughness={0.85} />
         </mesh>
-      </group>
+      </>} />
       <mesh position={[-5.1, -3.35, 3.1]} rotation={[0.5, 0.3, 0.1]}>
         <dodecahedronGeometry args={[0.48, 0]} />
-        <meshStandardMaterial color="#6b3410" roughness={0.95} flatShading />
+        <meshStandardMaterial color="#6b5d4a" roughness={0.95} flatShading />
       </mesh>
 
       {/* 王道の赤い牧場納屋（バーン）＆ 隣接サイロ ＋ 回転する木製の風車 */}
@@ -2165,6 +2231,9 @@ function FloatingIslandEnvironment() {
         </group>
       ))}
 
+      {/* 入口のアーチ（柵の切れ目） */}
+      <RanchProp model={RANCH_MODELS.entranceArch} position={[0, GROUND_Y - 0.02, 6.66]} />
+
       {/* シロツメクサ・タンポポ・野花パッチ */}
       {flowerPatches.map((patch, idx) => (
         <group key={idx} position={patch.center}>
@@ -2191,13 +2260,23 @@ function FloatingIslandEnvironment() {
       ))}
 
       {/* 丸みのある絵本風の木々 */}
+      {/* 木（.glb）。同じ形が並ばないように1本ずつ向きを変える。読み込めないときは図形の木 */}
       {trees.map((tree, idx) => (
-        <StorybookTree
+        <group
           key={idx}
           position={[tree.pos[0], terrainHeight(tree.pos[0], tree.pos[2]), tree.pos[2]]}
+          rotation={[0, idx * 1.37, 0]}
           scale={tree.scale}
-          withFruit={tree.withFruit}
-        />
+        >
+          <FittedGlb
+            spec={RANCH_MODELS.tree}
+            fallback={
+              <group rotation={[0, -idx * 1.37, 0]}>
+                <StorybookTree position={[0, 0, 0]} withFruit={tree.withFruit} />
+              </group>
+            }
+          />
+        </group>
       ))}
     </group>
   );

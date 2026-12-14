@@ -13,6 +13,14 @@ export interface GlbModelSpec {
   lift: number;
   /** 前後の位置ずらし（奥行きのあるモデルを奥へ下げて、画面の縦の中央に寄せる） */
   offsetZ?: number;
+  /** 左右の位置ずらし */
+  offsetX?: number;
+  /** height を何に合わせるか。'width' は横幅・奥行きの大きいほう（平たいモデル用）。既定は 'height' */
+  fitBy?: 'height' | 'width';
+  /** モデルだけを Y 軸まわりに回す（ラジアン。正面が +Z を向いていないモデル用） */
+  modelRotationY?: number;
+  /** 高さだけを縮める・伸ばす倍率 */
+  scaleY?: number;
 }
 
 /**

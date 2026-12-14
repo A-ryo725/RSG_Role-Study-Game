@@ -9,7 +9,18 @@ import type { GlbModelSpec } from './bossModels';
 // .glb モデルを「足元が床・中心が原点・指定の高さ」にそろえて表示する
 // ==========================================
 
-function FittedGlbInner({ spec, castShadow }: { spec: GlbModelSpec; castShadow: boolean }) {
+// シルエット表示（図鑑の未討伐）で全メッシュに使う黒いマテリアル
+const SILHOUETTE_MATERIAL = new THREE.MeshBasicMaterial({ color: '#000000' });
+
+function FittedGlbInner({
+  spec,
+  castShadow,
+  silhouette,
+}: {
+  spec: GlbModelSpec;
+  castShadow: boolean;
+  silhouette: boolean;
+}) {
   const gltf = useGLTF(spec.url);
 
   const object = useMemo(() => {
@@ -18,9 +29,11 @@ function FittedGlbInner({ spec, castShadow }: { spec: GlbModelSpec; castShadow: 
     root.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
-      mesh.material = Array.isArray(mesh.material)
-        ? mesh.material.map((m) => m.clone())
-        : mesh.material.clone();
+      mesh.material = silhouette
+        ? SILHOUETTE_MATERIAL
+        : Array.isArray(mesh.material)
+          ? mesh.material.map((m) => m.clone())
+          : mesh.material.clone();
       mesh.castShadow = castShadow;
     });
 
@@ -31,10 +44,13 @@ function FittedGlbInner({ spec, castShadow }: { spec: GlbModelSpec; castShadow: 
 
     const wrapper = new THREE.Group();
     wrapper.add(root);
-    wrapper.scale.setScalar(spec.height / Math.max(size.y, 1e-6));
-    wrapper.position.set(0, spec.lift, spec.offsetZ ?? 0);
+    const base = spec.fitBy === 'width' ? Math.max(size.x, size.z) : size.y;
+    const scale = spec.height / Math.max(base, 1e-6);
+    wrapper.scale.set(scale, scale * (spec.scaleY ?? 1), scale);
+    wrapper.rotation.y = spec.modelRotationY ?? 0;
+    wrapper.position.set(spec.offsetX ?? 0, spec.lift, spec.offsetZ ?? 0);
     return wrapper;
-  }, [gltf, spec, castShadow]);
+  }, [gltf, spec, castShadow, silhouette]);
 
   useEffect(
     () => () => {
@@ -42,7 +58,8 @@ function FittedGlbInner({ spec, castShadow }: { spec: GlbModelSpec; castShadow: 
         const mesh = obj as THREE.Mesh;
         if (!mesh.isMesh) return;
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        mats.forEach((m) => m.dispose());
+        // 共有のシルエット用マテリアルは捨てない
+        mats.forEach((m) => m !== SILHOUETTE_MATERIAL && m.dispose());
       });
     },
     [object]
@@ -78,17 +95,20 @@ export function FittedGlb({
   spec,
   fallback = null,
   castShadow = true,
+  silhouette = false,
 }: {
   spec: GlbModelSpec;
   fallback?: React.ReactNode;
   /** 影を落とすか（ステージの置物は重くなるので落とさない） */
   castShadow?: boolean;
+  /** 真っ黒なシルエットで表示する（図鑑の未討伐） */
+  silhouette?: boolean;
 }) {
   return (
     // モデルが変わったら読み込み失敗の状態もリセットする
     <GlbErrorBoundary key={spec.url} fallback={fallback}>
       <Suspense fallback={null}>
-        <FittedGlbInner spec={spec} castShadow={castShadow} />
+        <FittedGlbInner spec={spec} castShadow={castShadow} silhouette={silhouette} />
       </Suspense>
     </GlbErrorBoundary>
   );
