@@ -129,7 +129,7 @@ export default function BossDexPage() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden px-4 pb-6 pt-14">
+    <div className="relative min-h-screen overflow-hidden px-4 pb-4 pt-14">
       <Image
         src="/images/bg-home-fantasy.jpg"
         alt=""
@@ -141,9 +141,9 @@ export default function BossDexPage() {
       />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/55 via-slate-950/30 to-slate-950/70" />
 
-      <div className="relative z-10 mx-auto max-w-7xl space-y-5">
+      <div className="relative z-10 mx-auto max-w-7xl space-y-3">
         {/* 上部ウッドヘッダー ＋ 図鑑進捗 ＋ デモ切替スイッチ */}
-        <div className="rpg-wood-panel flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-amber-50">
+        <div className="rpg-wood-panel flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-amber-50">
           <div className="flex items-start gap-3">
             <div className="rpg-medallion flex h-12 w-12 shrink-0 items-center justify-center text-amber-300">
               <BookOpen className="h-6 w-6" />
@@ -163,8 +163,24 @@ export default function BossDexPage() {
             </div>
           </div>
 
-          {/* デモ発表用：未討伐枠デモ表示スイッチ */}
+          {/* 牧場・レイドへの導線 ＋ デモ発表用：未討伐枠デモ表示スイッチ */}
           <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/ranch"
+              onClick={() => playSfx('click', soundEnabled)}
+              className="rpg-btn-forest inline-flex items-center gap-2 px-3.5 py-2 text-xs font-black"
+            >
+              <Sparkles className="h-4 w-4 text-amber-200" />
+              ボス牧場へ行く
+            </Link>
+            <Link
+              href="/raid"
+              onClick={() => playSfx('click', soundEnabled)}
+              className="rpg-btn-crimson inline-flex items-center gap-2 px-3.5 py-2 text-xs font-black"
+            >
+              <Swords className="h-4 w-4 text-amber-200" />
+              レイドで新ボスに挑む
+            </Link>
             <button
               type="button"
               role="switch"
@@ -198,7 +214,7 @@ export default function BossDexPage() {
         </div>
 
         {/* 全4種ボスカードグリッド */}
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {dexEntries.map((entry, idx) => {
             const theme = BOSS_THEMES[entry.style];
             const assets = getBossAssetUrls(entry.style);
@@ -208,7 +224,7 @@ export default function BossDexPage() {
                 <button
                   type="button"
                   onClick={() => handleOpenDetail(entry)}
-                  className={`rpg-parchment group flex h-full w-full flex-col justify-between p-4 text-left transition-transform ${
+                  className={`rpg-parchment group flex h-full w-full flex-col justify-between p-3 text-left transition-transform ${
                     entry.unlocked
                       ? 'cursor-pointer hover:-translate-y-1'
                       : 'cursor-not-allowed opacity-95'
@@ -236,7 +252,7 @@ export default function BossDexPage() {
 
                     {/* ボスビジュアル枠 */}
                     <div
-                      className={`relative mt-3 flex h-44 w-full items-center justify-center overflow-hidden rounded-xl border-2 border-[#5c3a21] ${
+                      className={`relative mt-2 flex h-40 w-full items-center justify-center overflow-hidden rounded-xl border-2 border-[#5c3a21] ${
                         entry.unlocked
                           ? 'bg-gradient-to-b from-[#2b180c] via-[#3f2412] to-[#241308]'
                           : 'bg-gradient-to-b from-slate-800 to-slate-950'
@@ -255,7 +271,7 @@ export default function BossDexPage() {
                       <div
                         role="img"
                         aria-label={entry.unlocked ? theme.bossName : '未討伐のボス'}
-                        className={`pointer-events-none relative z-10 h-44 w-full transition-transform duration-200 ${
+                        className={`pointer-events-none relative z-10 h-40 w-full transition-transform duration-200 ${
                           entry.unlocked
                             ? `${theme.glowShadow} group-hover:scale-105`
                             : 'opacity-75'
@@ -289,7 +305,7 @@ export default function BossDexPage() {
                     </div>
 
                     {/* ボス名・科目 */}
-                    <div className="mt-3">
+                    <div className="mt-2">
                       <div className="text-[11px] font-black text-[#8f1d1d]">
                         {entry.unlocked
                           ? `${theme.subjectLabel} / ${theme.bossTitle}`
@@ -307,7 +323,7 @@ export default function BossDexPage() {
                   </div>
 
                   {/* カード下段：討伐回数・定着Lv or 未解放メッセージ */}
-                  <div className="mt-4 border-t-2 border-[#c5a467] pt-3">
+                  <div className="mt-3 border-t-2 border-[#c5a467] pt-2.5">
                     {entry.unlocked ? (
                       <div className="space-y-2">
                         <div className="grid grid-cols-2 gap-2 text-center">
@@ -329,7 +345,7 @@ export default function BossDexPage() {
                           </div>
                         </div>
                         <div className="rpg-btn-gold py-1.5 text-center text-xs font-black">
-                          詳細・姿切替を見る →
+                          詳細を見る →
                         </div>
                       </div>
                     ) : (
@@ -348,28 +364,6 @@ export default function BossDexPage() {
           })}
         </div>
 
-        {/* 下部アクション導線 */}
-        {/* ホームへは左上の「< ホーム」ボタンで戻る */}
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/ranch"
-              onClick={() => playSfx('click', soundEnabled)}
-              className="rpg-btn-forest inline-flex items-center gap-2 px-5 py-2.5 text-xs font-black"
-            >
-              <Sparkles className="h-4 w-4 text-amber-200" />
-              ボス牧場へ行く
-            </Link>
-            <Link
-              href="/raid"
-              onClick={() => playSfx('click', soundEnabled)}
-              className="rpg-btn-crimson inline-flex items-center gap-2 px-5 py-2.5 text-xs font-black"
-            >
-              <Swords className="h-4 w-4 text-amber-200" />
-              レイドで新ボスに挑む
-            </Link>
-          </div>
-        </div>
       </div>
 
       {/* ========================================= */}
