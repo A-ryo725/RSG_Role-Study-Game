@@ -764,7 +764,7 @@ export default function RaidCreatePage() {
                   </div>
 
                   {/* 3. 詳細設定（初期状態は折りたたみ、押されたときにボタンを表示） */}
-                  <div>
+                  <div className="rounded-xl border-2 border-[#8f6a3b]/70 bg-[#fffaf0]/85 px-3 py-2">
                     <button
                       type="button"
                       aria-expanded={showAdvancedSettings}
@@ -777,7 +777,7 @@ export default function RaidCreatePage() {
                       <span>
                         3. 詳細設定（現在：{format === '4choice' ? '4択' : '〇×'} ／ {timeLimitSec}秒）
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#8f6a3b]/50 bg-white px-2 py-0.5 text-[10px]">
+                      <span className="inline-flex items-center gap-1 text-[10px]">
                         {showAdvancedSettings ? (
                           <>
                             <ChevronUp className="h-3 w-3" />
@@ -793,7 +793,7 @@ export default function RaidCreatePage() {
                     </button>
 
                     {showAdvancedSettings && (
-                      <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
+                      <div className="mt-2.5 grid gap-2.5 border-t border-[#c5a467] pt-2.5 sm:grid-cols-2">
                         <div>
                           <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
                             回答形式

@@ -1,5 +1,15 @@
 # 変更履歴
 
+## 2026-12-14 レイド出撃準備：詳細設定の枠を戻し「変更する」ボタンの枠を削除（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/raid/page.tsx`：
+  - 「3. 詳細設定」自体の外枠・背景（`rounded-xl border-2 border-[#8f6a3b]/70 bg-[#fffaf0]/85 px-3 py-2`）および展開時の区切り線を復元
+  - 「変更する／閉じる」ラベルの周りの枠線・白背景（`rounded-md border border-[#8f6a3b]/50 bg-white px-2 py-0.5`）を削除
+
+### 確認したこと
+- `git diff` で差分・JSX構文を確認（この環境は `node_modules` 未インストールのため `tsc` 未実行）
+
 ## 2026-12-14 ボス牧場：UI・機能を変えずに表示・起動速度を高速化（newbattle ブランチ）
 
 ### 変更したファイル
