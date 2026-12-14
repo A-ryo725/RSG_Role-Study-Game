@@ -626,7 +626,7 @@ export default function RaidCreatePage() {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <label className="block text-[11px] font-black text-[#3a210d]">
-                        1. 講義資料（PDF / PPTX / PNG・最大{MAX_FILES_COUNT}件）をのっける
+                        1. 講義資料（PDF / PPTX / PNG・最大{MAX_FILES_COUNT}件）を添付する
                       </label>
                       {attachedMaterials.length > 0 && (
                         <button
