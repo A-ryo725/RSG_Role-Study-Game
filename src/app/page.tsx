@@ -1042,7 +1042,7 @@ function HomePageContent() {
                       onClick={() => {
                         playSfx('click', soundEnabled);
                         updateAvatar(avatar.emoji, avatar.color.id, null);
-                        setAvatarMessage({ ok: true, text: '初期Rアイコンに戻しました。' });
+                        setAvatarMessage({ ok: true, text: '初期アイコンに戻しました。' });
                       }}
                       className="inline-flex items-center justify-center gap-1 rounded-xl border-2 border-[#7c4d21] bg-white px-3 py-2 text-xs font-black text-[#4a2c14] hover:bg-amber-50"
                     >
