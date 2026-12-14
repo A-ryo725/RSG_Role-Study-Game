@@ -229,20 +229,20 @@ const FALL_PATH: { p: [number, number]; foam: number }[] = [
   { p: [8.9, -2.2], foam: 0.35 },
   { p: [8.98, -2.4], foam: 0.1 },
   { p: [9.02, -2.75], foam: 0.2 },
-  { p: [9.04, -2.94], foam: 1 },
+  { p: [9.04, -2.88], foam: 1 },
 ];
 
 /** 滝つぼ（岩の輪の .glb ＋ 水面）。最後の落水がここに落ちる */
 const PLUNGE_X = 9.04;
-const PLUNGE_WATER_Y = -2.96;
-const PLUNGE_WATER_RADIUS = 0.68;
+const PLUNGE_WATER_Y = -2.9;
+const PLUNGE_WATER_RADIUS = 0.95;
 
 // 泡が立つところ（しぶき・泡の塊を置く）
 const SPLASH_POINTS: [number, number][] = [
   [7.27, -0.54],
   [7.82, -1.35],
   [8.38, -2.16],
-  [9.04, -2.92],
+  [9.04, -2.86],
 ];
 
 function buildFallGeometry() {
@@ -591,11 +591,12 @@ export function PondAndWaterfall() {
         <mesh rotation={[-Math.PI / 2, 0, 0]} material={pondMaterial}>
           <circleGeometry args={[PLUNGE_WATER_RADIUS, 40]} />
         </mesh>
-        <group position={[0, -0.3, 0]}>
+        {/* 岩の輪（内側の石の上端が水面より少し上に来る高さ） */}
+        <group position={[0, -0.24, 0]}>
           <FittedGlb spec={RANCH_MODELS.plungeRocks} />
         </group>
         {/* 滝つぼを乗せる岩（浮島のモデル。上面の芝生は岩の輪の下に隠す） */}
-        <group position={[0, -0.3 - 1.45, 0]} rotation={[0, 1.2, 0]}>
+        <group position={[0, -3.46, 0]}>
           <FittedGlb spec={RANCH_MODELS.plungeBase} castShadow={false} />
         </group>
       </group>
@@ -620,7 +621,7 @@ export function PondAndWaterfall() {
             [0.12, -0.02, 0.18, 0.12],
           ].map(([px, py, pz, r], k) => (
             <mesh key={k} position={[px, py, pz * (i === SPLASH_POINTS.length - 1 ? 1.25 : 1)]}>
-              <icosahedronGeometry args={[r * (i === SPLASH_POINTS.length - 1 ? 1.5 : 1), 1]} />
+              <icosahedronGeometry args={[r * (i === SPLASH_POINTS.length - 1 ? 0.75 : 1), 1]} />
               <meshStandardMaterial
                 color="#ffffff"
                 roughness={0.6}
