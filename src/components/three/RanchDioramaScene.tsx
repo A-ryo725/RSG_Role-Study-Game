@@ -1720,9 +1720,10 @@ function buildGrassLipGeometry() {
     const a = (j / segs) * Math.PI * 2;
     const x = Math.cos(a);
     const z = Math.sin(a);
-    // 大小2つの波でしずく状の垂れを作る
+    // 大小2つの波でしずく状の垂れを作る。下の浮島の .glb の草の上端まで届く長さにして、
+    // 横から見たときに地面と島の間に隙間が見えないようにする
     const drip =
-      0.16 +
+      0.3 +
       0.14 * Math.pow(Math.max(0, Math.sin(a * 23 + Math.sin(a * 5) * 2)), 3) +
       0.08 * fbm(x * 3 + 7, z * 3 + 7);
     positions.push(x * radius, topY + 0.01, z * radius);
@@ -1943,6 +1944,10 @@ function IslandTerrain() {
       <mesh geometry={ground} receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.95} />
       </mesh>
+      {/* 縁から垂れる芝生（地面と下の岩盤の境目をふさぐ） */}
+      <mesh geometry={lip}>
+        <meshStandardMaterial color="#4c9a3c" roughness={0.9} side={THREE.DoubleSide} />
+      </mesh>
       {/* 下の岩盤と縁から垂れる草（浮島の .glb）。上面より少し下げて芝生の下に隠す。
           読み込めないときは、コードで作った地層の岩盤・垂れる芝生・張り出す岩を出す */}
       <group position={[0, ISLAND_BASE_Y, 0]}>
@@ -1951,10 +1956,6 @@ function IslandTerrain() {
           castShadow={false}
           fallback={
             <group position={[0, -ISLAND_BASE_Y, 0]}>
-              {/* 縁から垂れる芝生 */}
-              <mesh geometry={lip}>
-                <meshStandardMaterial color="#3fae55" roughness={0.9} />
-              </mesh>
               {/* 地層の岩盤 */}
               <mesh geometry={rock}>
                 <meshStandardMaterial vertexColors roughness={0.97} flatShading />
