@@ -30,7 +30,7 @@ import {
 import { INITIAL_PARTY_BOTS } from '@/data/mockData';
 import { useAppStore } from '@/lib/appStore';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
-import { playSfx } from '@/lib/sound';
+import { playSfx, preloadBattleSfx } from '@/lib/sound';
 import { TEAM_MAX_HP, isFastAnswer, resolveTurn } from '@/lib/battle/rules';
 import {
   BATTLE_PLANS,
@@ -532,6 +532,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       setFitState({ key: fitKey, level: fitLevel + 1 });
     }
   }, [fitKey, fitLevel, phase, activeHint, revealSlotHeight, answeringOnlyHeight]);
+
+  // 敵に攻撃したときの効果音を先に読み込んでおく
+  useEffect(() => {
+    preloadBattleSfx();
+  }, []);
 
   // プロフィール名変更の反映
   useEffect(() => {

@@ -14,6 +14,7 @@ import { getBossAssetUrls } from '@/lib/bossAssets';
 import { resolveAvatarImage } from '@/lib/avatar';
 import { computeAccuracy, computeRank } from '@/lib/battle/result';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
+import { playSfx, preloadBattleSfx } from '@/lib/sound';
 import { BattleBgm } from '@/components/HomeBgm';
 import { PlayerCard } from './PlayerCard';
 import { DelayedHpBar } from './DelayedHpBar';
@@ -69,6 +70,17 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
     else if (hp < enemy.hp) motion = 'hit';
     else if (turn.battleAtStart && battle.teamHp < turn.battleAtStart.teamHp) motion = 'attack';
   }
+  // 敵に攻撃が当たった問題の結果が出たら、斬る音を1回だけ鳴らす
+  const enemyHitTurn = settling && turn && (motion === 'hit' || motion === 'defeat') ? turn.index : null;
+  const playedHitTurnRef = useRef<number | null>(null);
+  useEffect(() => {
+    preloadBattleSfx();
+  }, []);
+  useEffect(() => {
+    if (enemyHitTurn === null || playedHitTurnRef.current === enemyHitTurn) return;
+    playedHitTurnRef.current = enemyHitTurn;
+    playSfx('hit', soundEnabled);
+  }, [enemyHitTurn, soundEnabled]);
   const roster = buildRaidRosterFromSeed(room.roomId, undefined, room.lectureTitle);
   const boss = roster.boss;
   const currentMob = resolveMobForFloor(roster.mobs, enemy.floor, {

@@ -1,4 +1,4 @@
-// Web Audio API を用いた軽量効果音（外部ファイル不要）
+// Web Audio API を用いた軽量効果音（ほとんどは音を合成。敵への攻撃だけ音声ファイルを鳴らす）
 import { getAudioVolumes } from './audioSettings';
 
 let audioCtx: AudioContext | null = null;
@@ -45,6 +45,68 @@ function playTone(
   osc.stop(now + duration + 0.02);
 }
 
+// 敵に攻撃したときの「剣で斬る」音。Ogg を再生できない古い Safari 向けに AAC（m4a）も用意している
+const SLASH_SOURCES = ['/audio/sfx-slash.ogg', '/audio/sfx-slash.m4a'];
+// 効果音の大きさ 100 のときの音量（合成音とつり合う大きさ）
+const SLASH_GAIN = 0.6;
+let slashBuffer: AudioBuffer | null = null;
+let slashLoading: Promise<AudioBuffer | null> | null = null;
+
+function loadSlash(ctx: AudioContext): Promise<AudioBuffer | null> {
+  if (slashBuffer) return Promise.resolve(slashBuffer);
+  if (!slashLoading) {
+    slashLoading = (async () => {
+      for (const src of SLASH_SOURCES) {
+        try {
+          const res = await fetch(src);
+          if (!res.ok) continue;
+          slashBuffer = await ctx.decodeAudioData(await res.arrayBuffer());
+          return slashBuffer;
+        } catch {
+          // この形式を再生できないブラウザなら次の形式を試す
+        }
+      }
+      slashLoading = null;
+      return null;
+    })();
+  }
+  return slashLoading;
+}
+
+/** バトル画面を開いたときに斬る音を先に読み込んでおく（最初の攻撃で遅れないように） */
+export function preloadBattleSfx() {
+  const ctx = getCtx();
+  if (ctx) loadSlash(ctx).catch(() => {});
+}
+
+function playSlash() {
+  const volume = getAudioVolumes().sfx / 100;
+  if (volume <= 0) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const start = (buffer: AudioBuffer) => {
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buffer;
+    gain.gain.value = SLASH_GAIN * volume;
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    source.start();
+  };
+  if (slashBuffer) {
+    start(slashBuffer);
+    return;
+  }
+  // まだ読み込めていなければ、読み込み次第鳴らす（読めなければ合成音で代わりに鳴らす）
+  loadSlash(ctx).then((buffer) => {
+    if (buffer) start(buffer);
+    else {
+      playTone(220, 0.08, 'sawtooth', 0.13, 0);
+      playTone(140, 0.16, 'square', 0.1, 0.04);
+    }
+  });
+}
+
 export function playSfx(
   kind: 'hit' | 'correct' | 'wrong' | 'defeat' | 'stamp' | 'heal' | 'click',
   enabled = true
@@ -65,8 +127,7 @@ export function playSfx(
         playTone(783.99, 0.18, 'triangle', 0.13, 0.16);
         break;
       case 'hit':
-        playTone(220, 0.08, 'sawtooth', 0.13, 0);
-        playTone(140, 0.16, 'square', 0.1, 0.04);
+        playSlash();
         break;
       case 'wrong':
         playTone(185, 0.15, 'sawtooth', 0.1, 0);
