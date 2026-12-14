@@ -16,6 +16,7 @@ import { computeAccuracy, computeRank } from '@/lib/battle/result';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
 import { playSfx, preloadBattleSfx } from '@/lib/sound';
 import { BattleBgm } from '@/components/HomeBgm';
+import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CRUMBLE_AT_MS } from '@/components/three/defeatTiming';
 import { PlayerCard } from './PlayerCard';
 import { DelayedHpBar } from './DelayedHpBar';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
@@ -101,6 +102,19 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
     // 敵への攻撃と同じ問題で受けたときは、斬る音のあとに鳴らす
     window.setTimeout(() => playSfx('damage', soundEnabled), enemyHitTurn === teamDamagedTurn ? 420 : 140);
   }, [teamDamagedTurn, enemyHitTurn, soundEnabled]);
+  // ボス撃破時は発光開始でBGMを止め、崩壊の瞬間に崩壊効果音を1回だけ鳴らす
+  const isBossDefeated = enemy.kind === 'boss' && (motion === 'defeat' || battle.outcome === 'victory');
+  const bossDefeatTurn = enemy.kind === 'boss' && motion === 'defeat' && turn ? turn.index : null;
+  const playedBossCrumbleTurnRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (bossDefeatTurn === null || playedBossCrumbleTurnRef.current === bossDefeatTurn) return;
+    playedBossCrumbleTurnRef.current = bossDefeatTurn;
+    const timer = window.setTimeout(
+      () => playSfx('bossCrumble', soundEnabled),
+      mode === '3d' ? DEFEAT_CRUMBLE_AT_MS : DEFEAT_CHIBI_2D_AT_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [bossDefeatTurn, mode, soundEnabled]);
   const roster = buildRaidRosterFromSeed(room.roomId, undefined, room.lectureTitle);
   const boss = roster.boss;
   const currentMob = resolveMobForFloor(roster.mobs, enemy.floor, {
@@ -161,8 +175,8 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   }
 
   return <main className="mx-auto max-w-7xl space-y-4 px-4 pb-4 pt-14" aria-label="オンラインバトル">
-    {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、リザルト画面に切り替わると止まる） */}
-    <BattleBgm enabled={soundEnabled} quiet={revealed} />
+    {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、ボス撃破の発光開始で止める） */}
+    <BattleBgm enabled={soundEnabled && !isBossDefeated} quiet={revealed} />
     <header className="rpg-wood-panel flex flex-wrap items-center justify-between gap-3 p-4 text-amber-50">
       <div><h1 className="text-lg font-black">{room.lectureTitle}</h1><p className="text-sm">オンライン · {members.length}人 · 第{room.currentTurn + 1}問</p></div>
       <Link href={back} className="text-sm text-amber-200 underline">資料・グループ管理</Link>

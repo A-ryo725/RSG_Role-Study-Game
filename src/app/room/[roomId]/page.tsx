@@ -68,7 +68,11 @@ const TIMER_TICK_FROM_SEC = 5;
 const ANSWER_FIT_MEDIA = '(min-width: 1024px) and (min-height: 541px)';
 /** 文字を小さくする段階の上限（それでも収まらないときだけ列の中でスクロールする） */
 const ANSWER_FIT_MAX_LEVEL = 4;
-import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS } from '@/components/three/defeatTiming';
+import {
+  DEFEAT_CHIBI_2D_AT_MS,
+  DEFEAT_CHIBI_AT_MS,
+  DEFEAT_CRUMBLE_AT_MS,
+} from '@/components/three/defeatTiming';
 import { pickMobModel } from '@/components/three/bossModels';
 import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
 import { resolveAvatar, resolveAvatarImage } from '@/lib/avatar';
@@ -721,6 +725,12 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         setBossDefeatPending(true);
         setCutInText('LEVEL COMPLETE!');
         playSfx('defeat', soundEnabled);
+        // ボスが崩壊する瞬間に崩壊効果音を鳴らす（3D は DEFEAT_CRUMBLE_AT_MS 後）
+        const crumbleTimer = setTimeout(
+          () => playSfx('bossCrumble', soundEnabled),
+          renderMode === '3d' ? DEFEAT_CRUMBLE_AT_MS : DEFEAT_CHIBI_2D_AT_MS
+        );
+        timersRef.current.push(crumbleTimer);
         const t = setTimeout(
           () => {
             setCutInText(null);
@@ -1337,8 +1347,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       className="relative flex flex-col overflow-y-auto overflow-x-hidden p-2 sm:p-3 pl:p-1"
       style={{ height: `calc(100dvh - ${navHeight}px)` }}
     >
-      {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、リザルト画面に切り替わると止まる） */}
-      <BattleBgm enabled={soundEnabled} quiet={isRevealed} />
+      {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、ボス撃破の発光開始で止める） */}
+      <BattleBgm
+        enabled={soundEnabled && !(enemy.kind === 'boss' && (motion === 'defeat' || enemy.hp <= 0))}
+        quiet={isRevealed}
+      />
       {/* スマホの縦画面ではバトル画面を出さず、横向きにしてもらう（縦画面用のUIは作らない） */}
       <div
         className="fixed inset-0 z-[60] hidden flex-col items-center justify-center gap-4 bg-[#140c06] px-8 text-center text-amber-50 pp:flex"

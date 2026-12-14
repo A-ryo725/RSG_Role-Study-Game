@@ -1,5 +1,22 @@
 # 変更履歴
 
+## 2026-12-14 バトル：ボス撃破の発光時にBGMを停止・崩壊時に効果音を再生（newbattle ブランチ）
+
+### 変更したファイル
+- `public/audio/sfx-boss-crumble.mp3`（新規）：
+  - ボス崩壊時の効果音ファイルを追加
+- `src/lib/sound.ts`：
+  - `SAMPLES` に `bossCrumble`（`/audio/sfx-boss-crumble.mp3`）を追加し、`preloadBattleSfx()` で先読み・`playSfx('bossCrumble', enabled)` で再生できるように対応
+- `src/app/room/[roomId]/page.tsx`：
+  - ボス撃破で発光が始まった時点（`enemy.kind === 'boss' && (motion === 'defeat' || enemy.hp <= 0)`）で `<BattleBgm>` を停止するように変更
+  - ボス撃破後、崩壊開始タイミング（3D: `DEFEAT_CRUMBLE_AT_MS` / 2D: `DEFEAT_CHIBI_2D_AT_MS`）で `playSfx('bossCrumble', soundEnabled)` を再生するように追加
+- `src/components/battle/OnlineBattleRoom.tsx`：
+  - オンラインバトルでも同様に、ボス撃破の発光開始で `<BattleBgm>` を停止し、崩壊タイミングで `playSfx('bossCrumble', soundEnabled)` を1回だけ再生するように対応
+
+### 確認したこと
+- `npm test`（106件すべて成功）
+- `npx tsc --noEmit`（型エラーなし）
+
 ## 2026-12-14 ボス牧場：ゆるキャラの表示サイズを少し縮小（newbattle ブランチ）
 
 ### 変更したファイル
