@@ -163,16 +163,8 @@ export default function BossDexPage() {
             </div>
           </div>
 
-          {/* レイドへの導線 ＋ デモ発表用：未討伐枠デモ表示スイッチ */}
+          {/* デモ発表用：未討伐枠デモ表示スイッチ */}
           <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/raid"
-              onClick={() => playSfx('click', soundEnabled)}
-              className="rpg-btn-crimson inline-flex items-center gap-2 px-3.5 py-2 text-xs font-black"
-            >
-              <Swords className="h-4 w-4 text-amber-200" />
-              レイドで新ボスに挑む
-            </Link>
             <button
               type="button"
               role="switch"
@@ -356,6 +348,17 @@ export default function BossDexPage() {
           })}
         </div>
 
+        {/* 右下：レイドへの導線 */}
+        <div className="flex justify-end">
+          <Link
+            href="/raid"
+            onClick={() => playSfx('click', soundEnabled)}
+            className="rpg-btn-crimson inline-flex items-center gap-2 px-5 py-2.5 text-xs font-black"
+          >
+            <Swords className="h-4 w-4 text-amber-200" />
+            レイドで新ボスに挑む
+          </Link>
+        </div>
       </div>
 
       {/* ========================================= */}
