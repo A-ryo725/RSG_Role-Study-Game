@@ -131,6 +131,7 @@ function HomePageContent() {
 
   const {
     authMode,
+    loginMethod,
     profile,
     firebaseEnabled,
     authBusy,
@@ -1041,12 +1042,12 @@ function HomePageContent() {
                       onClick={() => {
                         playSfx('click', soundEnabled);
                         updateAvatar(avatar.emoji, avatar.color.id, null);
-                        setAvatarMessage({ ok: true, text: '初期Rアイコンに戻しました。' });
+                        setAvatarMessage({ ok: true, text: '初期アイコンに戻しました。' });
                       }}
                       className="inline-flex items-center justify-center gap-1 rounded-xl border-2 border-[#7c4d21] bg-white px-3 py-2 text-xs font-black text-[#4a2c14] hover:bg-amber-50"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
-                      初期Rに戻す
+                      初期アイコンに戻す
                     </button>
                   )}
                 </div>
@@ -1113,7 +1114,20 @@ function HomePageContent() {
                   </>
                 ) : (
                   <>
-                    <h3 className="text-sm font-black text-[#8f1d1d]">ログアウト</h3>
+                    <h3 className="text-sm font-black text-[#8f1d1d]">
+                      ログアウト
+                      {loginMethod && (
+                        <span className="ml-1 text-xs text-[#694322]">
+                          （
+                          {loginMethod === 'google'
+                            ? 'Googleでログイン'
+                            : loginMethod === 'email'
+                              ? 'メールアドレスでログイン'
+                              : 'ニックネームでログイン'}
+                          ）
+                        </span>
+                      )}
+                    </h3>
                     <button
                       type="button"
                       disabled={authBusy}

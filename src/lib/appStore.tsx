@@ -66,6 +66,8 @@ interface SessionRecord {
   accountKey: string;
 }
 
+export type LoginMethod = 'email' | 'google' | 'nickname';
+
 interface AppContextValue {
   firebaseEnabled: boolean;
   authBusy: boolean;
@@ -83,6 +85,8 @@ interface AppContextValue {
   hydrated: boolean;
   isLoggedIn: boolean;
   authMode: AuthMode;
+  /** 現在のログイン方法（ゲスト・未ログインは null） */
+  loginMethod: LoginMethod | null;
   profile: UserProfile;
   loginWithCredentials: (
     nickname: string,
@@ -209,6 +213,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<AuthMode>('guest');
   const [accountKey, setAccountKey] = useState<string>('');
+  const [firebaseLoginMethod, setFirebaseLoginMethod] =
+    useState<LoginMethod | null>(null);
 
   const [profile, setProfile] = useState<UserProfile>(INITIAL_PROFILE);
   const [helperItems, setHelperItems] = useState<HelperItem[]>(INITIAL_HELPER_ITEMS);
@@ -235,9 +241,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setIsLoggedIn(false);
       setAccountKey('');
       setAuthMode('guest');
+      setFirebaseLoginMethod(null);
       applyPayload(createInitialPayload('', 'ゲスト隊員', 'guest'));
     } else {
       const mode = user.isAnonymous ? 'guest' : 'account';
+      const providers = user.providerData.map((p) => p.providerId);
+      setFirebaseLoginMethod(
+        user.isAnonymous
+          ? null
+          : providers.includes('google.com')
+            ? 'google'
+            : providers.includes('password')
+              ? 'email'
+              : null
+      );
       // Googleの実名をそのままゲーム内の表示名にしない。
       const remoteNickname = user.providerData.some(
         (p) => p.providerId === 'password'
@@ -927,6 +944,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         hydrated,
         isLoggedIn,
         authMode,
+        loginMethod: firebaseEnabled
+          ? firebaseLoginMethod
+          : authMode === 'account'
+            ? 'nickname'
+            : null,
         profile,
         loginWithCredentials,
         loginAsGuest,
