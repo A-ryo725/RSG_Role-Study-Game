@@ -1047,7 +1047,7 @@ function HomePageContent() {
                       className="inline-flex items-center justify-center gap-1 rounded-xl border-2 border-[#7c4d21] bg-white px-3 py-2 text-xs font-black text-[#4a2c14] hover:bg-amber-50"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
-                      初期Rに戻す
+                      初期アイコンに戻す
                     </button>
                   )}
                 </div>
