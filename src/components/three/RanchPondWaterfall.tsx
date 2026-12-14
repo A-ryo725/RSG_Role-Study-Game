@@ -191,7 +191,7 @@ const FALL_FRAGMENT = /* glsl */ `
 
     float alpha = 0.94;
     alpha *= 1.0 - smoothstep(0.96, 1.0, across + (vnoise(vec2(s * 7.0 - t * 3.0, 1.0)) - 0.5) * 0.06);
-    alpha *= 1.0 - smoothstep(uLength - 1.1, uLength - 0.05, s);
+    alpha *= 1.0 - smoothstep(uLength - 0.12, uLength, s);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -228,16 +228,21 @@ const FALL_PATH: { p: [number, number]; foam: number }[] = [
   { p: [8.6, -2.18], foam: 0.7 },
   { p: [8.9, -2.2], foam: 0.35 },
   { p: [8.98, -2.4], foam: 0.1 },
-  { p: [9.02, -2.9], foam: 0 },
-  { p: [9.05, -3.8], foam: 0 },
+  { p: [9.02, -2.75], foam: 0.2 },
+  { p: [9.04, -2.94], foam: 1 },
 ];
+
+/** 滝つぼ（岩の輪の .glb ＋ 水面）。最後の落水がここに落ちる */
+const PLUNGE_X = 9.04;
+const PLUNGE_WATER_Y = -2.96;
+const PLUNGE_WATER_RADIUS = 0.68;
 
 // 泡が立つところ（しぶき・泡の塊を置く）
 const SPLASH_POINTS: [number, number][] = [
   [7.27, -0.54],
   [7.82, -1.35],
   [8.38, -2.16],
-  [9.05, -3.55],
+  [9.04, -2.92],
 ];
 
 function buildFallGeometry() {
@@ -579,6 +584,20 @@ export function PondAndWaterfall() {
       {/* ===== 滝が流れる崖（.glb）。読み込めないときは出さない ===== */}
       <group position={[CLIFF_X, CLIFF_BASE_Y, 0]}>
         <FittedGlb spec={RANCH_MODELS.waterfallCliff} />
+      </group>
+
+      {/* ===== 滝つぼ（岩の輪＋水面） ===== */}
+      <group position={[PLUNGE_X, PLUNGE_WATER_Y, 0]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} material={pondMaterial}>
+          <circleGeometry args={[PLUNGE_WATER_RADIUS, 40]} />
+        </mesh>
+        <group position={[0, -0.3, 0]}>
+          <FittedGlb spec={RANCH_MODELS.plungeRocks} />
+        </group>
+        {/* 滝つぼを乗せる岩（浮島のモデル。上面の芝生は岩の輪の下に隠す） */}
+        <group position={[0, -0.3 - 1.45, 0]} rotation={[0, 1.2, 0]}>
+          <FittedGlb spec={RANCH_MODELS.plungeBase} castShadow={false} />
+        </group>
       </group>
 
       {/* ===== 滝（段々に落ちる水） ===== */}

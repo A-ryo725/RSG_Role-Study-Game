@@ -52,6 +52,10 @@ export const RANCH_MODELS = {
     lift: 0,
     modelRotationY: Math.PI / 2,
   },
+  /** 滝つぼを囲む岩の輪（真ん中が空いている）。中の水面はコードで描く */
+  plungeRocks: { url: `${dir}/prop_rock_circle_web.glb`, height: 3.4, lift: 0, fitBy: 'width' },
+  /** 滝つぼの下の岩（浮島のモデルを流用） */
+  plungeBase: { url: `${dir}/prop_floating_island_web.glb`, height: 2.0, lift: 0 },
   floatingIslandSmall: { url: `${dir}/prop_floating_island_web.glb`, height: 1.0, lift: -0.6 },
   /** 水の入っていない池の器。小川の出口が -Z なので +X（島の縁）へ回す。水はコードで描く */
   pondBasin: {

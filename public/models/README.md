@@ -58,4 +58,5 @@
 | `prop_sign_arch_web.glb` | 入口のアーチ | 手前の柵の切れ目 |
 | `prop_floating_island_web.glb` | 島のまわりに浮かぶ小島／大きな島の下の岩盤 | 小島は大小2つ。岩盤は島の横幅まで広げて高さを半分にし、上面はコードの芝生で隠す |
 | `prop_waterfall_cliff_web.glb` | 滝が流れる段々の崖 | 水路が +Z 向きなので島の外へ回す。滝の水の通り道（`RanchPondWaterfall.tsx` の `FALL_PATH`）はこの段に合わせてある |
+| `prop_rock_circle_web.glb` | 滝つぼを囲む岩の輪 | 真ん中の穴に、コードで水面を張る |
 | `prop_stone_pond_empty_web.glb` | 池の器（水なし） | 水はコード（シェーダー）で描く。小川の出口が -Z なので回す |
