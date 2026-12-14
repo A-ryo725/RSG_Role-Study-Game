@@ -1042,7 +1042,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         />
         <div className="pointer-events-none absolute inset-0 bg-slate-950/65" />
 
-        <div className="relative z-10 mx-auto max-w-4xl space-y-5">
+        <div className="relative z-10 mx-auto max-w-6xl space-y-5">
           <div className="rpg-wood-panel overflow-hidden text-amber-50">
             <div
               className={`border-b-[3px] border-[#d4a64a] px-6 py-5 ${
@@ -1069,85 +1069,84 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               </div>
             </div>
 
-            <div className="grid gap-4 p-5 sm:grid-cols-3">
-              <div className="rounded-xl border-2 border-[#a88240] bg-[#241409] p-4">
-                <div className="text-xs font-bold text-amber-200/80">
-                  あなたの正答数
-                </div>
-                <div className="mt-1 text-2xl font-black text-amber-300">
-                  {correctCount} / {askedCount} 問 ({accuracy}%)
-                </div>
-                <div className="mt-1 text-xs font-bold text-amber-200/80">
-                  最大コンボ {maxCombo}
-                </div>
-              </div>
-              <div className="rounded-xl border-2 border-[#a88240] bg-[#241409] p-4">
-                <div className="text-xs font-bold text-amber-200/80">
-                  獲得 単位Pt
-                </div>
-                <div className="mt-1 text-2xl font-black text-emerald-400">
-                  +{earnedPt} Pt
-                </div>
-                <div className="mt-1 text-xs font-bold text-amber-200/80">
-                  追加ボーナス：最大コンボ {maxCombo} × {COMBO_BONUS_PER}pt = +{comboPt}pt
-                </div>
-              </div>
-              <div className="flex items-center gap-3 rounded-xl border-2 border-[#a88240] bg-[#241409] p-3">
-                <Image
-                  src={resultAssets.chibi}
-                  alt="報酬キャラ"
-                  width={52}
-                  height={52}
-                  className="h-12 w-12 shrink-0 object-contain"
-                />
-                <div>
+            {/* 左：正答数・獲得Pt・牧場加入を縦に並べる／右：重要ポイント3選を横に置く */}
+            <div className="grid gap-4 p-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
+              <div className="flex flex-col gap-3">
+                <div className="rounded-xl border-2 border-[#a88240] bg-[#241409] p-4">
                   <div className="text-xs font-bold text-amber-200/80">
-                    牧場加入
+                    あなたの正答数
                   </div>
-                  <div className="text-sm font-black text-sky-300">
-                    {victory ? '仲間としてお迎え！' : 'リベンジで仲間入り'}
+                  <div className="mt-1 text-2xl font-black text-amber-300">
+                    {correctCount} / {askedCount} 問 ({accuracy}%)
+                  </div>
+                  <div className="mt-1 text-xs font-bold text-amber-200/80">
+                    最大コンボ {maxCombo}
+                  </div>
+                </div>
+                <div className="rounded-xl border-2 border-[#a88240] bg-[#241409] p-4">
+                  <div className="text-xs font-bold text-amber-200/80">
+                    獲得 単位Pt
+                  </div>
+                  <div className="mt-1 text-2xl font-black text-emerald-400">
+                    +{earnedPt} Pt
+                  </div>
+                  <div className="mt-1 text-xs font-bold text-amber-200/80">
+                    追加ボーナス：最大コンボ {maxCombo} × {COMBO_BONUS_PER}pt = +{comboPt}pt
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 rounded-xl border-2 border-[#a88240] bg-[#241409] p-3">
+                  <Image
+                    src={resultAssets.chibi}
+                    alt="報酬キャラ"
+                    width={52}
+                    height={52}
+                    className="h-12 w-12 shrink-0 object-contain"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-amber-200/80">
+                      牧場加入
+                    </div>
+                    <div className="text-sm font-black text-sky-300">
+                      {victory ? '仲間としてお迎え！' : 'リベンジで仲間入り'}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* 3行弱点チートシート（羊皮紙カード） */}
-          <div className="rpg-wood-panel p-3">
-            <section className="rpg-parchment p-6">
-              <div className="flex items-center gap-2">
-                <Trophy className="h-5 w-5 text-amber-700" />
-                <h2 className="text-lg font-black text-[#2d1807]">
-                  {wrongQuestions.length > 0
-                    ? 'あなた専用の3行弱点チートシート（間違えた問題のみ抽出）'
-                    : '全問パーフェクト！試験直前の重要ポイント3選'}
-                </h2>
-              </div>
+              {/* 3行弱点チートシート（羊皮紙カード） */}
+              <section className="rpg-parchment min-w-0 p-5">
+                <div className="flex items-center gap-2">
+                  <Trophy className="h-5 w-5 text-amber-700" />
+                  <h2 className="text-lg font-black text-[#2d1807]">
+                    {wrongQuestions.length > 0
+                      ? 'あなた専用の3行弱点チートシート（間違えた問題のみ抽出）'
+                      : '全問パーフェクト！試験直前の重要ポイント3選'}
+                  </h2>
+                </div>
 
-              <div className="mt-4 space-y-3">
-                {reviewList.map((q) => (
-                  <div
-                    key={q.id}
-                    className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="rounded-md border border-[#5c3a21] bg-amber-100 px-2 py-0.5 text-xs font-black text-[#2d1807]">
-                        該当スライド p.{q.pageNumber}
-                      </span>
-                      <span className="text-xs font-black text-emerald-800">
-                        正解: {q.choices[q.correctIndex]}
-                      </span>
+                <div className="mt-4 space-y-3">
+                  {reviewList.map((q) => (
+                    <div
+                      key={q.id}
+                      className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="rounded-md border border-[#5c3a21] bg-amber-100 px-2 py-0.5 text-xs font-black text-[#2d1807]">
+                          該当スライド p.{q.pageNumber}
+                        </span>
+                        <span className="text-xs font-black text-emerald-800">
+                          正解: {q.choices[q.correctIndex]}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm font-black text-[#2d1807]">
+                        {q.prompt}
+                      </p>
+                      <p className="mt-1 text-xs font-bold text-[#5c3a21]">
+                        根拠: {q.evidence}
+                      </p>
                     </div>
-                    <p className="mt-2 text-sm font-black text-[#2d1807]">
-                      {q.prompt}
-                    </p>
-                    <p className="mt-1 text-xs font-bold text-[#5c3a21]">
-                      根拠: {q.evidence}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
+                  ))}
+                </div>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link
                   href="/ranch"
@@ -1174,6 +1173,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 </Link>
               </div>
             </section>
+            </div>
           </div>
         </div>
       </div>
