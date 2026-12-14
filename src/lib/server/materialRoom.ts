@@ -6,7 +6,12 @@ import { validatePreparedQuiz } from './preparedQuiz';
 import { RoomError, validateRoomText } from '../roomContracts';
 import { classifyGeminiError } from '../geminiQuiz';
 import { BATTLE_PLANS, planGenerationBatches } from '../battle/progress';
-import type { Difficulty } from '@/types';
+import {
+  isValidAnswerFormat,
+  isValidDifficulty,
+  isValidTimeLimitSec,
+  validateQuizBatch,
+} from '../quizValidation';
 
 // Vercelのリクエスト上限より小さく制限する。Content-Lengthだけを信用しない。
 const MAX_BODY = 4 * 1024 * 1024;
@@ -38,22 +43,36 @@ export async function handleMaterialRoom(request: Request, generate: MaterialGen
     const form = await boundedForm(request);
     const title = validateRoomText(form.get('lectureTitle'), 80, '講義名');
     const nickname = validateRoomText(form.get('nickname'), 16, '表示名');
-    if (!['easy', 'normal', 'hard'].includes(String(form.get('difficulty'))) ||
-        !['4choice', 'ox'].includes(String(form.get('format')))) throw new RoomError(400, '出題設定を確認してください。');
+    const difficulty = form.get('difficulty');
+    const format = form.get('format');
+    if (!isValidDifficulty(difficulty) || !isValidAnswerFormat(format)) {
+      throw new RoomError(400, '出題設定を確認してください。');
+    }
     const limit = Number(form.get('timeLimitSec'));
-    if (![10, 15, 20].includes(limit)) throw new RoomError(400, '制限時間を確認してください。');
+    if (!isValidTimeLimitSec(limit)) throw new RoomError(400, '制限時間を確認してください。');
     form.set('stage', 'mob');
-    const initialCount = planGenerationBatches(BATTLE_PLANS[form.get('difficulty') as Difficulty])[0].count;
+    const initialCount = planGenerationBatches(BATTLE_PLANS[difficulty])[0].count;
     form.set('count', String(initialCount));
+    form.set('includeExtras', 'false');
     form.delete('excludePrompts');
     const result = await generate(form);
     if (result instanceof Response) return new Response(result.body, { status: result.status, headers: { ...headers, 'Content-Type': 'application/json' } });
     const quiz = validatePreparedQuiz(result.questions, limit);
-    if (quiz.questions.length !== initialCount || quiz.questions.some(q => q.stage !== 'mob')) throw new RoomError(502, `最初の雑魚戦${initialCount}問を準備できませんでした。再試行してください。`);
-    const choiceCount = form.get('format') === 'ox' ? 2 : 4;
-    if (quiz.questions.some(q => q.choices.length !== choiceCount)) throw new RoomError(502, '回答形式を確認できませんでした。再試行してください。');
-    if (new Set(quiz.questions.map(q => q.prompt.trim())).size !== initialCount) throw new RoomError(502, `重複しない${initialCount}問を準備できませんでした。再試行してください。`);
-    quiz.difficulty = form.get('difficulty') as 'easy' | 'normal' | 'hard';
+    const batchCheck = validateQuizBatch(quiz.questions, {
+      expectedCount: initialCount,
+      stage: 'mob',
+      format,
+    });
+    if (!batchCheck.ok) {
+      throw new RoomError(
+        502,
+        batchCheck.reason === 'format'
+          ? '生成された問題の段階または回答形式を確認できませんでした。再試行してください。'
+          : `重複しない最初の雑魚戦${initialCount}問を準備できませんでした。再試行してください。`,
+      );
+    }
+    quiz.questions = batchCheck.questions;
+    quiz.difficulty = difficulty;
     // 問題と招待情報を同一バッチで保存。正解を含む生成結果はブラウザへ返さない。
     const room = await createLobby(uid, { lectureTitle: title, nickname }, quiz);
     return Response.json({ ...room, questionCount: quiz.questions.length }, { status: 201, headers });

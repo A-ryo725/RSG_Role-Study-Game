@@ -1,5 +1,29 @@
 # 変更履歴
 
+## 2026-12-14 クイズ生成：1人用・グループ用の検証ロジック・重複判定・設定定数を共通化（newbattle ブランチ）
+
+### 変更したファイル
+- `src/lib/quizValidation.ts`（新規）・`src/lib/quizValidation.test.ts`（新規）：
+  - 難易度・回答形式・制限時間・リトライ設定の共通定数および型ガード（`isValidDifficulty` / `isValidAnswerFormat` / `isValidTimeLimitSec` / `expectedChoiceCount`）を集約
+  - 問題文の重複判定を正規化する `normalizeQuizPrompt`、単一問題検証 `isValidQuizQuestionShape`、重複除去 `dedupeQuizQuestions`、バッチ一括検証 `validateQuizBatch` を共通化（ユニットテスト5件を追加）
+- `src/lib/quizBatchGeneration.ts`・`src/lib/quizBatchGeneration.test.ts`：
+  - 1人用バッチ生成でも `validateQuizBatch` による形式・段階・選択肢数・件数の検証を行い、不備時はリトライ対象にするように強化
+  - 1バッチ目のみ `includeExtras: true`、2バッチ目以降は `false` を渡すように変更し、関連テストを追加・更新
+- `src/lib/server/preparedQuiz.ts`・`src/lib/server/materialRoom.ts`・`src/lib/server/roomGeneration.ts`：
+  - 共通の型ガード・`validateQuizBatch` を使うように統一し、グループ側の重複判定も `normalizeQuizPrompt` 基準に揃えた
+  - グループ生成リクエストに `includeExtras: 'false'` を付与し、未使用の `keyPoints` / `ranchWords` の生成を省略
+- `src/lib/server/materialQuiz.ts`・`src/lib/geminiQuiz.ts`：
+  - `includeExtras` オプションを追加し、`false` のときはプロンプトと JSON スキーマから `keyPoints` / `ranchWords` を省くように対応
+  - `generateQuizFromMaterials` の結合時重複除去も `normalizeQuizPrompt` に統一
+- `src/app/raid/page.tsx`：
+  - オンライン追加生成のリトライ定数を `quizValidation.ts` から参照
+  - 1人用出撃で `format` と `includeExtras` をバッチ生成へ渡すように更新
+
+### 確認したこと
+- `npm test`（117件すべて成功）
+- `npm run typecheck`（型エラーなし）
+- `npm run build`（Lint・型チェック・本番ビルド成功）
+
 ## 2026-12-14 バトル画面：ボス撃破時に味方UIを消さないよう変更・雑魚撃破時の空HPバーを消去（newbattle ブランチ）
 
 ### 変更したファイル

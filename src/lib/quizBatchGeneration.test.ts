@@ -47,15 +47,26 @@ function mockFetch(repliesByStage: Record<string, Reply[]>) {
   }) as unknown as typeof fetch;
   return { sent, maxInFlight: () => maxInFlight };
 }
-const q = (prompt: string) => ({ id: prompt, prompt, choices: ['a', 'b'], correctIndex: 0, pageNumber: 1, shortHint: '', evidence: '', stage: 'mob' });
+const q = (prompt: string, stage: 'mob' | 'boss' = 'mob', choices: string[] = ['a', 'b']) => ({
+  id: prompt,
+  prompt,
+  choices,
+  correctIndex: 0,
+  pageNumber: 1,
+  shortHint: '',
+  evidence: '',
+  stage,
+});
 const build = (
   batch: { stage: string; count: number },
   exclude: string[],
   part: { index: number; total: number } | null,
+  includeExtras: boolean,
 ) => {
   const fd = new FormData();
   fd.append('stage', batch.stage);
   fd.append('excludePrompts', JSON.stringify(exclude));
+  fd.append('includeExtras', includeExtras ? 'true' : 'false');
   if (part) fd.append('partIndex', String(part.index));
   return fd;
 };
@@ -74,13 +85,14 @@ test('雑魚戦が2回以上なら資料の担当範囲を割り当て、ボス�
 
 test('全バッチを同時に送り、届いた順ではなくバッチ順（雑魚→ボス）で結合する', async () => {
   const mock = mockFetch({
-    mob1: [{ status: 200, body: { questions: [q('A')], keyPoints: ['k'], model: 'm' }, delayMs: 30 }],
-    mob2: [{ status: 200, body: { questions: [q('B')] }, delayMs: 5 }],
-    boss: [{ status: 200, body: { questions: [q('C')] }, delayMs: 10 }],
+    mob1: [{ status: 200, body: { questions: [q('A', 'mob')], keyPoints: ['k'], model: 'm' }, delayMs: 30 }],
+    mob2: [{ status: 200, body: { questions: [q('B', 'mob')] }, delayMs: 5 }],
+    boss: [{ status: 200, body: { questions: [q('C', 'boss')] }, delayMs: 10 }],
   });
   const progress: string[] = [];
   const r = await generateAllQuestions({
     batches: [{ stage: 'mob', count: 1 }, { stage: 'mob', count: 1 }, { stage: 'boss', count: 1 }],
+    format: 'ox',
     buildFormData: build,
     onProgress: (d, t) => progress.push(`${d}/${t}`),
   });
@@ -89,12 +101,16 @@ test('全バッチを同時に送り、届いた順ではなくバッチ順（�
   assert.deepEqual(r.keyPoints, ['k']);
   assert.equal(r.model, 'm');
   assert.deepEqual(progress, ['0/3', '1/3', '2/3', '3/3']);
+  assert.deepEqual(
+    mock.sent.map((fd) => fd.get('includeExtras')),
+    ['true', 'false', 'false'],
+  );
 });
 
 test('同じ問題文はまとめて1問にする', async () => {
   mockFetch({
-    mob: [{ status: 200, body: { questions: [q('A'), q('B')] } }],
-    boss: [{ status: 200, body: { questions: [q(' A '), q('C')] } }],
+    mob: [{ status: 200, body: { questions: [q('A', 'mob'), q('B', 'mob')] } }],
+    boss: [{ status: 200, body: { questions: [q(' A ', 'boss'), q('C', 'boss')] } }],
   });
   const r = await generateAllQuestions({
     batches: [{ stage: 'mob', count: 2 }, { stage: 'boss', count: 2 }],
@@ -105,10 +121,10 @@ test('同じ問題文はまとめて1問にする', async () => {
 
 test('やり直すときは、届いている問題文を除外リストとして渡す', async () => {
   const mock = mockFetch({
-    mob: [{ status: 200, body: { questions: [q('A')] }, delayMs: 1 }],
+    mob: [{ status: 200, body: { questions: [q('A', 'mob')] }, delayMs: 1 }],
     boss: [
       { status: 429, body: { error: '混雑' }, retryAfter: '0', delayMs: 10 },
-      { status: 200, body: { questions: [q('C')] } },
+      { status: 200, body: { questions: [q('C', 'boss')] } },
     ],
   });
   const r = await generateAllQuestions({
@@ -119,9 +135,25 @@ test('やり直すときは、届いている問題文を除外リストとし�
   assert.equal(mock.sent.at(-1)?.get('excludePrompts'), JSON.stringify(['A']));
 });
 
+test('件数不足や回答形式不一致のバッチはやり直して復旧できる', async () => {
+  mockFetch({
+    mob: [
+      { status: 200, body: { questions: [q('A', 'mob', ['1', '2'])] }, retryAfter: '0' },
+      { status: 200, body: { questions: [q('A', 'mob', ['1', '2', '3', '4']), q('B', 'mob', ['1', '2', '3', '4'])] } },
+    ],
+    boss: [{ status: 200, body: { questions: [q('C', 'boss', ['1', '2', '3', '4'])] } }],
+  });
+  const r = await generateAllQuestions({
+    batches: [{ stage: 'mob', count: 2 }, { stage: 'boss', count: 1 }],
+    format: '4choice',
+    buildFormData: build,
+  });
+  assert.deepEqual(r.questions.map((x) => x.prompt), ['A', 'B', 'C']);
+});
+
 test('混雑以外の失敗はエラーで止める', async () => {
   mockFetch({
-    mob: [{ status: 200, body: { questions: [q('A')] } }],
+    mob: [{ status: 200, body: { questions: [q('A', 'mob')] } }],
     boss: [{ status: 400, body: { error: '形式エラー' } }],
   });
   await assert.rejects(

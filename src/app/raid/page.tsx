@@ -27,6 +27,11 @@ import { playSfx } from '@/lib/sound';
 import { AnswerFormat, Difficulty } from '@/types';
 import { BATTLE_PLANS, planGenerationBatches } from '@/lib/battle/progress';
 import { generateAllQuestions, QuizGenerationError } from '@/lib/quizBatchGeneration';
+import {
+  ONLINE_BATCH_RETRYABLE_STATUSES,
+  QUIZ_BATCH_MAX_RETRIES,
+  QUIZ_BATCH_RETRY_DEFAULT_MS,
+} from '@/lib/quizValidation';
 
 import { getFirebaseClient } from '@/lib/firebase/client';
 import { getSessionIdToken, resetDemoSession } from '@/lib/firebase/auth';
@@ -93,8 +98,14 @@ export default function RaidCreatePage() {
             break;
           } catch (error) {
             if (error instanceof RoomRequestError && error.status === 410) return;
-            if (retry >= 2 || (error instanceof RoomRequestError && ![409, 429, 502, 503, 504].includes(error.status))) throw error;
-            await new Promise(resolve => setTimeout(resolve, 12_000));
+            if (
+              retry >= QUIZ_BATCH_MAX_RETRIES ||
+              (error instanceof RoomRequestError &&
+                !ONLINE_BATCH_RETRYABLE_STATUSES.includes(error.status))
+            ) {
+              throw error;
+            }
+            await new Promise(resolve => setTimeout(resolve, QUIZ_BATCH_RETRY_DEFAULT_MS));
           }
         }
         if (complete) { generationSource.current = null; return; }
@@ -483,7 +494,8 @@ export default function RaidCreatePage() {
     const buildFormData = (
       batch: { stage: 'mob' | 'boss'; count: number },
       excludePrompts: string[],
-      part: { index: number; total: number } | null
+      part: { index: number; total: number } | null,
+      includeExtras: boolean,
     ): FormData => {
       const fd = new FormData();
       fd.append('materialText', materialText);
@@ -493,6 +505,7 @@ export default function RaidCreatePage() {
       fd.append('stage', batch.stage);
       fd.append('count', String(batch.count));
       fd.append('excludePrompts', JSON.stringify(excludePrompts));
+      fd.append('includeExtras', includeExtras ? 'true' : 'false');
       if (part) {
         fd.append('partIndex', String(part.index));
         fd.append('partTotal', String(part.total));
@@ -504,6 +517,7 @@ export default function RaidCreatePage() {
     try {
       const result = await generateAllQuestions({
         batches: planGenerationBatches(BATTLE_PLANS[difficulty]),
+        format,
         buildFormData,
       });
       const room = createRoomFromRaidSetup({
