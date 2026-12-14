@@ -25,6 +25,8 @@ export const RANCH_MODELS = {
     lift: 0,
     modelRotationY: -Math.PI / 2,
   },
+  /** 木（島に6本。置く側で本ごとに拡大・回転する） */
+  tree: { url: `${dir}/prop_tree_web.glb`, height: 2.0, lift: 0 },
   treeStump: { url: `${dir}/prop_tree_stump_web.glb`, height: 0.5, lift: 0 },
   entranceArch: { url: `${dir}/prop_sign_arch_web.glb`, height: 1.45, lift: 0 },
   /** 島のまわりに浮かぶ小島（位置は岩の中心なので、lift で下げて底をそろえる） */

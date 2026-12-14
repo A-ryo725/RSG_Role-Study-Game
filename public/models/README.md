@@ -53,6 +53,7 @@
 | `prop_feed_trough_web.glb` | エサ箱 | |
 | `prop_water_trough_milk_can_web.glb` | 水飲み桶＋ミルク缶 | |
 | `prop_signboard_web.glb` | 案内看板 | 板が +X を向いているので回す |
+| `prop_tree_web.glb` | 木（6本） | 生成時に付いた背景の灰色の板は、色みのない三角形を消して取り除いた |
 | `prop_tree_stump_web.glb` | 切り株＋きのこ | |
 | `prop_sign_arch_web.glb` | 入口のアーチ | 手前の柵の切れ目 |
 | `prop_floating_island_web.glb` | 島のまわりに浮かぶ小島／大きな島の下の岩盤 | 小島は大小2つ。岩盤は島の横幅まで広げて高さを半分にし、上面はコードの芝生で隠す |

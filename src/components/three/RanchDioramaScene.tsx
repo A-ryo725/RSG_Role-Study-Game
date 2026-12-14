@@ -2259,13 +2259,23 @@ function FloatingIslandEnvironment() {
       ))}
 
       {/* 丸みのある絵本風の木々 */}
+      {/* 木（.glb）。同じ形が並ばないように1本ずつ向きを変える。読み込めないときは図形の木 */}
       {trees.map((tree, idx) => (
-        <StorybookTree
+        <group
           key={idx}
           position={[tree.pos[0], terrainHeight(tree.pos[0], tree.pos[2]), tree.pos[2]]}
+          rotation={[0, idx * 1.37, 0]}
           scale={tree.scale}
-          withFruit={tree.withFruit}
-        />
+        >
+          <FittedGlb
+            spec={RANCH_MODELS.tree}
+            fallback={
+              <group rotation={[0, -idx * 1.37, 0]}>
+                <StorybookTree position={[0, 0, 0]} withFruit={tree.withFruit} />
+              </group>
+            }
+          />
+        </group>
       ))}
     </group>
   );
