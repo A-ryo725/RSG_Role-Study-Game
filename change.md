@@ -1,5 +1,23 @@
 # 変更履歴
 
+## 2026-12-14 PDF・PPTXの文字化け対策（検知・視覚解析フォールバック・案内表示）（newbattle ブランチ）
+
+### 変更したファイル
+- `src/lib/extractMaterials.ts`：
+  - 抽出したテキストの文字化け（置換文字 ``・私用領域・制御文字・`(cid:123)`・異常な文字種比率・ASCII記号過多）を判定する `isLikelyGarbledText` を追加
+  - `extractMaterialFromBuffer` で文字化けを検知したとき、PDF はテキスト抽出結果を破棄して視覚解析（`needsVision: true`）へ自動フォールバックし、PPTX は `garbledDetected: true`（`needsVision: false`）を返すように変更
+  - PPTX 文字化け時の案内定数 `PPTX_GARBLED_ERROR_MESSAGE` と `PPTX_MIME_TYPE` を追加
+- `src/app/api/extract-materials/route.ts`・`src/app/api/summarize-materials/route.ts`・`src/lib/server/materialQuiz.ts`：
+  - 文字化けを検知した PPTX に対して、PDF または PNG 画像への書き出しを案内する 400 エラーを返すように追加
+- `src/lib/geminiQuiz.ts`：
+  - PDF 視覚解析時の `resolution` を `'low'` → `'medium'` に引き上げ
+  - 要約・クイズ生成プロンプトに「文字化けや意味不明な記号列をそのまま出力しない」指示を追加
+- `src/lib/extractMaterials.test.ts`：
+  - `isLikelyGarbledText` の正常系（日本語・英語・コード・数式）・異常系（置換文字・PUA・CID・Latin-1文字化け・記号過多）および文字化け PPTX 検知のユニットテストを追加
+
+### 確認したこと
+- `git diff` で差分・型整合性・構文を確認（この環境は `node_modules` 未インストールのため `npm test` / `npm run build` の実行可否も確認）
+
 ## 2026-12-14 リザルト画面：スクロール不要化・左3枠の高さを統一・ボタン文言とアイコン整理（newbattle ブランチ）
 
 ### 変更したファイル

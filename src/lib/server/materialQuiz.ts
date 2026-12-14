@@ -9,6 +9,8 @@ import {
   hasValidMagicBytes,
   MAX_FILE_BYTES,
   MAX_FILES_COUNT,
+  PPTX_GARBLED_ERROR_MESSAGE,
+  PPTX_MIME_TYPE,
   resolveSupportedMimeType,
 } from '@/lib/extractMaterials';
 import {
@@ -112,6 +114,13 @@ export async function generateMaterialQuiz(
       mimeType,
       buffer,
     });
+
+    if (extracted.garbledDetected && mimeType === PPTX_MIME_TYPE) {
+      return NextResponse.json(
+        { error: `「${file.name}」: ${PPTX_GARBLED_ERROR_MESSAGE}` },
+        { status: 400 }
+      );
+    }
 
     if (extracted.needsVision) {
       visionFiles.push({

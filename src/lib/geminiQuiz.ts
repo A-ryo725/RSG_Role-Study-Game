@@ -167,12 +167,12 @@ function buildMediaContentBlocks(visionFiles: VisionFileInput[]) {
           mime_type: 'image/png' as const,
           resolution: 'medium' as const,
         }
-      : {
-          type: 'document' as const,
-          data: file.fileBase64,
-          mime_type: file.mimeType,
-          resolution: 'low' as const,
-        }
+        : {
+            type: 'document' as const,
+            data: file.fileBase64,
+            mime_type: file.mimeType,
+            resolution: 'medium' as const,
+          }
   );
 }
 
@@ -288,6 +288,7 @@ export async function summarizeMaterialsWithGemini(params: {
     `科目「${params.lectureTitle}」の以下の講義資料から、定期試験や復習クイズの出題対象になりやすい重要事項だけを抽出し、軽量な箇条書き学習ノート（日本語・1,200〜2,500文字程度）に凝縮してください。`,
     '- 用語の正確な定義、アルゴリズム・仕組みの手順、比較・違い、重要な数値・条件、例外や注意点を優先して残してください。',
     '- 各項目の先頭には可能な限り出典ページ（例: [資料名 p.3]）を付けてください。',
+    '- 資料内に文字化けや意味不明な記号列が含まれる場合は、そのまま出力せず、正確に読み取れる内容のみを使って整理してください。',
     '- 挨拶文や前置きは不要です。学習ノート本文だけを出力してください。',
     visionGuide,
     boundedText
@@ -450,6 +451,7 @@ async function generateQuizBatch(
     difficultyGuide,
     excludeGuide,
     visionNote,
+    '資料内に文字化けや意味不明な記号列が含まれる場合は、そのまま問題文・選択肢・ヒント・解説に出力せず、正確に読み取れる内容のみから出題してください。',
     '各問題には、根拠が書かれているスライド・資料のおおよそのページ番号(pageNumber: 1以上の整数、不明な場合は1)、回答前の短いヒント(shortHint: 1文)、回答後の根拠解説(evidence: 1〜2文)を付けてください。',
     'あわせて、この資料全体の試験対策3行まとめ(keyPoints: 3要素の文字列配列)を作成してください。',
     'さらに、バトル勝利後に牧場のちびモンスターが吹き出しで話す「重要ワードと一言復習セリフ」(ranchWords: 5要素の { word, line } 配列。word は資料内の重要な専門用語・キーワード15文字以内、line はちびモンスターが親しみやすく解説する35文字以内の一言セリフ)を作成してください。',
