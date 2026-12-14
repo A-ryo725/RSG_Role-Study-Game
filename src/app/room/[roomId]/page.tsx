@@ -59,6 +59,11 @@ import { OnlineBattleRoom } from '@/components/battle/OnlineBattleRoom';
 import { SlashEffect } from '@/components/battle/SlashEffect';
 import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/enemyStageLayout';
 import { computeRevealSpace } from '@/components/battle/revealSpace';
+
+/** 右の列の文字を小さくして収める画面（PC。スマホ横画面は元から小さい文字なので対象外。globals.css と同じ条件） */
+const ANSWER_FIT_MEDIA = '(min-width: 1024px) and (min-height: 541px)';
+/** 文字を小さくする段階の上限（それでも収まらないときだけ列の中でスクロールする） */
+const ANSWER_FIT_MAX_LEVEL = 4;
 import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS } from '@/components/three/defeatTiming';
 import { pickMobModel } from '@/components/three/bossModels';
 import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
@@ -505,6 +510,27 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     phaseRef.current = phase;
     measureRevealSpace();
   });
+
+  // PC：問題文・解説・選択肢が長くて右の列に収まらないときは、文字を段階的に小さくしてスクロールを出さない。
+  // 問題が変わるか画面の大きさが変わったら、いちばん大きい文字から測り直す
+  const answerColRef = useRef<HTMLDivElement | null>(null);
+  const [fitResizeTick, setFitResizeTick] = useState(0);
+  const [fitState, setFitState] = useState({ key: '', level: 0 });
+  const fitKey = `${turn}-${fitResizeTick}`;
+  const fitLevel = fitState.key === fitKey ? fitState.level : 0;
+  useEffect(() => {
+    const onResize = () => setFitResizeTick((t) => t + 1);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  useLayoutEffect(() => {
+    const el = answerColRef.current;
+    if (!el || fitLevel >= ANSWER_FIT_MAX_LEVEL) return;
+    if (!window.matchMedia(ANSWER_FIT_MEDIA).matches) return;
+    if (el.scrollHeight > el.clientHeight + 1) {
+      setFitState({ key: fitKey, level: fitLevel + 1 });
+    }
+  }, [fitKey, fitLevel, phase, activeHint, revealSlotHeight, answeringOnlyHeight]);
 
   // プロフィール名変更の反映
   useEffect(() => {
@@ -1043,7 +1069,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   +{earnedPt} Pt
                 </div>
                 <div className="mt-1 text-xs font-bold text-amber-200/80">
-                  内訳：最大コンボ {maxCombo} × {COMBO_BONUS_PER}pt = +{comboPt}pt
+                  追加ボーナス：最大コンボ {maxCombo} × {COMBO_BONUS_PER}pt = +{comboPt}pt
                 </div>
               </div>
               <div className="flex items-center gap-3 rounded-xl border-2 border-[#a88240] bg-[#241409] p-3">
@@ -1589,6 +1615,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         {/* 下層（PC は右カラム）：タイムバー・問題板・石板チェック選択肢・アイテム */}
         {/* ============================= */}
         <div
+          ref={answerColRef}
+          data-answer-fit={fitLevel}
           className={`stone-checker relative shrink-0 two:flex two:w-[46%] pl:w-[57%] two:flex-col two:overflow-y-auto two:border-l-[3px] two:border-[#d4a64a]`}
         >
           {/* スマホで解説中に隠すタイマーバー・アイテム行の高さを測る（回答中との高さの差をうめる） */}
@@ -1639,7 +1667,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   キー「1〜{currentQuestion.choices.length}」でも回答可
                 </span>
               </div>
-              <p className="text-sm font-black leading-snug text-[#2d1807] sm:text-base lg:text-lg pl:text-xs">
+              <p className="fit-prompt text-sm font-black leading-snug text-[#2d1807] sm:text-base lg:text-lg pl:text-xs">
                 <HighlightedPrompt text={currentQuestion.prompt} />
               </p>
 
@@ -1659,12 +1687,12 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                       className="min-w-0 flex-1 rounded-xl border-2 border-[#2d6a36] bg-emerald-100 px-2.5 py-1.5 text-[#14532d] sm:px-3 sm:py-2 pl:max-h-[3.5rem] pl:overflow-y-auto pl:px-2 pl:py-1"
                       {...(showRevealPanel ? { 'data-reveal-explanation': true } : {})}
                     >
-                      <p className="flex items-center gap-1 text-xs font-black leading-snug sm:text-sm pl:text-[11px] pl:leading-tight">
+                      <p className="fit-answer flex items-center gap-1 text-xs font-black leading-snug sm:text-sm pl:text-[11px] pl:leading-tight">
                         <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 pl:h-3.5 pl:w-3.5" />
                         <span>正解：{currentQuestion.choices[currentQuestion.correctIndex]}</span>
                       </p>
                       {currentQuestion.evidence.trim() && (
-                        <p className="mt-0.5 whitespace-pre-line break-words text-[11px] font-bold leading-snug text-[#1e3a24] sm:mt-1 sm:text-[13px] sm:leading-relaxed pl:mt-0 pl:text-[10px] pl:leading-tight">
+                        <p className="fit-expl mt-0.5 whitespace-pre-line break-words text-[11px] font-bold leading-snug text-[#1e3a24] sm:mt-1 sm:text-[13px] sm:leading-relaxed pl:mt-0 pl:text-[10px] pl:leading-tight">
                           <span className="font-black text-[#14532d]">
                             解説（p.{currentQuestion.pageNumber}）
                           </span>{' '}
@@ -1717,7 +1745,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     disabled={phase !== 'answering' || selfAnswered || isEliminated}
                     onClick={() => handleSelectChoice(idx)}
                     // スマホは解説を読めるよう選択肢を低めにする。回答中も同じ高さ（ステージの高さを変えない）
-                    className={`arcade-btn flex items-center gap-1.5 px-2 py-1 text-left text-xs font-black sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm two:min-h-[2.5rem] two:py-1.5 pl:min-h-0 pl:gap-2 pl:px-2 pl:py-0.5 pl:text-xs pl:leading-tight xl:min-h-[3rem] xl:py-2.5 xl:text-lg ${stateClass}`}
+                    className={`fit-choice arcade-btn flex items-center gap-1.5 px-2 py-1 text-left text-xs font-black sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm two:min-h-[2.5rem] two:py-1.5 pl:min-h-0 pl:gap-2 pl:px-2 pl:py-0.5 pl:text-xs pl:leading-tight xl:min-h-[3rem] xl:py-2.5 xl:text-lg ${stateClass}`}
                   >
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border-2 border-slate-900 bg-white text-xs font-black text-slate-900 sm:h-7 sm:w-7 sm:text-sm pl:h-5 pl:w-5 pl:text-xs">
                       {idx + 1}
