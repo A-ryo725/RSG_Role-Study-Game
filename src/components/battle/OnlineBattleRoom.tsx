@@ -14,6 +14,8 @@ import { getBossAssetUrls } from '@/lib/bossAssets';
 import { resolveAvatarImage } from '@/lib/avatar';
 import { computeAccuracy, computeRank } from '@/lib/battle/result';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
+import { playSfx, preloadBattleSfx } from '@/lib/sound';
+import { BattleBgm } from '@/components/HomeBgm';
 import { PlayerCard } from './PlayerCard';
 import { DelayedHpBar } from './DelayedHpBar';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
@@ -48,6 +50,7 @@ export function OnlineBattleRoom({ roomId }: { roomId: string }) {
 function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   room: LobbyRoom; battle: OnlineBattle; members: LobbyMember[]; uid: string; selfAvatarImage?: string;
 }) {
+  const { soundEnabled } = useAppStore();
   const [view, setView] = useState<{ turn: PublicTurn | null; ownChoice: number | null }>({ turn: null, ownChoice: null });
   const [mode, setMode] = useState<'3d' | 'ui'>('3d');
   const [showResult, setShowResult] = useState(false);
@@ -67,6 +70,26 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
     else if (hp < enemy.hp) motion = 'hit';
     else if (turn.battleAtStart && battle.teamHp < turn.battleAtStart.teamHp) motion = 'attack';
   }
+  // 敵に攻撃が当たった問題の結果が出たら、斬る音を1回だけ鳴らす
+  const enemyHitTurn = settling && turn && (motion === 'hit' || motion === 'defeat') ? turn.index : null;
+  const playedHitTurnRef = useRef<number | null>(null);
+  useEffect(() => {
+    preloadBattleSfx();
+  }, []);
+  useEffect(() => {
+    if (enemyHitTurn === null || playedHitTurnRef.current === enemyHitTurn) return;
+    playedHitTurnRef.current = enemyHitTurn;
+    playSfx('hit', soundEnabled);
+  }, [enemyHitTurn, soundEnabled]);
+  // 味方が攻撃を受けた問題の結果が出たら、打撃音を1回だけ鳴らす
+  const teamDamagedTurn =
+    settling && turn?.battleAtStart && battle.teamHp < turn.battleAtStart.teamHp ? turn.index : null;
+  const playedDamageTurnRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (teamDamagedTurn === null || playedDamageTurnRef.current === teamDamagedTurn) return;
+    playedDamageTurnRef.current = teamDamagedTurn;
+    playSfx('damage', soundEnabled);
+  }, [teamDamagedTurn, soundEnabled]);
   const roster = buildRaidRosterFromSeed(room.roomId, undefined, room.lectureTitle);
   const boss = roster.boss;
   const currentMob = resolveMobForFloor(roster.mobs, enemy.floor, {
@@ -127,6 +150,8 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   }
 
   return <main className="mx-auto max-w-7xl space-y-4 px-4 pb-4 pt-14" aria-label="オンラインバトル">
+    {/* クイズ中はバトルBGMをループで流す（リザルト画面に切り替わると止まる） */}
+    <BattleBgm enabled={soundEnabled} />
     <header className="rpg-wood-panel flex flex-wrap items-center justify-between gap-3 p-4 text-amber-50">
       <div><h1 className="text-lg font-black">{room.lectureTitle}</h1><p className="text-sm">オンライン · {members.length}人 · 第{room.currentTurn + 1}問</p></div>
       <Link href={back} className="text-sm text-amber-200 underline">資料・グループ管理</Link>

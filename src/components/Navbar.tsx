@@ -20,7 +20,12 @@ export function Navbar() {
   }
 
   return (
-    <div className="pointer-events-none fixed left-3 top-3 z-40 pl:left-1.5 pl:top-1.5">
+    <div
+      className={`pointer-events-none fixed left-3 z-40 pl:left-1.5 ${
+        // 牧場では上部の切替バーを無くしたので、少し下げて空や看板と間を取る
+        pathname.startsWith('/ranch') ? 'top-5 pl:top-3' : 'top-3 pl:top-1.5'
+      }`}
+    >
       <Link
         href="/"
         onClick={() => playSfx('click', soundEnabled)}
