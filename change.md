@@ -1,5 +1,15 @@
 # 変更履歴
 
+## 2026-12-14 バトル画面：敵が暗く見えないよう正面・補助ライトを追加（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/three/BattleDungeonScene.tsx`：
+  - ライティング定数（`AMBIENT_LIGHT_INTENSITY` / `HEMI_LIGHT_INTENSITY` / `MAIN_DIR_LIGHT_INTENSITY` / `ENEMY_FILL_LIGHT_INTENSITY` / `ENEMY_FRONT_LIGHT_*`）をファイル先頭に整理
+  - 敵の正面を照らす暖白色の `pointLight`（`position={[0, 2.8, 3.2]}`・`distance={7.5}`）と、左側面を補う `directionalLight`・`hemisphereLight` を追加し、環境光・メイン光も微調整
+
+### 確認したこと
+- `npx tsc --noEmit`（型エラーなし）
+
 ## 2026-12-14 リザルト画面：牧場加入カードの文字とキャラ画像を拡大（newbattle ブランチ）
 
 ### 変更したファイル
