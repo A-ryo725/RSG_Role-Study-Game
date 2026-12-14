@@ -59,6 +59,7 @@ import { OnlineBattleRoom } from '@/components/battle/OnlineBattleRoom';
 import { SlashEffect } from '@/components/battle/SlashEffect';
 import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/enemyStageLayout';
 import { computeRevealSpace } from '@/components/battle/revealSpace';
+import { BattleBgm } from '@/components/HomeBgm';
 
 /** 右の列の文字を小さくして収める画面（PC。スマホ横画面は元から小さい文字なので対象外。globals.css と同じ条件） */
 const ANSWER_FIT_MEDIA = '(min-width: 1024px) and (min-height: 541px)';
@@ -1313,6 +1314,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       className="relative flex flex-col overflow-y-auto overflow-x-hidden p-2 sm:p-3 pl:p-1"
       style={{ height: `calc(100dvh - ${navHeight}px)` }}
     >
+      {/* クイズ中はバトルBGMをループで流す（リザルト画面に切り替わると止まる） */}
+      <BattleBgm enabled={soundEnabled} />
       {/* スマホの縦画面ではバトル画面を出さず、横向きにしてもらう（縦画面用のUIは作らない） */}
       <div
         className="fixed inset-0 z-[60] hidden flex-col items-center justify-center gap-4 bg-[#140c06] px-8 text-center text-amber-50 pp:flex"

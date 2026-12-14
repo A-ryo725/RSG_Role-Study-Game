@@ -24,6 +24,10 @@ const HOME_TRACK: BgmTrack = {
 const RANCH_TRACK: BgmTrack = {
   sources: ['/audio/bgm-ranch-noujou.ogg', '/audio/bgm-ranch-noujou.m4a'],
 };
+// 曲：H/MIX GALLERY（HRTa / Hirokazu Akiyama）より（クイズバトル中）。末尾の無音は切ってあるので曲全体をそのまま繰り返す
+const BATTLE_TRACK: BgmTrack = {
+  sources: ['/audio/bgm-battle-quiz.ogg', '/audio/bgm-battle-quiz.m4a'],
+};
 // 設定の「BGMの大きさ」100 のときの音量（0〜1）。既定の 50 で 0.25 になる
 export const HOME_BGM_MAX_GAIN = 0.5;
 // 鳴らし始め・止めるときのフェード時間
@@ -50,6 +54,11 @@ export function HomeBgm({ enabled }: { enabled: boolean }) {
 /** ボス牧場の BGM */
 export function RanchBgm({ enabled }: { enabled: boolean }) {
   return <LoopBgm track={RANCH_TRACK} enabled={enabled} />;
+}
+
+/** クイズバトル中の BGM（リザルト画面では止める） */
+export function BattleBgm({ enabled }: { enabled: boolean }) {
+  return <LoopBgm track={BATTLE_TRACK} enabled={enabled} />;
 }
 
 /**

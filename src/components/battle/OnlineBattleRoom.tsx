@@ -14,6 +14,7 @@ import { getBossAssetUrls } from '@/lib/bossAssets';
 import { resolveAvatarImage } from '@/lib/avatar';
 import { computeAccuracy, computeRank } from '@/lib/battle/result';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
+import { BattleBgm } from '@/components/HomeBgm';
 import { PlayerCard } from './PlayerCard';
 import { DelayedHpBar } from './DelayedHpBar';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
@@ -48,6 +49,7 @@ export function OnlineBattleRoom({ roomId }: { roomId: string }) {
 function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   room: LobbyRoom; battle: OnlineBattle; members: LobbyMember[]; uid: string; selfAvatarImage?: string;
 }) {
+  const { soundEnabled } = useAppStore();
   const [view, setView] = useState<{ turn: PublicTurn | null; ownChoice: number | null }>({ turn: null, ownChoice: null });
   const [mode, setMode] = useState<'3d' | 'ui'>('3d');
   const [showResult, setShowResult] = useState(false);
@@ -127,6 +129,8 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   }
 
   return <main className="mx-auto max-w-7xl space-y-4 px-4 pb-4 pt-14" aria-label="オンラインバトル">
+    {/* クイズ中はバトルBGMをループで流す（リザルト画面に切り替わると止まる） */}
+    <BattleBgm enabled={soundEnabled} />
     <header className="rpg-wood-panel flex flex-wrap items-center justify-between gap-3 p-4 text-amber-50">
       <div><h1 className="text-lg font-black">{room.lectureTitle}</h1><p className="text-sm">オンライン · {members.length}人 · 第{room.currentTurn + 1}問</p></div>
       <Link href={back} className="text-sm text-amber-200 underline">資料・グループ管理</Link>
