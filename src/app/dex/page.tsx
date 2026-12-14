@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import {
   BookOpen,
   Eye,
@@ -20,6 +21,15 @@ import { useAppStore } from '@/lib/appStore';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { BossStyle, RanchMonster } from '@/types';
+
+// 3D表示（WebGL）はブラウザでだけ読み込む
+const DexModelViewer = dynamic(
+  () =>
+    import('@/components/three/DexModelViewer').then(
+      (mod) => mod.DexModelViewer
+    ),
+  { ssr: false }
+);
 
 const BOSS_ORDER: BossStyle[] = ['dragon', 'golem', 'ghost', 'slime'];
 
@@ -232,17 +242,20 @@ export default function BossDexPage() {
                           className="pointer-events-none select-none object-cover opacity-35 transition-transform duration-300 group-hover:scale-105"
                         />
                       )}
-                      <div className="relative z-10 flex h-36 w-36 items-center justify-center">
-                        <Image
-                          src={assets.boss}
-                          alt={entry.unlocked ? theme.bossName : '未討伐のボス'}
-                          width={144}
-                          height={144}
-                          className={`h-36 w-36 object-contain transition-transform duration-200 ${
-                            entry.unlocked
-                              ? `${theme.glowShadow} group-hover:scale-105`
-                              : 'pointer-events-none select-none brightness-0 opacity-75'
-                          }`}
+                      {/* ボスの3Dモデル（カードのクリックを邪魔しないよう操作はなし） */}
+                      <div
+                        role="img"
+                        aria-label={entry.unlocked ? theme.bossName : '未討伐のボス'}
+                        className={`pointer-events-none relative z-10 h-44 w-full transition-transform duration-200 ${
+                          entry.unlocked
+                            ? `${theme.glowShadow} group-hover:scale-105`
+                            : 'opacity-75'
+                        }`}
+                      >
+                        <DexModelViewer
+                          style={entry.style}
+                          form="boss"
+                          silhouette={!entry.unlocked}
                         />
                       </div>
 
@@ -434,23 +447,26 @@ export default function BossDexPage() {
                           {isBossView ? 'ボス姿' : '浄化後のゆるキャラ姿'}
                         </span>
 
+                        {/* 3Dモデル：ゆっくり回り、ドラッグで向きを変えられる */}
                         <div
-                          className={`relative z-10 flex h-44 w-44 items-center justify-center ${
-                            isBossView ? '' : 'animate-float-slow'
+                          role="img"
+                          aria-label={isBossView ? theme.bossName : theme.chibiName}
+                          className={`relative z-10 h-full w-full cursor-grab active:cursor-grabbing ${
+                            isBossView
+                              ? theme.glowShadow
+                              : 'drop-shadow-[0_10px_12px_rgba(15,23,42,0.4)]'
                           }`}
                         >
-                          <Image
-                            src={isBossView ? assets.boss : assets.chibi}
-                            alt={isBossView ? theme.bossName : theme.chibiName}
-                            width={180}
-                            height={180}
-                            className={`h-44 w-44 object-contain ${
-                              isBossView
-                                ? theme.glowShadow
-                                : 'drop-shadow-[0_10px_12px_rgba(15,23,42,0.4)]'
-                            }`}
+                          <DexModelViewer
+                            key={viewForm}
+                            style={activeEntry.style}
+                            form={viewForm}
+                            interactive
                           />
                         </div>
+                        <span className="pointer-events-none absolute bottom-2 right-3 z-20 text-[10px] font-black text-white/80 drop-shadow">
+                          ドラッグで回せます
+                        </span>
                       </div>
 
                       {/* 2択タブ + ワンクリック切替ボタン */}
