@@ -15,7 +15,6 @@ import { useParams } from 'next/navigation';
 import {
   Box,
   CheckCircle2,
-  ChevronLeft,
   Flame,
   Lightbulb,
   Scissors,
@@ -1164,14 +1163,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   </div>
                 </div>
 
-                <div className="mt-3.5 flex flex-wrap gap-2.5">
-                  <Link
-                    href="/ranch"
-                    onClick={() => playSfx('click', soundEnabled)}
-                    className="rpg-btn-forest flex items-center justify-center px-4 py-2.5 text-sm font-black"
-                  >
-                    ボス牧場へ行く
-                  </Link>
+                <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1.5fr_1fr]">
                   <button
                     type="button"
                     onClick={resetBattle}
@@ -1182,10 +1174,16 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   <Link
                     href="/"
                     onClick={() => playSfx('click', soundEnabled)}
-                    className="arcade-btn flex items-center gap-1 bg-white px-4 py-2.5 text-sm font-black text-slate-900"
+                    className="arcade-btn flex items-center justify-center bg-white px-6 py-2.5 text-sm font-black text-slate-900"
                   >
-                    <ChevronLeft className="h-4 w-4" />
-                    ホーム
+                    ホームに戻る
+                  </Link>
+                  <Link
+                    href="/ranch"
+                    onClick={() => playSfx('click', soundEnabled)}
+                    className="rpg-btn-forest flex items-center justify-center px-4 py-2.5 text-sm font-black"
+                  >
+                    ボス牧場へ行く
                   </Link>
                 </div>
               </section>
