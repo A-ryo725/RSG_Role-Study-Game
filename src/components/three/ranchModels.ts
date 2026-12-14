@@ -60,8 +60,14 @@ export const RANCH_MODELS = {
     fitBy: 'width',
     scaleY: 0.6,
   },
-  /** 滝つぼの下の岩（浮島のモデルを流用）。岩の輪より少し大きい横幅（約 4.5） */
-  plungeBase: { url: `${dir}/prop_floating_island_web.glb`, height: 3.65, lift: 0 },
+  /** 滝の崖と滝つぼを乗せる下の島（浮島のモデルを流用）。横幅 6.4 で崖の底と岩の輪がまるごと乗る */
+  plungeBase: {
+    url: `${dir}/prop_floating_island_web.glb`,
+    height: 6.4,
+    lift: 0,
+    fitBy: 'width',
+    scaleY: 0.6,
+  },
   floatingIslandSmall: { url: `${dir}/prop_floating_island_web.glb`, height: 1.0, lift: -0.6 },
   /** 水の入っていない池の器。小川の出口が -Z なので +X（島の縁）へ回す。水はコードで描く */
   pondBasin: {
