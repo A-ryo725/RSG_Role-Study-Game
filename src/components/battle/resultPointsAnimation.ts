@@ -3,9 +3,9 @@
 /** 0 → ステージクリア基本ポイントまでのカウントアップ時間（ms） */
 export const BASE_COUNT_MS = 850;
 /** 基本ポイント到達後、追加ボーナス行を表示するまでの間（ms） */
-export const BONUS_SHOW_DELAY_MS = 200;
+export const BONUS_SHOW_DELAY_MS = 800;
 /** 追加ボーナス行の表示後、上の数字へ加算を始めるまでの間（ms） */
-export const BONUS_ADD_DELAY_MS = 250;
+export const BONUS_ADD_DELAY_MS = 800;
 /** 追加ボーナスを上の数字へ加算するアニメーション時間（ms） */
 export const BONUS_COUNT_MS = 600;
 
