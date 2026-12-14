@@ -59,7 +59,8 @@ import { OnlineBattleRoom } from '@/components/battle/OnlineBattleRoom';
 import { SlashEffect } from '@/components/battle/SlashEffect';
 import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/enemyStageLayout';
 import { computeRevealSpace } from '@/components/battle/revealSpace';
-import { BattleBgm } from '@/components/HomeBgm';
+import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
+import { AnimatedEarnedPoints } from '@/components/battle/AnimatedEarnedPoints';
 
 /** 右の列の文字を小さくして収める画面（PC。スマホ横画面は元から小さい文字なので対象外。globals.css と同じ条件） */
 /** 残り時間がこの秒数を切ったらタイマー音を鳴らす */
@@ -1017,7 +1018,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const victory = outcome === 'victory';
   const rank = computeRank(victory, accuracy);
   const earnedPt = computeEarnedPoints(victory, correctCount, maxCombo);
-  const comboPt = maxCombo * COMBO_BONUS_PER;
+  const comboPt = victory ? maxCombo * COMBO_BONUS_PER : 0;
+  const basePt = Math.max(0, earnedPt - comboPt);
 
   useEffect(() => {
     if (phase === 'result' && !outcomeSavedRef.current) {
@@ -1044,6 +1046,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         data-hide-navbar="true"
         className="relative flex min-h-screen items-center overflow-hidden px-4 py-3 sm:py-4"
       >
+        <ResultBgm enabled={soundEnabled} />
         <Image
           src={resultAssets.bgDungeon}
           alt=""
@@ -1099,12 +1102,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   <div className="text-xs font-bold text-amber-200/80">
                     獲得 単位Pt
                   </div>
-                  <div className="mt-1 text-2xl font-black text-emerald-400">
-                    +{earnedPt} Pt
-                  </div>
-                  <div className="mt-1 text-xs font-bold text-amber-200/80">
-                    追加ボーナス：最大コンボ {maxCombo} × {COMBO_BONUS_PER}pt = +{comboPt}pt
-                  </div>
+                  <AnimatedEarnedPoints
+                    basePt={basePt}
+                    maxCombo={maxCombo}
+                    bonusPt={comboPt}
+                  />
                 </div>
                 <div className="flex items-center gap-3 rounded-xl border-2 border-[#a88240] bg-[#241409] p-3.5">
                   <Image

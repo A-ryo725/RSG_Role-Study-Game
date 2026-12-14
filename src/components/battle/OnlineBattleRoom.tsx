@@ -12,11 +12,12 @@ import { buildRaidRosterFromSeed } from '@/data/mockData';
 import { resolveMobForFloor } from '@/lib/battle/enemyRoster';
 import { getBossAssetUrls } from '@/lib/bossAssets';
 import { resolveAvatarImage } from '@/lib/avatar';
-import { computeAccuracy, computeRank } from '@/lib/battle/result';
+import { COMBO_BONUS_PER, computeAccuracy, computeRank } from '@/lib/battle/result';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
 import { playSfx, preloadBattleSfx } from '@/lib/sound';
-import { BattleBgm } from '@/components/HomeBgm';
+import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
 import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CRUMBLE_AT_MS } from '@/components/three/defeatTiming';
+import { AnimatedEarnedPoints } from './AnimatedEarnedPoints';
 import { PlayerCard } from './PlayerCard';
 import { DelayedHpBar } from './DelayedHpBar';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
@@ -158,12 +159,25 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   if (showResult && battle.outcome) {
     const own = battle.players[uid];
     const accuracy = computeAccuracy(own?.correctCount ?? 0, battle.askedCount);
+    const totalPt = own?.earnedPoints ?? 0;
+    const maxCombo = own?.maxCombo ?? 0;
+    const bonusPt = battle.outcome === 'victory' ? maxCombo * COMBO_BONUS_PER : 0;
+    const basePt = Math.max(0, totalPt - bonusPt);
     return <main className="mx-auto max-w-3xl space-y-5 p-5" aria-label="オンラインリザルト">
+      <ResultBgm enabled={soundEnabled} />
       <section className="rpg-wood-panel space-y-5 p-6 text-amber-50">
         <h1 className="text-3xl font-black">{battle.outcome === 'victory' ? 'ステージクリア！' : '再挑戦しよう'}</h1>
         <p>{room.lectureTitle} · ランク {computeRank(battle.outcome === 'victory', accuracy)} · 正答率 {accuracy}%</p>
-        <p className="text-xl font-bold">今回のオンライン報酬 +{own?.earnedPoints ?? 0}Pt</p>
-        <p>最大連続正解 {own?.maxCombo ?? 0}回 · コンボ追加報酬 {battle.outcome === 'victory' ? (own?.maxCombo ?? 0) * 10 : 0}Pt</p>
+        <div>
+          <p className="text-xs font-bold text-amber-200/80">今回のオンライン獲得 単位Pt</p>
+          <AnimatedEarnedPoints
+            basePt={basePt}
+            maxCombo={maxCombo}
+            bonusPt={bonusPt}
+            valueClassName="mt-1 text-2xl font-black text-emerald-400"
+            bonusClassName="mt-1 text-sm font-bold text-amber-200/85"
+          />
+        </div>
         <p>オンライン獲得Ptへ反映済みです。</p>
         <ul className="space-y-2" aria-label="チーム成績">{members.map(member => <li key={member.uid}>
           {member.nickname} · 正解 {battle.players[member.uid]?.correctCount ?? 0}問 · 最大コンボ {battle.players[member.uid]?.maxCombo ?? 0}

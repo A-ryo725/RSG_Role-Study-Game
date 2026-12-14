@@ -1,5 +1,24 @@
 # 変更履歴
 
+## 2026-12-14 リザルト画面：結果発表BGMの追加と獲得単位Ptの2段階カウントアップ演出（newbattle ブランチ）
+
+### 変更したファイル
+- `public/audio/bgm-result.mp3`（新規）：
+  - 結果発表（リザルト）画面用の BGM ファイルを追加
+- `src/components/HomeBgm.tsx`：
+  - `RESULT_TRACK`（`/audio/bgm-result.mp3`）と `ResultBgm` コンポーネントを追加
+- `src/components/battle/resultPointsAnimation.ts`（新規）・`src/components/battle/resultPointsAnimation.test.ts`（新規）：
+  - 獲得ポイントの2段階カウントアップ演出（0 → 基本ポイント → 追加ボーナス行の表示 → 上の数字へ加算）を計算する純粋関数 `samplePointsAnimation` とユニットテスト5件を追加
+- `src/components/battle/AnimatedEarnedPoints.tsx`（新規）：
+  - 獲得単位ポイントのカウントアップと追加ボーナス加算を表示するUIコンポーネントを追加（`prefers-reduced-motion` 対応）
+- `src/app/room/[roomId]/page.tsx`・`src/components/battle/OnlineBattleRoom.tsx`：
+  - リザルト画面に `<ResultBgm enabled={soundEnabled} />` を配置
+  - 獲得単位Ptの表示を `<AnimatedEarnedPoints>` に差し替え、基本ポイント → 最大コンボ追加ボーナスの順でアニメーション加算するように変更
+
+### 確認したこと
+- `npm test`（111件すべて成功）
+- `npx tsc --noEmit`（型エラーなし）
+
 ## 2026-12-14 バトル：ボス撃破の発光時にBGMを停止・崩壊時に効果音を再生（newbattle ブランチ）
 
 ### 変更したファイル

@@ -28,6 +28,10 @@ const RANCH_TRACK: BgmTrack = {
 const BATTLE_TRACK: BgmTrack = {
   sources: ['/audio/bgm-battle-quiz.ogg', '/audio/bgm-battle-quiz.m4a'],
 };
+// リザルト（結果発表）画面の BGM
+const RESULT_TRACK: BgmTrack = {
+  sources: ['/audio/bgm-result.mp3'],
+};
 // 設定の「BGMの大きさ」100 のときの音量（0〜1）。既定の 50 で 0.25 になる
 export const HOME_BGM_MAX_GAIN = 0.5;
 // 鳴らし始め・止めるときのフェード時間
@@ -68,6 +72,11 @@ export function BattleBgm({ enabled, quiet = false }: { enabled: boolean; quiet?
       volumeScale={quiet ? BATTLE_BGM_REVEAL_SCALE : 1}
     />
   );
+}
+
+/** リザルト（結果発表）画面の BGM */
+export function ResultBgm({ enabled }: { enabled: boolean }) {
+  return <LoopBgm track={RESULT_TRACK} enabled={enabled} />;
 }
 
 /**
