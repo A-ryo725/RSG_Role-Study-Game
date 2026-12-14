@@ -250,6 +250,288 @@ function StageProp({
   );
 }
 
+/** 奥の壁の位置（床の奥の端） */
+const BACK_WALL_Z = -5;
+/** 床・壁の横幅（横長の画面でも端が映らない広さ） */
+const STAGE_WIDTH = 30;
+
+/** 決まった並びの乱数（描くたびに模様が変わらないように） */
+function seededRandom(seed: number) {
+  let x = seed;
+  return () => {
+    x = (x * 16807) % 2147483647;
+    return (x - 1) / 2147483646;
+  };
+}
+
+/** 石レンガの壁のテクスチャ（目地の色とレンガの色から作る） */
+function useBrickTexture(mortar: string, brick: string) {
+  const texture = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const rand = seededRandom(7);
+      ctx.fillStyle = mortar;
+      ctx.fillRect(0, 0, size, size);
+      const rows = 8;
+      const cols = 4;
+      const bh = size / rows;
+      const bw = size / cols;
+      const gap = 4;
+      for (let r = 0; r < rows; r++) {
+        const offset = r % 2 === 0 ? 0 : bw / 2;
+        for (let c = -1; c < cols; c++) {
+          const x = c * bw + offset;
+          ctx.fillStyle = brick;
+          ctx.fillRect(x + gap / 2, r * bh + gap / 2, bw - gap, bh - gap);
+          // レンガごとに明るさを少し変える
+          const shade = rand();
+          ctx.fillStyle = shade < 0.5 ? `rgba(0,0,0,${0.35 * (0.5 - shade)})` : `rgba(255,255,255,${0.12 * (shade - 0.5)})`;
+          ctx.fillRect(x + gap / 2, r * bh + gap / 2, bw - gap, bh - gap);
+          // 上の縁のハイライト
+          ctx.fillStyle = 'rgba(255,255,255,0.06)';
+          ctx.fillRect(x + gap / 2, r * bh + gap / 2, bw - gap, 3);
+          // ひび・欠け
+          if (rand() < 0.25) {
+            ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            const sx = x + gap + rand() * (bw - gap * 2);
+            ctx.moveTo(sx, r * bh + gap);
+            ctx.lineTo(sx + (rand() - 0.5) * 14, r * bh + bh * 0.5);
+            ctx.lineTo(sx + (rand() - 0.5) * 18, r * bh + bh - gap);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.repeat.set(STAGE_WIDTH / 4, 10 / 4);
+    return tex;
+  }, [mortar, brick]);
+
+  useEffect(() => {
+    return () => {
+      texture?.dispose();
+    };
+  }, [texture]);
+
+  return texture;
+}
+
+/** 中心が明るく外へ消えるぼかし円のテクスチャ（後光・窓の光に使う） */
+function useGlowTexture() {
+  const texture = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+    }
+    return new THREE.CanvasTexture(canvas);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      texture?.dispose();
+    };
+  }, [texture]);
+
+  return texture;
+}
+
+/** 壁の窓（アーチ形の穴から光がもれる）。光は少しゆらめく */
+function GlowingWindow({
+  position,
+  color,
+  glowTexture,
+  phase,
+}: {
+  position: [number, number, number];
+  color: string;
+  glowTexture: THREE.Texture | null;
+  phase: number;
+}) {
+  const glowRef = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame((state) => {
+    if (glowRef.current) {
+      glowRef.current.opacity = 0.32 + Math.sin(state.clock.elapsedTime * 2.2 + phase) * 0.08;
+    }
+  });
+  return (
+    <group position={position}>
+      {/* 窓の枠（暗い縁） */}
+      <mesh position={[0, 0, 0.01]}>
+        <planeGeometry args={[1.1, 1.9]} />
+        <meshBasicMaterial color="#05060a" />
+      </mesh>
+      <mesh position={[0, 0.95, 0.01]}>
+        <circleGeometry args={[0.55, 20, 0, Math.PI]} />
+        <meshBasicMaterial color="#05060a" />
+      </mesh>
+      {/* 窓の奥の光 */}
+      <mesh position={[0, -0.05, 0.02]}>
+        <planeGeometry args={[0.8, 1.7]} />
+        <meshBasicMaterial color={color} transparent opacity={0.55} />
+      </mesh>
+      <mesh position={[0, 0.8, 0.02]}>
+        <circleGeometry args={[0.4, 20, 0, Math.PI]} />
+        <meshBasicMaterial color={color} transparent opacity={0.55} />
+      </mesh>
+      {/* 縦の格子 */}
+      {[-0.2, 0, 0.2].map((x) => (
+        <mesh key={x} position={[x, 0.2, 0.03]}>
+          <planeGeometry args={[0.06, 2.0]} />
+          <meshBasicMaterial color="#05060a" />
+        </mesh>
+      ))}
+      {/* まわりにもれる光 */}
+      {glowTexture && (
+        <mesh position={[0, 0.3, 0.05]}>
+          <planeGeometry args={[3.2, 3.6]} />
+          <meshBasicMaterial
+            ref={glowRef}
+            map={glowTexture}
+            color={color}
+            transparent
+            opacity={0.32}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            fog={false}
+          />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+/** 空中をゆっくり昇る光の粒（火の粉・魔力のちり） */
+function FloatingMotes({ color, count = 70 }: { color: string; count?: number }) {
+  const pointsRef = useRef<THREE.Points>(null);
+  const { geometry, seeds } = useMemo(() => {
+    const rand = seededRandom(42);
+    const positions = new Float32Array(count * 3);
+    const s = Array.from({ length: count }).map(() => ({
+      x: (rand() - 0.5) * 16,
+      z: BACK_WALL_Z + 0.5 + rand() * 6.5,
+      speed: 0.15 + rand() * 0.35,
+      sway: rand() * Math.PI * 2,
+      offset: rand() * 6,
+    }));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    return { geometry: geo, seeds: s };
+  }, [count]);
+
+  useEffect(() => {
+    return () => geometry.dispose();
+  }, [geometry]);
+
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    const attr = geometry.getAttribute('position') as THREE.BufferAttribute;
+    seeds.forEach((m, i) => {
+      const y = ((t * m.speed + m.offset) % 6) + 0.1;
+      attr.setXYZ(i, m.x + Math.sin(t * 0.6 + m.sway) * 0.35, y, m.z);
+    });
+    attr.needsUpdate = true;
+  });
+
+  return (
+    <points ref={pointsRef} geometry={geometry} frustumCulled={false}>
+      <pointsMaterial
+        color={color}
+        size={0.07}
+        sizeAttenuation
+        transparent
+        opacity={0.85}
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </points>
+  );
+}
+
+/**
+ * 柱・背景物のさらに奥：石レンガの壁、背景物の後ろの後光、光のもれる窓、漂う光の粒。
+ * 色はボスのテーマに合わせる。
+ */
+function StageBackdrop({ theme }: { theme: StageTheme }) {
+  const [mortar, brick] = theme.wallColors;
+  const brickTexture = useBrickTexture(mortar, brick);
+  const glowTexture = useGlowTexture();
+  const haloRef = useRef<THREE.MeshBasicMaterial>(null);
+
+  useFrame((state) => {
+    if (haloRef.current) {
+      haloRef.current.opacity = 0.38 + Math.sin(state.clock.elapsedTime * 1.3) * 0.07;
+    }
+  });
+
+  return (
+    <group>
+      {/* 奥の壁 */}
+      <mesh position={[0, 5, BACK_WALL_Z]}>
+        <planeGeometry args={[STAGE_WIDTH, 10]} />
+        <meshStandardMaterial
+          map={brickTexture ?? undefined}
+          color={brickTexture ? '#ffffff' : brick}
+          roughness={0.95}
+        />
+      </mesh>
+      {/* 壁の根元の暗がり（床とのつなぎ目をなじませる） */}
+      <mesh position={[0, 0.6, BACK_WALL_Z + 0.02]}>
+        <planeGeometry args={[STAGE_WIDTH, 1.2]} />
+        <meshBasicMaterial color="#000000" transparent opacity={0.45} depthWrite={false} />
+      </mesh>
+
+      {/* 背景物の後ろの後光 */}
+      {glowTexture && (
+        <mesh position={[0, 2.4, BACK_WALL_Z + 0.1]}>
+          <planeGeometry args={[9, 7]} />
+          <meshBasicMaterial
+            ref={haloRef}
+            map={glowTexture}
+            color={theme.lightColor}
+            transparent
+            opacity={0.38}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            fog={false}
+          />
+        </mesh>
+      )}
+
+      {/* 左右の窓 */}
+      {[-6.2, 6.2, -10.5, 10.5].map((x, idx) => (
+        <GlowingWindow
+          key={x}
+          position={[x, 3.1, BACK_WALL_Z + 0.03]}
+          color={theme.lightColor}
+          glowTexture={glowTexture}
+          phase={idx * 1.9}
+        />
+      ))}
+
+      <FloatingMotes color={theme.lightColor} />
+    </group>
+  );
+}
+
 /**
  * ボスのテーマのステージ：チェック柄の床・左右の柱・床の飾り・敵の後ろの背景物。
  * 柱が読み込めないときは石柱＋松明の簡易モデル、飾りと背景物は出さない。
@@ -276,7 +558,7 @@ function DungeonStage({ theme }: { theme: StageTheme }) {
     tex.wrapT = THREE.RepeatWrapping;
     tex.magFilter = THREE.NearestFilter;
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.repeat.set(6, 5);
+    tex.repeat.set(STAGE_WIDTH / 2, 5);
     return tex;
   }, [floorA, floorB]);
 
@@ -288,9 +570,10 @@ function DungeonStage({ theme }: { theme: StageTheme }) {
 
   return (
     <group>
+      <StageBackdrop theme={theme} />
       {/* 統合済み床プレート */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, 0, 0]}>
-        <planeGeometry args={[12, 10]} />
+        <planeGeometry args={[STAGE_WIDTH, 10]} />
         <meshStandardMaterial
           map={floorTexture ?? undefined}
           color={floorTexture ? '#ffffff' : floorA}

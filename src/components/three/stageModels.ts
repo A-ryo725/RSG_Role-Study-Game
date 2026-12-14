@@ -25,6 +25,8 @@ export interface StageTheme {
   fogColor: string;
   /** 柱の近くに置く点光源の色 */
   lightColor: string;
+  /** 奥の壁のレンガの色 [目地, レンガ] */
+  wallColors: [string, string];
 }
 
 const dir = '/models/stage';
@@ -41,6 +43,7 @@ export const STAGE_THEMES: Record<BossStyle, StageTheme> = {
     floorColors: ['#2a1814', '#36201a'],
     fogColor: '#170d0b',
     lightColor: '#fb923c',
+    wallColors: ['#120a08', '#3a211b'],
   },
   ghost: {
     pillar: { url: `${dir}/stage_ghost_pillar_web.glb`, height: 3.6, lift: 0 },
@@ -49,6 +52,7 @@ export const STAGE_THEMES: Record<BossStyle, StageTheme> = {
     floorColors: ['#1c1730', '#261f3f'],
     fogColor: '#110e1d',
     lightColor: '#c084fc',
+    wallColors: ['#0d0a17', '#2a2244'],
   },
   golem: {
     pillar: { url: `${dir}/stage_golem_pillar_web.glb`, height: 3.6, lift: 0 },
@@ -57,6 +61,7 @@ export const STAGE_THEMES: Record<BossStyle, StageTheme> = {
     floorColors: ['#1c2230', '#262e40'],
     fogColor: '#0f131c',
     lightColor: '#22d3ee',
+    wallColors: ['#0a0d14', '#283144'],
   },
   slime: {
     pillar: { url: `${dir}/stage_slime_pillar_web.glb`, height: 3.4, lift: 0 },
@@ -70,6 +75,7 @@ export const STAGE_THEMES: Record<BossStyle, StageTheme> = {
     floorColors: ['#13232b', '#1a3039'],
     fogColor: '#0b161c',
     lightColor: '#38bdf8',
+    wallColors: ['#071014', '#1b343d'],
   },
 };
 
