@@ -47,6 +47,11 @@ const ISLAND_POSITIONS: [number, number, number][] = [
 const PASTURE_MAX_RADIUS = 5.45;
 const PASTURE_MIN_Z = -2.25;
 
+// 牧場でのゆるキャラ表示倍率（他画面の CHIBI_MODELS には影響させず牧場のみ縮小）
+const RANCH_CHIBI_SCALE = 0.8;
+const NAMEPLATE_Y = 1.6;
+const SPEECH_BUBBLE_Y = 2.42;
+
 function clampToPasture(x: number, z: number): [number, number] {
   let cx = x;
   let cz = Math.max(PASTURE_MIN_Z, z);
@@ -239,7 +244,7 @@ function NameplateBillboard({
   if (!texture) return null;
 
   return (
-    <Billboard follow position={[0, 1.92, 0]}>
+    <Billboard follow position={[0, NAMEPLATE_Y, 0]}>
       <mesh
         onClick={(e) => {
           e.stopPropagation();
@@ -397,7 +402,7 @@ function SpeechBubbleBillboard({
   if (!texture) return null;
 
   return (
-    <Billboard follow position={[0, 2.74, 0]}>
+    <Billboard follow position={[0, SPEECH_BUBBLE_Y, 0]}>
       <mesh
         onClick={(e) => {
           e.stopPropagation();
@@ -717,14 +722,14 @@ function RanchMonsterActor({
     <group ref={actorRef} position={basePosition}>
       {/* 足元の地面影（持ち上げ中は小さく薄くなる） */}
       <mesh ref={shadowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <circleGeometry args={[0.56, 20]} />
+        <circleGeometry args={[0.56 * RANCH_CHIBI_SCALE, 20]} />
         <meshBasicMaterial color="#0b2914" transparent opacity={isGone ? 0.16 : 0.35} />
       </mesh>
 
       {/* 状態・選択リング */}
       {(selected || isRampage || isGone) && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
-          <ringGeometry args={[0.64, 0.82, 24]} />
+          <ringGeometry args={[0.64 * RANCH_CHIBI_SCALE, 0.82 * RANCH_CHIBI_SCALE, 24]} />
           <meshBasicMaterial
             color={
               isRampage ? '#ef4444' : isGone ? '#94a3b8' : '#facc15'
@@ -743,57 +748,59 @@ function RanchMonsterActor({
           onPointerOver={handlePointerOver}
           onPointerOut={handlePointerOut}
         >
-          <Suspense fallback={null}>
-            <ChibiModel3D style={monster.style} state={monster.state} />
-          </Suspense>
+          <group scale={RANCH_CHIBI_SCALE}>
+            <Suspense fallback={null}>
+              <ChibiModel3D style={monster.style} state={monster.state} />
+            </Suspense>
 
-          {/* 喜び：3D黄金星 */}
-          {isHappy && (
-            <group ref={starGroupRef} position={[0, 1.55, 0]}>
-              {[0, 1, 2, 3].map((idx) => {
-                const angle = (idx * Math.PI) / 2;
-                return (
-                  <mesh
-                    key={idx}
-                    position={[Math.cos(angle) * 0.72, 0, Math.sin(angle) * 0.72]}
-                  >
-                    <octahedronGeometry args={[0.13, 0]} />
-                    <meshStandardMaterial
-                      color="#fde047"
-                      emissive="#facc15"
-                      emissiveIntensity={0.65}
-                    />
-                  </mesh>
-                );
-              })}
-            </group>
-          )}
+            {/* 喜び：3D黄金星 */}
+            {isHappy && (
+              <group ref={starGroupRef} position={[0, 1.55, 0]}>
+                {[0, 1, 2, 3].map((idx) => {
+                  const angle = (idx * Math.PI) / 2;
+                  return (
+                    <mesh
+                      key={idx}
+                      position={[Math.cos(angle) * 0.72, 0, Math.sin(angle) * 0.72]}
+                    >
+                      <octahedronGeometry args={[0.13, 0]} />
+                      <meshStandardMaterial
+                        color="#fde047"
+                        emissive="#facc15"
+                        emissiveIntensity={0.65}
+                      />
+                    </mesh>
+                  );
+                })}
+              </group>
+            )}
 
-          {/* 暴走：3D炎パーティクル */}
-          {isRampage && (
-            <group ref={fireGroupRef} position={[0, 0.5, 0]}>
-              {[0, 1, 2, 3, 4].map((idx) => {
-                const angle = (idx * Math.PI * 2) / 5;
-                return (
-                  <mesh
-                    key={idx}
-                    position={[
-                      Math.cos(angle) * 0.74,
-                      (idx % 2) * 0.26,
-                      Math.sin(angle) * 0.74,
-                    ]}
-                  >
-                    <coneGeometry args={[0.14, 0.38, 5]} />
-                    <meshStandardMaterial
-                      color={idx % 2 === 0 ? '#ef4444' : '#f97316'}
-                      emissive="#ef4444"
-                      emissiveIntensity={0.75}
-                    />
-                  </mesh>
-                );
-              })}
-            </group>
-          )}
+            {/* 暴走：3D炎パーティクル */}
+            {isRampage && (
+              <group ref={fireGroupRef} position={[0, 0.5, 0]}>
+                {[0, 1, 2, 3, 4].map((idx) => {
+                  const angle = (idx * Math.PI * 2) / 5;
+                  return (
+                    <mesh
+                      key={idx}
+                      position={[
+                        Math.cos(angle) * 0.74,
+                        (idx % 2) * 0.26,
+                        Math.sin(angle) * 0.74,
+                      ]}
+                    >
+                      <coneGeometry args={[0.14, 0.38, 5]} />
+                      <meshStandardMaterial
+                        color={idx % 2 === 0 ? '#ef4444' : '#f97316'}
+                        emissive="#ef4444"
+                        emissiveIntensity={0.75}
+                      />
+                    </mesh>
+                  );
+                })}
+              </group>
+            )}
+          </group>
         </group>
 
         {/* 頭上ラベル木札（軽量 3D ビルボード） */}

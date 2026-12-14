@@ -1,5 +1,18 @@
 # 変更履歴
 
+## 2026-12-14 ボス牧場：ゆるキャラの表示サイズを少し縮小（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/three/RanchDioramaScene.tsx`：
+  - 牧場専用の表示倍率定数 `RANCH_CHIBI_SCALE = 0.8`、頭上木札高さ `NAMEPLATE_Y = 1.6`、吹き出し高さ `SPEECH_BUBBLE_Y = 2.42` を追加（バトル・図鑑の `CHIBI_MODELS` には影響させない）
+  - ゆるキャラ本体（3Dモデル・2Dフォールバック）および喜び星・暴走炎パーティクルを `scale={RANCH_CHIBI_SCALE}` で縮小
+  - 足元の影・状態／選択リングの半径も `RANCH_CHIBI_SCALE` 倍に調整
+  - 頭上の名前木札（`1.92` → `1.6`）と重要ワード吹き出し（`2.74` → `2.42`）の高さを縮小後のキャラに合わせて調整
+
+### 確認したこと
+- `node --test src/components/three/ranchPreload.test.ts src/components/three/bossModels.test.ts`（6件すべて成功）
+- `git diff` で差分・JSX構文を確認（この環境は `node_modules` 未インストールのため `tsc` / `next build` 未実行）
+
 ## 2026-12-14 レイド出撃準備：詳細設定の枠を戻し「変更する」ボタンの枠を削除（newbattle ブランチ）
 
 ### 変更したファイル
