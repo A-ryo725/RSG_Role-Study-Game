@@ -1,5 +1,33 @@
 # 変更履歴
 
+## 2026-12-14 ボス牧場：UI・機能を変えずに表示・起動速度を高速化（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/three/ranchPreload.ts`（新規）・`src/components/three/ranchPreload.test.ts`（新規）：
+  - `three` を直接 import しない軽量先読みヘルパー `preloadRanchSceneModule` / `preloadRanchAssets` / `getUniqueRanchModelUrls` を追加（`prop_floating_island_web.glb` などの重複 URL を除外）
+  - `<link rel="preload" as="fetch">` と `RanchDioramaScene` チャンク動的読み込みを並行実行し、ウォーターフォールを解消
+- `src/app/page.tsx`：
+  - ホーム画面描画後のアイドル時間に `RanchDioramaScene` の JS チャンクを先読み
+  - 「ボス牧場」看板・緊急クエストバナー・科目別記憶定着度リストの各 `/ranch` リンクへホバー／フォーカス／タッチした時点で `.glb` モデル群も先読み開始
+- `src/app/ranch/page.tsx`：
+  - `/ranch` マウント直後に `preloadRanchAssets()` を開始（オンライン牧場の Firestore 応答待ち中も並行読み込み）
+  - `RanchDioramaScene` に渡す `handleSelectMonster` / `handleNextSpeech` を `useCallback` で安定化し、UI 状態更新時の不要な 3D シーン再描画を防止
+- `src/components/three/GlbModel.tsx`：
+  - `gltf.scene` ごとの `Box3().setFromObject()` 結果を `WeakMap` でキャッシュ（木 6 本・浮島 4 個などの重複頂点走査を削減）
+  - 静的モデル向けに `cloneMaterials?: boolean`（既定 `true`）を追加し、色・透明度を変えない置物でマテリアル複製とシェーダー再コンパイルを省略
+- `src/components/three/RanchDioramaScene.tsx`・`src/components/three/RanchPondWaterfall.tsx`：
+  - `preloadRanchGlbs()` を export し、`useGLTF.preload` で重複なく先読み
+  - 通常は使われないフォールバック用岩盤ジオメトリ `buildRockGeometry()` の生成を `FallbackIslandRock` に分離して遅延化
+  - 地面・芝の縁・草むら・滝のコード生成ジオメトリをモジュールレベルでキャッシュし、再訪問・タブ切替時の再計算を 0ms 化
+  - `groundColor` / `GrassTufts` / `ChibiModel3D` のループ・毎フレーム内での不要なオブジェクト生成と全ノード走査を削減
+  - 静的3Dコンポーネント（`DriftingClouds`・`FloatingSkyParticles`・`FloatingIslandEnvironment`・`PondAndWaterfall`）を `React.memo` 化し、静的置物に `cloneMaterials={false}` を適用
+- `next.config.ts`：
+  - `/models/:path*` と `/audio/:path*` に `Cache-Control: public, max-age=86400, stale-while-revalidate=604800` を追加し、2回目以降の読み込みをブラウザキャッシュから即時化
+
+### 確認したこと
+- `node --test src/components/three/ranchPreload.test.ts src/components/three/bossModels.test.ts src/components/three/stageModels.test.ts`（9件すべて成功）
+- `git diff` で差分・構文・未使用 import がないこと、UI・機能に変更がないことを確認（この環境は `node_modules` 未インストールのため `tsc` / `next build` 未実行）
+
 ## 2026-12-14 PDF・PPTXの文字化け対策（検知・視覚解析フォールバック・案内表示）（newbattle ブランチ）
 
 ### 変更したファイル

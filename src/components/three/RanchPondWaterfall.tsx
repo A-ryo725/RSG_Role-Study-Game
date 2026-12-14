@@ -409,9 +409,17 @@ function ProceduralPondRim() {
 // ---------------------------------------------------------------
 const DROPLET_COUNT = 30;
 
-export function PondAndWaterfall() {
+let cachedFallGeometry: { geo: THREE.BufferGeometry; length: number } | null = null;
+function getCachedFallGeometry() {
+  if (!cachedFallGeometry) {
+    cachedFallGeometry = buildFallGeometry();
+  }
+  return cachedFallGeometry;
+}
+
+export const PondAndWaterfall = React.memo(function PondAndWaterfall() {
   const time = useMemo(() => ({ value: 0 }), []);
-  const fall = useMemo(() => buildFallGeometry(), []);
+  const fall = useMemo(() => getCachedFallGeometry(), []);
 
   const pondMaterial = useMemo(
     () =>
@@ -576,7 +584,7 @@ export function PondAndWaterfall() {
 
       {/* ===== 池の器（縁の石・小川の溝）。読み込めないときは丸い石を並べる ===== */}
       <group position={[POND_BASIN_X, POND_BASIN_Y, 0]}>
-        <FittedGlb spec={RANCH_MODELS.pondBasin} fallback={<ProceduralPondRim />} />
+        <FittedGlb spec={RANCH_MODELS.pondBasin} cloneMaterials={false} fallback={<ProceduralPondRim />} />
       </group>
 
       {/* ===== 小川 ===== */}
@@ -586,7 +594,7 @@ export function PondAndWaterfall() {
 
       {/* ===== 滝が流れる崖（.glb）。読み込めないときは出さない ===== */}
       <group position={[CLIFF_X, CLIFF_BASE_Y, 0]}>
-        <FittedGlb spec={RANCH_MODELS.waterfallCliff} />
+        <FittedGlb spec={RANCH_MODELS.waterfallCliff} cloneMaterials={false} />
       </group>
 
       {/* ===== 滝つぼ（岩の輪＋水面） ===== */}
@@ -596,7 +604,7 @@ export function PondAndWaterfall() {
         </mesh>
         {/* 岩の輪（内側の石の上端が水面より少し上に来る高さ） */}
         <group position={[0, -0.24, 0]}>
-          <FittedGlb spec={RANCH_MODELS.plungeRocks} />
+          <FittedGlb spec={RANCH_MODELS.plungeRocks} cloneMaterials={false} />
         </group>
       </group>
 
@@ -609,7 +617,7 @@ export function PondAndWaterfall() {
           0,
         ]}
       >
-        <FittedGlb spec={RANCH_MODELS.plungeBase} castShadow={false} />
+        <FittedGlb spec={RANCH_MODELS.plungeBase} castShadow={false} cloneMaterials={false} />
       </group>
 
       {/* ===== 滝（段々に落ちる水） ===== */}
@@ -652,4 +660,4 @@ export function PondAndWaterfall() {
       </instancedMesh>
     </group>
   );
-}
+});

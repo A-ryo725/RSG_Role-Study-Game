@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber';
-import { Billboard, OrbitControls, useTexture } from '@react-three/drei';
+import { Billboard, OrbitControls, useGLTF, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getBossAssetUrls } from '@/lib/bossAssets';
@@ -12,6 +12,28 @@ import { PondAndWaterfall, POND_BASIN_RADIUS, POND_CENTER_LOCAL_X, WATERFALL_ANG
 import { RANCH_MODELS, WINDMILL_HUB } from './ranchModels';
 import type { GlbModelSpec } from './bossModels';
 import { BossStyle, RanchMonster, RanchMotion, RanchWordItem } from '@/types';
+
+const preloadedGlbUrls = new Set<string>();
+
+/** 指定された牧場用 .glb を重複なく drei の GLTF キャッシュへ先読みする */
+export function preloadRanchGlbs(urls?: readonly string[]): void {
+  const targets =
+    urls && urls.length > 0
+      ? urls
+      : Array.from(
+          new Set([
+            ...Object.values(RANCH_MODELS).map((spec) => spec.url),
+            ...Object.values(CHIBI_MODELS)
+              .filter((spec): spec is GlbModelSpec => Boolean(spec))
+              .map((spec) => spec.url),
+          ])
+        );
+  for (const url of targets) {
+    if (preloadedGlbUrls.has(url)) continue;
+    preloadedGlbUrls.add(url);
+    useGLTF.preload(url);
+  }
+}
 
 const ISLAND_POSITIONS: [number, number, number][] = [
   [-2.95, 0.25, 1.55],
@@ -82,28 +104,28 @@ function ChibiSpritePlane({
 }
 
 const RAMPAGE_TINT = new THREE.Color('#ff9a9a');
+const _chibiWorldPos = new THREE.Vector3();
 
 // ゆるキャラの 3D モデル（public/models/chibi_*.glb）。カメラの方へ体を向ける
 function ChibiModel3D({ style, state }: { style: BossStyle; state: RanchMotion }) {
   const groupRef = useRef<THREE.Group>(null);
-  const appliedRef = useRef<string>('');
+  const appliedStateRef = useRef<RanchMotion | null>(null);
+  const appliedChildRef = useRef<THREE.Object3D | null>(null);
   const spec = CHIBI_MODELS[style];
 
   useFrame(({ camera }) => {
     const g = groupRef.current;
     if (!g) return;
     // 横回転だけでカメラの方を向く（モデルの顔は +Z）
-    const world = g.getWorldPosition(new THREE.Vector3());
+    const world = g.getWorldPosition(_chibiWorldPos);
     g.rotation.y = Math.atan2(camera.position.x - world.x, camera.position.z - world.z);
 
-    // 状態に合わせた色・透明度（モデルの読み込み後にも反映されるよう毎フレーム確認）
-    let meshCount = 0;
-    g.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) meshCount += 1;
-    });
-    const key = `${state}:${meshCount}`;
-    if (appliedRef.current === key) return;
-    appliedRef.current = key;
+    // 状態に合わせた色・透明度（モデルの読み込み完了時・状態変化時だけ適用し、毎フレームの traverse を避ける）
+    const firstChild = g.children[0] ?? null;
+    if (!firstChild) return;
+    if (appliedStateRef.current === state && appliedChildRef.current === firstChild) return;
+    appliedStateRef.current = state;
+    appliedChildRef.current = firstChild;
     const isGone = state === 'gone';
     const isRampage = state === 'rampage';
     g.traverse((obj) => {
@@ -795,7 +817,7 @@ function RanchMonsterActor({
   );
 }
 
-function DriftingClouds() {
+const DriftingClouds = React.memo(function DriftingClouds() {
   const cloudGroupRef = useRef<THREE.Group>(null);
 
   useFrame((state) => {
@@ -838,10 +860,10 @@ function DriftingClouds() {
       ))}
     </group>
   );
-}
+});
 
 // 草原を舞う光の粒＆蝶々のようなふんわりパーティクル
-function FloatingSkyParticles() {
+const FloatingSkyParticles = React.memo(function FloatingSkyParticles() {
   const particleRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   const particles = useMemo(
@@ -890,7 +912,7 @@ function FloatingSkyParticles() {
       ))}
     </group>
   );
-}
+});
 
 // ゆっくり羽根が回転する木製の風車（ウィンドミル）
 // 牧場の小物（.glb）を置く。読み込めないときは fallback（図形の簡易モデル）を同じ位置に出す
@@ -907,7 +929,7 @@ function RanchProp({
 }) {
   return (
     <group position={position} rotation={rotation}>
-      <FittedGlb spec={model} fallback={fallback} />
+      <FittedGlb spec={model} cloneMaterials={false} fallback={fallback} />
     </group>
   );
 }
@@ -924,13 +946,13 @@ function WoodenWindmill({ position }: { position: [number, number, number] }) {
 
   return (
     <group position={position} rotation={[0, 0.28, 0]}>
-      <FittedGlb spec={tower} fallback={<ProceduralWindmill />} />
+      <FittedGlb spec={tower} cloneMaterials={false} fallback={<ProceduralWindmill />} />
       <group
         ref={bladesRef}
         position={[0, WINDMILL_HUB.y * tower.height, WINDMILL_HUB.z * tower.height + 0.02]}
       >
         <group rotation={[Math.PI / 2, 0, 0]}>
-          <FittedGlb spec={RANCH_MODELS.windmillBlades} />
+          <FittedGlb spec={RANCH_MODELS.windmillBlades} cloneMaterials={false} />
         </group>
       </group>
     </group>
@@ -1276,7 +1298,7 @@ function RedRanchBarnAndSilo() {
   return (
     <group position={[0.42, 0.58, -3.72]}>
       {/* ================= 牧場納屋（バーン）本体 ================= */}
-      <FittedGlb spec={RANCH_MODELS.barn} fallback={<group>
+      <FittedGlb spec={RANCH_MODELS.barn} cloneMaterials={false} fallback={<group>
         {/* 石の基礎台座 */}
         <mesh receiveShadow position={[0, 0.1, 0]}>
           <boxGeometry args={[2.46, 0.2, 1.94]} />
@@ -1478,7 +1500,7 @@ function RedRanchBarnAndSilo() {
 
       {/* ================= 隣接する牧場サイロ（穀物貯蔵庫） ================= */}
       <group position={[2.2, 0, -0.12]}>
-        <FittedGlb spec={RANCH_MODELS.silo} fallback={<group position={[-0.38, 0, 0]}>
+        <FittedGlb spec={RANCH_MODELS.silo} cloneMaterials={false} fallback={<group position={[-0.38, 0, 0]}>
         {/* 石造りの基礎 */}
         <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
           <cylinderGeometry args={[0.72, 0.78, 0.28, 16]} />
@@ -1640,6 +1662,8 @@ const GRASS_COLORS = {
   dirtDeep: new THREE.Color('#bf9456'),
 };
 
+const _dirtScratch = new THREE.Color();
+
 function groundColor(x: number, z: number, out: THREE.Color) {
   const r = Math.hypot(x, z);
   out.copy(GRASS_COLORS.mid).lerp(GRASS_COLORS.light, smoothstep(0.32, 0.72, fbm(x * 0.32, z * 0.32)));
@@ -1658,8 +1682,8 @@ function groundColor(x: number, z: number, out: THREE.Color) {
   const d = distanceToPath(x, z);
   const pathMask = 1 - smoothstep(edge - 0.12, edge + 0.08, d);
   if (pathMask > 0) {
-    const dirt = GRASS_COLORS.dirt.clone().lerp(GRASS_COLORS.dirtDeep, fbm(x * 2.2, z * 2.2) * 0.7);
-    out.lerp(dirt, pathMask);
+    _dirtScratch.copy(GRASS_COLORS.dirt).lerp(GRASS_COLORS.dirtDeep, fbm(x * 2.2, z * 2.2) * 0.7);
+    out.lerp(_dirtScratch, pathMask);
   }
   // 納屋の大扉前の土間
   const apron = 1 - smoothstep(0.75, 1.0, Math.hypot((x - 0.42) / 1.5, (z + 2.55) / 0.55));
@@ -1871,25 +1895,39 @@ function buildGrassTuftGeometry() {
   return merged;
 }
 
+let cachedGrassTuftGeometry: THREE.BufferGeometry | null = null;
+function getCachedGrassTuftGeometry() {
+  if (!cachedGrassTuftGeometry) {
+    cachedGrassTuftGeometry = buildGrassTuftGeometry();
+  }
+  return cachedGrassTuftGeometry;
+}
+
+type GrassTuftItem = { x: number; z: number; s: number; rot: number; shade: number };
+let cachedGrassTufts: GrassTuftItem[] | null = null;
+function getCachedGrassTufts(): GrassTuftItem[] {
+  if (cachedGrassTufts) return cachedGrassTufts;
+  const rand = mulberry32(21);
+  const list: GrassTuftItem[] = [];
+  let guard = 0;
+  while (list.length < 360 && guard++ < 6000) {
+    const a = rand() * Math.PI * 2;
+    const r = Math.sqrt(rand()) * 6.45;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (isTuftBlocked(x, z)) continue;
+    // まだら状に密集させる（ノイズの濃い所に多め）
+    if (fbm(x * 0.7 + 3, z * 0.7 - 2) < 0.38 + rand() * 0.22) continue;
+    list.push({ x, z, s: 0.75 + rand() * 0.65, rot: rand() * Math.PI * 2, shade: rand() });
+  }
+  cachedGrassTufts = list;
+  return list;
+}
+
 function GrassTufts() {
   const meshRef = useRef<THREE.InstancedMesh>(null);
-  const geometry = useMemo(() => buildGrassTuftGeometry(), []);
-  const tufts = useMemo(() => {
-    const rand = mulberry32(21);
-    const list: { x: number; z: number; s: number; rot: number; shade: number }[] = [];
-    let guard = 0;
-    while (list.length < 360 && guard++ < 6000) {
-      const a = rand() * Math.PI * 2;
-      const r = Math.sqrt(rand()) * 6.45;
-      const x = Math.cos(a) * r;
-      const z = Math.sin(a) * r;
-      if (isTuftBlocked(x, z)) continue;
-      // まだら状に密集させる（ノイズの濃い所に多め）
-      if (fbm(x * 0.7 + 3, z * 0.7 - 2) < 0.38 + rand() * 0.22) continue;
-      list.push({ x, z, s: 0.75 + rand() * 0.65, rot: rand() * Math.PI * 2, shade: rand() });
-    }
-    return list;
-  }, []);
+  const geometry = useMemo(() => getCachedGrassTuftGeometry(), []);
+  const tufts = useMemo(() => getCachedGrassTufts(), []);
 
   useEffect(() => {
     const mesh = meshRef.current;
@@ -1897,12 +1935,16 @@ function GrassTufts() {
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
+    const pos = new THREE.Vector3();
+    const scale = new THREE.Vector3();
     const c = new THREE.Color();
     const dark = new THREE.Color('#23803a');
     const light = new THREE.Color('#6cc944');
     tufts.forEach((t, i) => {
       q.setFromAxisAngle(up, t.rot);
-      m.compose(new THREE.Vector3(t.x, terrainHeight(t.x, t.z) - 0.01, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      pos.set(t.x, terrainHeight(t.x, t.z) - 0.01, t.z);
+      scale.set(t.s, t.s, t.s);
+      m.compose(pos, q, scale);
       mesh.setMatrixAt(i, m);
       groundColor(t.x, t.z, c).lerp(t.shade > 0.5 ? light : dark, 0.45);
       mesh.setColorAt(i, c);
@@ -1911,8 +1953,6 @@ function GrassTufts() {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }, [tufts]);
 
-  useEffect(() => () => geometry.dispose(), [geometry]);
-
   return (
     <instancedMesh ref={meshRef} args={[geometry, undefined, tufts.length]} castShadow>
       <meshStandardMaterial roughness={0.9} />
@@ -1920,23 +1960,62 @@ function GrassTufts() {
   );
 }
 
+let cachedGroundGeometry: THREE.BufferGeometry | null = null;
+function getCachedGroundGeometry() {
+  if (!cachedGroundGeometry) {
+    cachedGroundGeometry = buildGroundGeometry();
+  }
+  return cachedGroundGeometry;
+}
+
+let cachedGrassLipGeometry: THREE.BufferGeometry | null = null;
+function getCachedGrassLipGeometry() {
+  if (!cachedGrassLipGeometry) {
+    cachedGrassLipGeometry = buildGrassLipGeometry();
+  }
+  return cachedGrassLipGeometry;
+}
+
 // 浮島の .glb の底の高さ。モデル（横幅 0.992）の芝生の上面は底から 0.72 なので、
 // 広げた後の芝生の上面が地面より少し下に来るようにそろえる
 const ISLAND_BASE_Y =
   GROUND_Y - (0.72 / 0.992) * RANCH_MODELS.islandBase.height * RANCH_MODELS.islandBase.scaleY - 0.1;
 
-function IslandTerrain() {
-  const ground = useMemo(() => buildGroundGeometry(), []);
-  const lip = useMemo(() => buildGrassLipGeometry(), []);
+/** 浮島の .glb が読み込めなかったときだけ地層の岩盤ジオメトリを生成する */
+function FallbackIslandRock() {
   const rock = useMemo(() => buildRockGeometry(), []);
-  useEffect(
-    () => () => {
-      ground.dispose();
-      lip.dispose();
-      rock.dispose();
-    },
-    [ground, lip, rock]
+  useEffect(() => () => rock.dispose(), [rock]);
+  return (
+    <group position={[0, -ISLAND_BASE_Y, 0]}>
+      {/* 地層の岩盤 */}
+      <mesh geometry={rock}>
+        <meshStandardMaterial vertexColors roughness={0.97} flatShading />
+      </mesh>
+      {/* 岩盤側面から張り出すゴツゴツした岩塊（シルエットのアクセント） */}
+      {[
+        { pos: [-4.55, -1.45, 3.35] as [number, number, number], r: 1.05, c: '#95582c' },
+        { pos: [2.1, -1.75, 5.0] as [number, number, number], r: 0.95, c: '#844b24' },
+        { pos: [-2.4, -3.0, 2.55] as [number, number, number], r: 0.9, c: '#62361a' },
+        { pos: [-4.1, -2.1, -2.9] as [number, number, number], r: 1.0, c: '#73401f' },
+        { pos: [0.7, -3.75, 1.75] as [number, number, number], r: 0.75, c: '#532d16' },
+      ].map((rockItem, idx) => (
+        <mesh
+          key={idx}
+          position={rockItem.pos}
+          rotation={[idx * 0.4, idx * 0.7, idx * 0.25]}
+          scale={[1, 0.78, 1]}
+        >
+          <dodecahedronGeometry args={[rockItem.r, 0]} />
+          <meshStandardMaterial color={rockItem.c} roughness={0.95} flatShading />
+        </mesh>
+      ))}
+    </group>
   );
+}
+
+function IslandTerrain() {
+  const ground = useMemo(() => getCachedGroundGeometry(), []);
+  const lip = useMemo(() => getCachedGrassLipGeometry(), []);
 
   return (
     <group>
@@ -1954,32 +2033,8 @@ function IslandTerrain() {
         <FittedGlb
           spec={RANCH_MODELS.islandBase}
           castShadow={false}
-          fallback={
-            <group position={[0, -ISLAND_BASE_Y, 0]}>
-              {/* 地層の岩盤 */}
-              <mesh geometry={rock}>
-                <meshStandardMaterial vertexColors roughness={0.97} flatShading />
-              </mesh>
-    {/* 岩盤側面から張り出すゴツゴツした岩塊（シルエットのアクセント） */}
-    {[
-      { pos: [-4.55, -1.45, 3.35] as [number, number, number], r: 1.05, c: '#95582c' },
-      { pos: [2.1, -1.75, 5.0] as [number, number, number], r: 0.95, c: '#844b24' },
-      { pos: [-2.4, -3.0, 2.55] as [number, number, number], r: 0.9, c: '#62361a' },
-      { pos: [-4.1, -2.1, -2.9] as [number, number, number], r: 1.0, c: '#73401f' },
-      { pos: [0.7, -3.75, 1.75] as [number, number, number], r: 0.75, c: '#532d16' },
-    ].map((rock, idx) => (
-      <mesh
-        key={idx}
-        position={rock.pos}
-        rotation={[idx * 0.4, idx * 0.7, idx * 0.25]}
-        scale={[1, 0.78, 1]}
-      >
-        <dodecahedronGeometry args={[rock.r, 0]} />
-        <meshStandardMaterial color={rock.c} roughness={0.95} flatShading />
-      </mesh>
-    ))}
-            </group>
-          }
+          cloneMaterials={false}
+          fallback={<FallbackIslandRock />}
         />
       </group>
       <GrassTufts />
@@ -1987,7 +2042,7 @@ function IslandTerrain() {
   );
 }
 
-function FloatingIslandEnvironment() {
+const FloatingIslandEnvironment = React.memo(function FloatingIslandEnvironment() {
   // 拡大した島の外周（半径 6.68）に沿って、牧場らしい明るい白木2段フェンスを並べる
   const { fencePosts, fenceRails } = useMemo(() => {
     const count = 30;
@@ -2270,6 +2325,7 @@ function FloatingIslandEnvironment() {
         >
           <FittedGlb
             spec={RANCH_MODELS.tree}
+            cloneMaterials={false}
             fallback={
               <group rotation={[0, -idx * 1.37, 0]}>
                 <StorybookTree position={[0, 0, 0]} withFruit={tree.withFruit} />
@@ -2280,7 +2336,7 @@ function FloatingIslandEnvironment() {
       ))}
     </group>
   );
-}
+});
 
 // 浮遊島全体（島＋モンスター）をゆっくり上下に浮遊させるリグ
 function FloatingIslandRig({

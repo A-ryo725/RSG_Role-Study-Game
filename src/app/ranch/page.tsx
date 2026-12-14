@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -27,6 +27,7 @@ import { playSfx } from '@/lib/sound';
 import { RanchMotion, RanchWordItem } from '@/types';
 import { useOnlineRanch } from '@/lib/firebase/useOnlineRanch';
 import { OnlineRanch } from '@/components/OnlineRanch';
+import { preloadRanchAssets } from '@/components/three/ranchPreload';
 
 interface StoredExamSchedule {
   id: string;
@@ -275,20 +276,27 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
   const activeDialogue =
     dialogueLines[dialogueIndex % Math.max(1, dialogueLines.length)] ?? null;
 
-  const handleSelectMonster = (id: string) => {
-    if (selectedMonster && id === selectedMonster.id) {
+  const selectedMonsterIdRef = useRef(selectedMonster?.id);
+  selectedMonsterIdRef.current = selectedMonster?.id;
+  const dialogueLinesLenRef = useRef(dialogueLines.length);
+  dialogueLinesLenRef.current = dialogueLines.length;
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+
+  const handleSelectMonster = useCallback((id: string) => {
+    if (selectedMonsterIdRef.current && id === selectedMonsterIdRef.current) {
       setDialogueIndex((prev) =>
-        dialogueLines.length > 0 ? (prev + 1) % dialogueLines.length : 0
+        dialogueLinesLenRef.current > 0 ? (prev + 1) % dialogueLinesLenRef.current : 0
       );
       triggerAvatarBounce();
-      playSfx('stamp', soundEnabled);
+      playSfx('stamp', soundEnabledRef.current);
     } else {
       setSelectedId(id);
       setDialogueIndex(0);
       triggerAvatarBounce();
-      playSfx('click', soundEnabled);
+      playSfx('click', soundEnabledRef.current);
     }
-  };
+  }, []);
 
   const handleAdvanceDialogue = () => {
     triggerAvatarBounce();
@@ -345,11 +353,14 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
     return () => window.clearInterval(timer);
   }, [monsterWords.length, reviewOpen]);
 
-  const handleNextSpeech = () => {
-    playSfx('click', soundEnabled);
-    if (monsterWords.length === 0) return;
-    setSpeechIndex((prev) => (prev + 1) % monsterWords.length);
-  };
+  const monsterWordsLenRef = useRef(monsterWords.length);
+  monsterWordsLenRef.current = monsterWords.length;
+
+  const handleNextSpeech = useCallback(() => {
+    playSfx('click', soundEnabledRef.current);
+    if (monsterWordsLenRef.current === 0) return;
+    setSpeechIndex((prev) => (prev + 1) % monsterWordsLenRef.current);
+  }, []);
 
   const activeWordIndex =
     monsterWords.length > 0 ? speechIndex % monsterWords.length : 0;
@@ -1117,6 +1128,11 @@ function RanchTabs() {
   const searchParams = useSearchParams();
   const tab = searchParams.get('source') === 'solo' || searchParams.has('monster') ? 'solo' : 'online';
   const online = useOnlineRanch();
+
+  useEffect(() => {
+    preloadRanchAssets();
+  }, []);
+
   if (!firebaseEnabled) return <RanchPageContent />;
   const tabLink = (key: 'online' | 'solo', label: string) => (
     <Link

@@ -12,35 +12,58 @@ import type { GlbModelSpec } from './bossModels';
 // シルエット表示（図鑑の未討伐）で全メッシュに使う黒いマテリアル
 const SILHOUETTE_MATERIAL = new THREE.MeshBasicMaterial({ color: '#000000' });
 
+// gltf.scene ごとのバウンディングボックス計算結果をキャッシュ（同じ .glb を複数置く際の全頂点走査を省く）
+interface SceneBounds {
+  size: THREE.Vector3;
+  center: THREE.Vector3;
+  minY: number;
+}
+const sceneBoundsCache = new WeakMap<THREE.Object3D, SceneBounds>();
+
+function getSceneBounds(scene: THREE.Object3D): SceneBounds {
+  const cached = sceneBoundsCache.get(scene);
+  if (cached) return cached;
+  const box = new THREE.Box3().setFromObject(scene);
+  const bounds: SceneBounds = {
+    size: box.getSize(new THREE.Vector3()),
+    center: box.getCenter(new THREE.Vector3()),
+    minY: box.min.y,
+  };
+  sceneBoundsCache.set(scene, bounds);
+  return bounds;
+}
+
 function FittedGlbInner({
   spec,
   castShadow,
   silhouette,
+  cloneMaterials,
 }: {
   spec: GlbModelSpec;
   castShadow: boolean;
   silhouette: boolean;
+  cloneMaterials: boolean;
 }) {
   const gltf = useGLTF(spec.url);
 
   const object = useMemo(() => {
     const root = gltf.scene.clone(true);
-    // 発光色を個別に変える（被弾の白光りなど）ので、マテリアルはインスタンスごとに複製する
+    // 発光色や透明度を個別に変えるモデルだけマテリアルを複製し、静的な小物は共有してシェーダー再コンパイルを防ぐ
     root.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
-      mesh.material = silhouette
-        ? SILHOUETTE_MATERIAL
-        : Array.isArray(mesh.material)
+      if (silhouette) {
+        mesh.material = SILHOUETTE_MATERIAL;
+      } else if (cloneMaterials) {
+        mesh.material = Array.isArray(mesh.material)
           ? mesh.material.map((m) => m.clone())
           : mesh.material.clone();
+      }
       mesh.castShadow = castShadow;
     });
 
-    const box = new THREE.Box3().setFromObject(root);
-    const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    root.position.set(-center.x, -box.min.y, -center.z);
+    const { size, center, minY } = getSceneBounds(gltf.scene);
+    root.position.set(-center.x, -minY, -center.z);
 
     const wrapper = new THREE.Group();
     wrapper.add(root);
@@ -50,10 +73,11 @@ function FittedGlbInner({
     wrapper.rotation.y = spec.modelRotationY ?? 0;
     wrapper.position.set(spec.offsetX ?? 0, spec.lift, spec.offsetZ ?? 0);
     return wrapper;
-  }, [gltf, spec, castShadow, silhouette]);
+  }, [gltf, spec, castShadow, silhouette, cloneMaterials]);
 
   useEffect(
     () => () => {
+      if (!cloneMaterials || silhouette) return;
       object.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         if (!mesh.isMesh) return;
@@ -62,7 +86,7 @@ function FittedGlbInner({
         mats.forEach((m) => m !== SILHOUETTE_MATERIAL && m.dispose());
       });
     },
-    [object]
+    [object, cloneMaterials, silhouette]
   );
 
   return <primitive object={object} />;
@@ -96,6 +120,7 @@ export function FittedGlb({
   fallback = null,
   castShadow = true,
   silhouette = false,
+  cloneMaterials = true,
 }: {
   spec: GlbModelSpec;
   fallback?: React.ReactNode;
@@ -103,12 +128,19 @@ export function FittedGlb({
   castShadow?: boolean;
   /** 真っ黒なシルエットで表示する（図鑑の未討伐） */
   silhouette?: boolean;
+  /** インスタンスごとにマテリアルを複製するか（色・透明度を変えない静的な置物は false で共有） */
+  cloneMaterials?: boolean;
 }) {
   return (
     // モデルが変わったら読み込み失敗の状態もリセットする
     <GlbErrorBoundary key={spec.url} fallback={fallback}>
       <Suspense fallback={null}>
-        <FittedGlbInner spec={spec} castShadow={castShadow} silhouette={silhouette} />
+        <FittedGlbInner
+          spec={spec}
+          castShadow={castShadow}
+          silhouette={silhouette}
+          cloneMaterials={cloneMaterials}
+        />
       </Suspense>
     </GlbErrorBoundary>
   );

@@ -41,6 +41,10 @@ import {
   resolveAvatarImage,
 } from '@/lib/avatar';
 import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
+import {
+  preloadRanchAssets,
+  preloadRanchSceneModule,
+} from '@/components/three/ranchPreload';
 import { RanchMonster } from '@/types';
 
 interface ExamSchedule {
@@ -349,6 +353,28 @@ function HomePageContent() {
     window.setTimeout(() => router.push('/raid'), RAID_FADE_MS);
   };
 
+  // ホーム描画後のアイドル時間に牧場3DシーンのJSチャンクだけ先読みしておく（UI・通信負荷を抑えつつ起動を高速化）
+  useEffect(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(() => {
+        preloadRanchSceneModule()?.catch(() => {});
+      }, { timeout: 2000 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(() => {
+      preloadRanchSceneModule()?.catch(() => {});
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const handlePreloadRanch = () => {
+    preloadRanchAssets(monsters.map((m) => m.style));
+  };
+
   const handleDeleteExam = (examId: string) => {
     setExams((prev) => prev.filter((item) => item.id !== examId));
     playSfx('click', soundEnabled);
@@ -436,6 +462,9 @@ function HomePageContent() {
           {hasAlert ? (
             <Link
               href={`/ranch?monster=${(rampageMonsters[0] || goneMonsters[0]).id}`}
+              onPointerEnter={handlePreloadRanch}
+              onFocus={handlePreloadRanch}
+              onTouchStart={handlePreloadRanch}
               onClick={() => playSfx('click', soundEnabled)}
               className="rpg-ribbon-crimson flex max-w-md items-center gap-3 rounded-xl px-4 py-2 text-white transition-transform hover:-translate-y-0.5"
             >
@@ -666,6 +695,9 @@ function HomePageContent() {
                         <Link
                           key={m.id}
                           href={`/ranch?monster=${m.id}`}
+                          onPointerEnter={handlePreloadRanch}
+                          onFocus={handlePreloadRanch}
+                          onTouchStart={handlePreloadRanch}
                           onClick={() => playSfx('click', soundEnabled)}
                           className="group block rounded-lg border border-[#c5a467] bg-white/85 px-2.5 py-1.5 transition-colors hover:border-[#8f1d1d] hover:bg-amber-50"
                         >
@@ -783,6 +815,9 @@ function HomePageContent() {
         {/* 木の看板（public/images/ranch-signboard.webp）。看板の板の部分にアイコンと文字をのせる */}
         <Link
           href="/ranch"
+          onPointerEnter={handlePreloadRanch}
+          onFocus={handlePreloadRanch}
+          onTouchStart={handlePreloadRanch}
           onClick={() => playSfx('click', soundEnabled)}
           aria-label="ボス牧場"
           className="group relative block w-48 justify-self-end drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)] transition-transform hover:-translate-y-0.5 sm:w-60"
