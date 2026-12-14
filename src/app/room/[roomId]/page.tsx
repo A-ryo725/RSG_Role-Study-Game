@@ -669,6 +669,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       if (turnResult.attackHit) {
         setTimeout(() => playSfx('hit', soundEnabled), 140);
       }
+      if (turnResult.teamDamage > 0) {
+        // 敵への攻撃と同じ問題で受けたときは、斬る音のあとに鳴らす
+        setTimeout(() => playSfx('damage', soundEnabled), turnResult.attackHit ? 420 : 140);
+      }
       if (turnResult.heal > 0) {
         setTimeout(() => playSfx('heal', soundEnabled), 320);
       }

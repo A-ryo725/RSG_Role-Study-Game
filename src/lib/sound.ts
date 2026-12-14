@@ -45,41 +45,51 @@ function playTone(
   osc.stop(now + duration + 0.02);
 }
 
-// 敵に攻撃したときの「剣で斬る」音。Ogg を再生できない古い Safari 向けに AAC（m4a）も用意している
-const SLASH_SOURCES = ['/audio/sfx-slash.ogg', '/audio/sfx-slash.m4a'];
-// 効果音の大きさ 100 のときの音量（合成音とつり合う大きさ）
-const SLASH_GAIN = 0.6;
-let slashBuffer: AudioBuffer | null = null;
-let slashLoading: Promise<AudioBuffer | null> | null = null;
+// 音声ファイルで鳴らす効果音。Ogg を再生できない古い Safari 向けに AAC（m4a）も用意している
+// gain は効果音の大きさ 100 のときの音量（合成音とつり合う大きさ）
+const SAMPLES = {
+  // 敵に攻撃したとき（剣で斬る）
+  slash: { sources: ['/audio/sfx-slash.ogg', '/audio/sfx-slash.m4a'], gain: 0.6 },
+  // 敵から攻撃を受けたとき（打撃）
+  damage: { sources: ['/audio/sfx-damage.ogg', '/audio/sfx-damage.m4a'], gain: 0.7 },
+} as const;
+type SampleId = keyof typeof SAMPLES;
 
-function loadSlash(ctx: AudioContext): Promise<AudioBuffer | null> {
-  if (slashBuffer) return Promise.resolve(slashBuffer);
-  if (!slashLoading) {
-    slashLoading = (async () => {
-      for (const src of SLASH_SOURCES) {
+const sampleBuffers: Partial<Record<SampleId, AudioBuffer>> = {};
+const sampleLoading: Partial<Record<SampleId, Promise<AudioBuffer | null>>> = {};
+
+function loadSample(ctx: AudioContext, id: SampleId): Promise<AudioBuffer | null> {
+  const loaded = sampleBuffers[id];
+  if (loaded) return Promise.resolve(loaded);
+  if (!sampleLoading[id]) {
+    sampleLoading[id] = (async () => {
+      for (const src of SAMPLES[id].sources) {
         try {
           const res = await fetch(src);
           if (!res.ok) continue;
-          slashBuffer = await ctx.decodeAudioData(await res.arrayBuffer());
-          return slashBuffer;
+          const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+          sampleBuffers[id] = buffer;
+          return buffer;
         } catch {
           // この形式を再生できないブラウザなら次の形式を試す
         }
       }
-      slashLoading = null;
+      delete sampleLoading[id];
       return null;
     })();
   }
-  return slashLoading;
+  return sampleLoading[id]!;
 }
 
-/** バトル画面を開いたときに斬る音を先に読み込んでおく（最初の攻撃で遅れないように） */
+/** バトル画面を開いたときに効果音を先に読み込んでおく（最初の攻撃で遅れないように） */
 export function preloadBattleSfx() {
   const ctx = getCtx();
-  if (ctx) loadSlash(ctx).catch(() => {});
+  if (!ctx) return;
+  (Object.keys(SAMPLES) as SampleId[]).forEach((id) => loadSample(ctx, id).catch(() => {}));
 }
 
-function playSlash() {
+/** 音声ファイルの効果音を鳴らす。読み込めなければ fallback（合成音）を鳴らす */
+function playSample(id: SampleId, fallback: () => void) {
   const volume = getAudioVolumes().sfx / 100;
   if (volume <= 0) return;
   const ctx = getCtx();
@@ -88,27 +98,22 @@ function playSlash() {
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
     source.buffer = buffer;
-    gain.gain.value = SLASH_GAIN * volume;
+    gain.gain.value = SAMPLES[id].gain * volume;
     source.connect(gain);
     gain.connect(ctx.destination);
     source.start();
   };
-  if (slashBuffer) {
-    start(slashBuffer);
+  const loaded = sampleBuffers[id];
+  if (loaded) {
+    start(loaded);
     return;
   }
-  // まだ読み込めていなければ、読み込み次第鳴らす（読めなければ合成音で代わりに鳴らす）
-  loadSlash(ctx).then((buffer) => {
-    if (buffer) start(buffer);
-    else {
-      playTone(220, 0.08, 'sawtooth', 0.13, 0);
-      playTone(140, 0.16, 'square', 0.1, 0.04);
-    }
-  });
+  // まだ読み込めていなければ、読み込み次第鳴らす
+  loadSample(ctx, id).then((buffer) => (buffer ? start(buffer) : fallback()));
 }
 
 export function playSfx(
-  kind: 'hit' | 'correct' | 'wrong' | 'defeat' | 'stamp' | 'heal' | 'click',
+  kind: 'hit' | 'damage' | 'correct' | 'wrong' | 'defeat' | 'stamp' | 'heal' | 'click',
   enabled = true
 ) {
   if (!enabled) return;
@@ -127,7 +132,16 @@ export function playSfx(
         playTone(783.99, 0.18, 'triangle', 0.13, 0.16);
         break;
       case 'hit':
-        playSlash();
+        playSample('slash', () => {
+          playTone(220, 0.08, 'sawtooth', 0.13, 0);
+          playTone(140, 0.16, 'square', 0.1, 0.04);
+        });
+        break;
+      case 'damage':
+        playSample('damage', () => {
+          playTone(110, 0.12, 'square', 0.12, 0);
+          playTone(80, 0.2, 'sawtooth', 0.1, 0.05);
+        });
         break;
       case 'wrong':
         playTone(185, 0.15, 'sawtooth', 0.1, 0);

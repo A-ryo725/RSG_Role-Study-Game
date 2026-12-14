@@ -81,6 +81,15 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
     playedHitTurnRef.current = enemyHitTurn;
     playSfx('hit', soundEnabled);
   }, [enemyHitTurn, soundEnabled]);
+  // 味方が攻撃を受けた問題の結果が出たら、打撃音を1回だけ鳴らす
+  const teamDamagedTurn =
+    settling && turn?.battleAtStart && battle.teamHp < turn.battleAtStart.teamHp ? turn.index : null;
+  const playedDamageTurnRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (teamDamagedTurn === null || playedDamageTurnRef.current === teamDamagedTurn) return;
+    playedDamageTurnRef.current = teamDamagedTurn;
+    playSfx('damage', soundEnabled);
+  }, [teamDamagedTurn, soundEnabled]);
   const roster = buildRaidRosterFromSeed(room.roomId, undefined, room.lectureTitle);
   const boss = roster.boss;
   const currentMob = resolveMobForFloor(roster.mobs, enemy.floor, {
