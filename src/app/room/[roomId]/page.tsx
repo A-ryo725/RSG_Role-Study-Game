@@ -1323,8 +1323,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       className="relative flex flex-col overflow-y-auto overflow-x-hidden p-2 sm:p-3 pl:p-1"
       style={{ height: `calc(100dvh - ${navHeight}px)` }}
     >
-      {/* クイズ中はバトルBGMをループで流す（リザルト画面に切り替わると止まる） */}
-      <BattleBgm enabled={soundEnabled} />
+      {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、リザルト画面に切り替わると止まる） */}
+      <BattleBgm enabled={soundEnabled} quiet={isRevealed} />
       {/* スマホの縦画面ではバトル画面を出さず、横向きにしてもらう（縦画面用のUIは作らない） */}
       <div
         className="fixed inset-0 z-[60] hidden flex-col items-center justify-center gap-4 bg-[#140c06] px-8 text-center text-amber-50 pp:flex"

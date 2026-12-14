@@ -150,8 +150,8 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   }
 
   return <main className="mx-auto max-w-7xl space-y-4 px-4 pb-4 pt-14" aria-label="オンラインバトル">
-    {/* クイズ中はバトルBGMをループで流す（リザルト画面に切り替わると止まる） */}
-    <BattleBgm enabled={soundEnabled} />
+    {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、リザルト画面に切り替わると止まる） */}
+    <BattleBgm enabled={soundEnabled} quiet={revealed} />
     <header className="rpg-wood-panel flex flex-wrap items-center justify-between gap-3 p-4 text-amber-50">
       <div><h1 className="text-lg font-black">{room.lectureTitle}</h1><p className="text-sm">オンライン · {members.length}人 · 第{room.currentTurn + 1}問</p></div>
       <Link href={back} className="text-sm text-amber-200 underline">資料・グループ管理</Link>
