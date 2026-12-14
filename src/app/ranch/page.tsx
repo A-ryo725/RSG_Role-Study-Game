@@ -396,9 +396,9 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
     const ok = choiceIdx === activeQuestion.correctIndex;
     if (ok) {
       setReviewCorrect((c) => c + 1);
-      playSfx('correct', soundEnabled);
+      playSfx('quizCorrect', soundEnabled);
     } else {
-      playSfx('wrong', soundEnabled);
+      playSfx('quizWrong', soundEnabled);
     }
   };
 

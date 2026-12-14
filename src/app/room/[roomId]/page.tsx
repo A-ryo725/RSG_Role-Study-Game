@@ -31,6 +31,7 @@ import { INITIAL_PARTY_BOTS } from '@/data/mockData';
 import { useAppStore } from '@/lib/appStore';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx, preloadBattleSfx } from '@/lib/sound';
+import { useTimerTick } from '@/lib/useTimerTick';
 import { TEAM_MAX_HP, isFastAnswer, resolveTurn } from '@/lib/battle/rules';
 import {
   BATTLE_PLANS,
@@ -62,6 +63,9 @@ import { computeRevealSpace } from '@/components/battle/revealSpace';
 import { BattleBgm } from '@/components/HomeBgm';
 
 /** 右の列の文字を小さくして収める画面（PC。スマホ横画面は元から小さい文字なので対象外。globals.css と同じ条件） */
+/** 残り時間がこの秒数を切ったらタイマー音を鳴らす */
+const TIMER_TICK_FROM_SEC = 5;
+
 const ANSWER_FIT_MEDIA = '(min-width: 1024px) and (min-height: 541px)';
 /** 文字を小さくする段階の上限（それでも収まらないときだけ列の中でスクロールする） */
 const ANSWER_FIT_MAX_LEVEL = 4;
@@ -162,6 +166,7 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
   resetKey,
   active,
   onTimeout,
+  tickSound = false,
   hideRowOnMobile = false,
   children,
 }: {
@@ -169,6 +174,8 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
   resetKey: number;
   active: boolean;
   onTimeout: () => void;
+  /** 残り時間が少ないときにタイマー音を鳴らすか（音OFF・自分が回答済みなら false） */
+  tickSound?: boolean;
   // スマホで解説を出している間は、止まっているタイマーバー・使えないアイテム行・残り時間を隠して解説と選択肢を画面内に収める
   hideRowOnMobile?: boolean;
   children?: React.ReactNode;
@@ -200,6 +207,9 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
 
     return () => clearInterval(interval);
   }, [durationSec, resetKey, active]);
+
+  // 残り5秒を切ったらタイマー音をループで鳴らす（回答・時間切れ・解説で止まる）
+  useTimerTick(tickSound && active && timeLeft > 0 && timeLeft < TIMER_TICK_FROM_SEC);
 
   const ratio = Math.max(0, Math.min(1, timeLeft / durationSec));
   const barColor =
@@ -665,7 +675,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       // シールドは被ダメージを受けたターンで消費する
       if (shieldActive && turnResult.teamDamage > 0) setShieldActive(false);
 
-      playSfx(selfCorrect ? 'correct' : 'wrong', soundEnabled);
+      playSfx(selfCorrect ? 'quizCorrect' : 'quizWrong', soundEnabled);
       if (turnResult.attackHit) {
         setTimeout(() => playSfx('hit', soundEnabled), 140);
       }
@@ -1638,6 +1648,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               resetKey={turn}
               active={phase === 'answering'}
               onTimeout={handleTimeout}
+              tickSound={soundEnabled && !selfAnswered}
               hideRowOnMobile={isRevealed}
             >
               {/* アイテム（PC・スマホ横画面は選択肢の下に3列で出すので、この行では隠す） */}

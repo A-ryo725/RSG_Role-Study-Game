@@ -79,8 +79,18 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   useEffect(() => {
     if (enemyHitTurn === null || playedHitTurnRef.current === enemyHitTurn) return;
     playedHitTurnRef.current = enemyHitTurn;
-    playSfx('hit', soundEnabled);
+    // ソロと同じく、正解・不正解の音のすぐあとに鳴らす
+    window.setTimeout(() => playSfx('hit', soundEnabled), 140);
   }, [enemyHitTurn, soundEnabled]);
+  // 問題の結果が出たら、自分の正解・不正解の音を1回だけ鳴らす（未回答は不正解の音）
+  const ownResultTurn = revealed && turn?.result ? turn.index : null;
+  const ownCorrect = turn?.result?.answers.find((answer) => answer.uid === uid)?.correct ?? false;
+  const playedResultTurnRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (ownResultTurn === null || playedResultTurnRef.current === ownResultTurn) return;
+    playedResultTurnRef.current = ownResultTurn;
+    playSfx(ownCorrect ? 'quizCorrect' : 'quizWrong', soundEnabled);
+  }, [ownResultTurn, ownCorrect, soundEnabled]);
   // 味方が攻撃を受けた問題の結果が出たら、打撃音を1回だけ鳴らす
   const teamDamagedTurn =
     settling && turn?.battleAtStart && battle.teamHp < turn.battleAtStart.teamHp ? turn.index : null;
@@ -88,8 +98,9 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   useEffect(() => {
     if (teamDamagedTurn === null || playedDamageTurnRef.current === teamDamagedTurn) return;
     playedDamageTurnRef.current = teamDamagedTurn;
-    playSfx('damage', soundEnabled);
-  }, [teamDamagedTurn, soundEnabled]);
+    // 敵への攻撃と同じ問題で受けたときは、斬る音のあとに鳴らす
+    window.setTimeout(() => playSfx('damage', soundEnabled), enemyHitTurn === teamDamagedTurn ? 420 : 140);
+  }, [teamDamagedTurn, enemyHitTurn, soundEnabled]);
   const roster = buildRaidRosterFromSeed(room.roomId, undefined, room.lectureTitle);
   const boss = roster.boss;
   const currentMob = resolveMobForFloor(roster.mobs, enemy.floor, {
