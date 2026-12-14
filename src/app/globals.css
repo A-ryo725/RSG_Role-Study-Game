@@ -679,3 +679,8 @@ body {
   [data-answer-fit='4'] .fit-expl { font-size: 0.65625rem; line-height: 1.3; }
   [data-answer-fit='4'] .fit-choice { font-size: 0.75rem; min-height: 1.75rem; padding-top: 0.125rem; padding-bottom: 0.125rem; line-height: 1.25; }
 }
+
+/* リザルト画面など独自のホームボタンを持つ画面では左上の固定ホームボタンを隠す */
+body:has([data-hide-navbar='true']) [data-navbar='true'] {
+  display: none;
+}
