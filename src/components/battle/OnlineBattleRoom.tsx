@@ -210,9 +210,9 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
             <span className="rounded-lg bg-[#2c1a0d]/95 p-2">{enemy.kind === 'mob' ? `B${enemy.floor}F` : 'BOSS'}</span>
             <button type="button" className="rounded-lg bg-[#2c1a0d]/95 p-2" onClick={() => setMode(mode === '3d' ? 'ui' : '3d')}>{mode === '3d' ? '2D表示へ' : '3D表示へ'}</button>
           </div>
-          <p className="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center font-black text-amber-100" style={{ top: layout.name.top, height: layout.name.height, maxWidth: layout.name.maxWidth, fontSize: layout.name.fontSize }}>{label}</p>
+          <p className={`pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center font-black text-amber-100 ${enemy.kind === 'mob' && motion === 'defeat' ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200' : 'transition-[opacity,visibility] duration-300'}`} style={{ top: layout.name.top, height: layout.name.height, maxWidth: layout.name.maxWidth, fontSize: layout.name.fontSize }}>{label}</p>
           <DelayedHpBar key={`${enemy.kind}-${enemy.floor}`} value={hp} max={enemy.maxHp} fillClassName="bg-gradient-to-r from-rose-600 to-orange-400"
-            className="absolute left-1/2 -translate-x-1/2 rounded-full border-2 border-slate-950" ariaLabel={`敵の体力 ${hp}/${enemy.maxHp}`}
+            className={`absolute left-1/2 -translate-x-1/2 rounded-full border-2 border-slate-950 ${enemy.kind === 'mob' && motion === 'defeat' ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200' : 'transition-[opacity,visibility] duration-300'}`} ariaLabel={`敵の体力 ${hp}/${enemy.maxHp}`}
             style={{ top: layout.bar.top, height: layout.bar.height, width: layout.bar.width }} />
           {players.map((player, index) => <PlayerCard key={player.id} player={player} cards={layout.cards} side={index % 2 ? 'right' : 'left'} row={Math.floor(index / 2)}
             phase={revealed ? room.status === 'finished' ? 'finalReveal' : 'reveal' : 'answering'} isRevealed={revealed}

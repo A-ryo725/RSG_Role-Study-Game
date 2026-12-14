@@ -1208,12 +1208,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   // ゆるキャラはボス撃破のときだけ（雑魚撃破では出さない）
   const showChibi = motion === 'defeat' && purifiedUi && enemy.kind === 'boss';
   const mobFading = motion === 'defeat' && enemy.kind === 'mob';
-  // ボス撃破演出中（ゆるキャラが出るまで）は体力・パーティ・問題・敵名などを隠し、崩壊シーンを見せる
-  // レイアウトが動かないよう、場所は残したまま見えなくする
-  const hideForBossDefeat = motion === 'defeat' && enemy.kind === 'boss' && !purifiedUi;
-  const bossDefeatHideClass = `transition-[opacity,visibility] duration-300 ${
-    hideForBossDefeat ? 'invisible opacity-0' : ''
-  }`;
+  // ボス撃破演出中や雑魚撃破後は、敵の名前と空の体力バーを消す（チームメンバーや味方体力は残す）
+  const hideEnemyHud = (motion === 'defeat' && enemy.kind === 'boss' && !purifiedUi) || mobFading;
+  const enemyHudHideClass = hideEnemyHud
+    ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200'
+    : 'transition-[opacity,visibility] duration-300';
   // 雑魚は階ごとに出る 3D モデルの名前を出す（2D 表示は雑魚もボスの絵なので名前を出さない）
   const mobModel = pickMobModel(room.roomId, enemy.floor);
   // ボス撃破後のゆるキャラには名前を出さない
@@ -1468,7 +1467,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           {/* 敵の名前（敵のすぐ上）と体力バー（敵のすぐ下）を中央ぞろえで重ねる。
               名前は左右のタグにかからない幅に収め、ステージが低いときは文字とバーを小さくする */}
           {stageLayout && (
-            <div className={`pointer-events-none absolute inset-0 ${bossDefeatHideClass}`}>
+            <div className={`pointer-events-none absolute inset-0 ${enemyHudHideClass}`}>
               {enemyLabel && (
                 <div
                   className="absolute inset-x-0 flex justify-center"
@@ -1609,7 +1608,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         {/* プレイヤー表示：ステージの下に横一列（敵にかからないようステージの外に置く） */}
         {/* ============================= */}
         <div
-          className={`grid shrink-0 gap-1.5 bg-[#0d0f1a] px-2 py-1.5 sm:gap-3 sm:px-3 sm:py-2 pl:gap-1.5 pl:py-1 ${bossDefeatHideClass}`}
+          className="grid shrink-0 gap-1.5 bg-[#0d0f1a] px-2 py-1.5 sm:gap-3 sm:px-3 sm:py-2 pl:gap-1.5 pl:py-1"
           style={{ gridTemplateColumns: `repeat(${Math.max(1, players.length)}, minmax(0, 1fr))` }}
         >
           {players.map((p) => (
@@ -1629,7 +1628,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         {/* 中層：濃茶ウッドの帯に味方チームHP（上の段にコンボ） */}
         {/* ============================= */}
         <div className="shrink-0 border-y-[3px] border-[#d4a64a] bg-gradient-to-b from-[#432815] to-[#2b180b] px-2 py-1.5 sm:px-4 sm:py-2 pl:py-1">
-          <div className={`mb-1 flex justify-end sm:mb-1.5 pl:mb-0.5 ${bossDefeatHideClass}`}>
+          <div className="mb-1 flex justify-end sm:mb-1.5 pl:mb-0.5">
             <div className="hud-skew pointer-events-none rounded-md border-2 border-slate-900 bg-amber-400 px-3 py-0.5 text-xs font-black text-slate-900 shadow-arcadeSm">
               <span className="hud-unskew block">
                 <Flame className="mr-0.5 inline h-3.5 w-3.5 text-rose-600" />
@@ -1638,7 +1637,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             </div>
           </div>
           {/* 味方チームHP：ハート＋横長ゲージ＋ゲージに重ねた数値 */}
-          <div className={`relative flex items-center gap-1.5 ${bossDefeatHideClass}`}>
+          <div className="relative flex items-center gap-1.5">
             {/* 回復（緑）をゲージの上辺にまたがせる。被ダメージはステージ中央に出すのでここには出さない */}
             {damagePopup && damagePopup.heal > 0 && (
               <span className="pointer-events-none absolute -top-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap text-lg font-black leading-none text-emerald-400 [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000,0_-1px_0_#000]">
