@@ -97,7 +97,7 @@ function BrassRivets() {
   );
 }
 
-function RanchPageContent() {
+function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {}) {
   const searchParams = useSearchParams();
   const monsterParam = searchParams.get('monster');
 
@@ -613,9 +613,14 @@ function RanchPageContent() {
       {/* ======================================================= */}
       {/* HUD 2：上部中央 イベント＆アラート・バナーHUD             */}
       {/* ======================================================= */}
-      <div className="pointer-events-none absolute left-1/2 top-2.5 z-20 flex w-[min(64vw,440px)] -translate-x-1/2 flex-col items-center gap-1.5">
-        {/* クエストヘッダー風カウントダウンプレート */}
-        <div className="pointer-events-auto rpg-quest-ribbon-shell w-full">
+      <div className={`pointer-events-none absolute left-1/2 top-2.5 z-20 flex ${sourceTabs ? 'w-[min(52vw,440px)]' : 'w-[min(64vw,440px)]'} -translate-x-1/2 flex-col items-center gap-1.5`}>
+        {/* クエストヘッダー風カウントダウンプレート（右横に牧場の切替ボタン） */}
+        <div className="pointer-events-auto rpg-quest-ribbon-shell relative w-full">
+          {sourceTabs && (
+            <div className="absolute left-full top-1/2 ml-3 -translate-y-1/2">
+              {sourceTabs}
+            </div>
+          )}
           <div className="rpg-hud-wood p-1">
             <BrassRivets />
             <div className="rpg-hud-parchment flex items-center justify-center gap-2.5 px-3.5 py-1.5 text-center">
@@ -1113,13 +1118,25 @@ function RanchTabs() {
   const tab = searchParams.get('source') === 'solo' || searchParams.has('monster') ? 'solo' : 'online';
   const online = useOnlineRanch();
   if (!firebaseEnabled) return <RanchPageContent />;
-  return <>
-    <nav className="flex flex-wrap justify-center gap-3 bg-[#2c1a0d] p-3" aria-label="牧場の種類">
-      <Link className="rpg-btn-gold px-5 py-2 text-sm font-bold" aria-current={tab === 'online' ? 'page' : undefined} href="/ranch?source=online" scroll={false}>オンラインの仲間</Link>
-      <Link className="rpg-btn-gold px-5 py-2 text-sm font-bold" aria-current={tab === 'solo' ? 'page' : undefined} href="/ranch?source=solo" scroll={false}>ソロの仲間</Link>
+  const tabLink = (key: 'online' | 'solo', label: string) => (
+    <Link
+      className={`rpg-btn-gold block whitespace-nowrap px-3 py-1 text-center text-xs font-bold ${tab === key ? '' : 'opacity-75'}`}
+      aria-current={tab === key ? 'page' : undefined}
+      href={`/ranch?source=${key}`}
+      scroll={false}
+    >
+      {label}
+    </Link>
+  );
+  const sourceTabs = (
+    <nav className="flex flex-col gap-1.5" aria-label="牧場の種類">
+      {tabLink('online', 'オンラインの仲間')}
+      {tabLink('solo', 'ソロの仲間')}
     </nav>
-    {tab === 'online' ? <OnlineRanch key={online.uid} monsters={online.monsters} loading={online.loading} error={online.error} /> : <RanchPageContent />}
-  </>;
+  );
+  return tab === 'online'
+    ? <OnlineRanch key={online.uid} monsters={online.monsters} loading={online.loading} error={online.error} sourceTabs={sourceTabs} />
+    : <RanchPageContent sourceTabs={sourceTabs} />;
 }
 
 export default function RanchPage() {

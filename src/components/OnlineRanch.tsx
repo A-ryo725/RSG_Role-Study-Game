@@ -16,7 +16,7 @@ class SceneBoundary extends React.Component<{ children: React.ReactNode; onError
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-export function OnlineRanch({ monsters, loading, error }: { monsters: RanchMonster[]; loading: boolean; error: string }) {
+export function OnlineRanch({ monsters, loading, error, sourceTabs }: { monsters: RanchMonster[]; loading: boolean; error: string; sourceTabs?: React.ReactNode }) {
   const [selectedId, setSelectedId] = useState('');
   const [mode, setMode] = useState<'3d' | '2d'>('3d');
   const [showAnswers, setShowAnswers] = useState(false);
@@ -24,10 +24,13 @@ export function OnlineRanch({ monsters, loading, error }: { monsters: RanchMonst
   function select(id: string) { setSelectedId(id); setShowAnswers(false); }
   // 3Dモデルの配置枠を超える場合も、選んだ仲間は必ずシーンへ入れる。
   const visible = selected ? [selected, ...monsters.filter(m => m.id !== selected.id)].slice(0, 5) : [];
-  return <main className="mx-auto max-w-6xl space-y-4 p-4 text-[#2d1807]" aria-label="オンライン牧場">
-    <header className="rpg-wood-panel space-y-2 p-5 text-amber-50">
-      <h1 className="text-2xl font-black">オンライン討伐の仲間たち</h1>
-      <p>同じアカウントでログインすると、迎えた仲間と復習カードを共有できます。</p>
+  return <main className="mx-auto max-w-6xl space-y-4 p-4 pt-16 text-[#2d1807]" aria-label="オンライン牧場">
+    <header className="rpg-wood-panel flex flex-wrap items-center justify-between gap-3 p-5 text-amber-50">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-black">オンライン討伐の仲間たち</h1>
+        <p>同じアカウントでログインすると、迎えた仲間と復習カードを共有できます。</p>
+      </div>
+      {sourceTabs}
     </header>
     {error ? <p role="alert" className="rounded-xl bg-rose-100 p-5 text-rose-950">{error}</p> : loading ? <p role="status" className="rpg-parchment p-5">仲間を読み込んでいます…</p> : !selected ? <section className="rpg-parchment space-y-4 p-6">
       <h2 className="text-lg font-black">オンラインの仲間はまだいません</h2>
