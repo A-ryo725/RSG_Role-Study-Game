@@ -3,21 +3,35 @@
 import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { FittedGlb } from './GlbModel';
+import { RANCH_MODELS } from './ranchModels';
 
 // ================================================================
 // 牧場の島の池・小川・滝
 //
 // 水はコードで描く（アニメ調のシェーダー）。
-// 池の縁の石と滝の岩場は今は図形の仮置き。TRELLIS.2 の .glb ができたら差し替える。
+// 池の器（縁の石・小川の溝）は TRELLIS.2 の .glb（ranchModels.ts の pondBasin）。
+// 読み込めないときは丸い石を並べた簡易モデルを出す。滝の岩棚は図形。
 //
 // 座標は「池 → 島の縁 → 岩盤側面」が +X になるように回したローカル座標。
 // ================================================================
 
 export const WATERFALL_ANGLE = 0.58; // 池〜崖の落ち口の方角（rad）
 
-const POND_X = 5.15;
-const POND_RADIUS = 1.28;
+// 池の水面の中心と半径（x: 小川の方向, z: 横）。池の器の .glb の内側に合わせた値
+const POND_X = 5.02;
+const POND_RADIUS_X = 1.3;
+const POND_RADIUS_Z = 0.95;
 const WATER_Y = 0.252;
+// 池の器の .glb を置く位置（器の中心。小川の溝の先が島の縁に来る）
+const POND_BASIN_X = 5.2;
+const POND_BASIN_Y = 0.16;
+
+/** 池の中心（ローカル x）と、草むらを置かない半径。RanchDioramaScene の草むらの配置で使う */
+export const POND_CENTER_LOCAL_X = POND_X;
+export const POND_BASIN_RADIUS = 1.9;
+// 簡易モデルの縁の石を並べる半径
+const POND_RADIUS = 1.28;
 
 // 水の色（池・小川・滝で共通）
 const WATER_COLORS = {
@@ -349,6 +363,36 @@ const CLIFF_LEDGES: { pos: [number, number, number]; scale: [number, number, num
   { pos: [6.75, -2.9, -0.2], scale: [0.8, 0.45, 0.8], color: '#62361a' },
 ];
 
+// 池の器の .glb が読み込めないときの縁の石（座標は器の中心から）
+function ProceduralPondRim() {
+  return (
+    <group position={[-POND_BASIN_X, -POND_BASIN_Y, 0]}>
+      <group position={[POND_X, 0, 0]} scale={[POND_RADIUS_X / POND_RADIUS, 1, POND_RADIUS_Z / POND_RADIUS]}>
+        {POND_RIM_STONES.map((s, i) => (
+          <RoundStone
+            key={i}
+            position={s.pos}
+            radius={s.radius}
+            color={s.color}
+            rotY={s.rotY}
+            moss={s.moss}
+          />
+        ))}
+      </group>
+      {STREAM_BANK_STONES.map((s, i) => (
+        <RoundStone
+          key={i}
+          position={s.pos}
+          radius={s.radius}
+          color={STONE_COLORS[(i + 2) % STONE_COLORS.length]}
+          rotY={i * 0.9}
+          moss={i % 2 === 0}
+        />
+      ))}
+    </group>
+  );
+}
+
 // ---------------------------------------------------------------
 // 本体
 // ---------------------------------------------------------------
@@ -453,21 +497,14 @@ export function PondAndWaterfall() {
     <group rotation={[0, -WATERFALL_ANGLE, 0]}>
       {/* ===== 池 ===== */}
       <group position={[POND_X, 0, 0]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, WATER_Y, 0]} material={pondMaterial}>
-          <circleGeometry args={[POND_RADIUS + 0.04, 64]} />
+        <mesh
+          rotation={[-Math.PI / 2, 0, 0]}
+          position={[0, WATER_Y, 0]}
+          scale={[POND_RADIUS_X, POND_RADIUS_Z, 1]}
+          material={pondMaterial}
+        >
+          <circleGeometry args={[1, 64]} />
         </mesh>
-
-        {/* 縁の石（仮置き） */}
-        {POND_RIM_STONES.map((s, i) => (
-          <RoundStone
-            key={i}
-            position={s.pos}
-            radius={s.radius}
-            color={s.color}
-            rotY={s.rotY}
-            moss={s.moss}
-          />
-        ))}
 
         {/* 蓮の葉（1枚にピンクの花） */}
         {[
@@ -526,20 +563,15 @@ export function PondAndWaterfall() {
         ))}
       </group>
 
+      {/* ===== 池の器（縁の石・小川の溝）。読み込めないときは丸い石を並べる ===== */}
+      <group position={[POND_BASIN_X, POND_BASIN_Y, 0]}>
+        <FittedGlb spec={RANCH_MODELS.pondBasin} fallback={<ProceduralPondRim />} />
+      </group>
+
       {/* ===== 小川 ===== */}
       <mesh position={[6.38, WATER_Y + 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} material={streamMaterial}>
         <planeGeometry args={[1.16, 1.12]} />
       </mesh>
-      {STREAM_BANK_STONES.map((s, i) => (
-        <RoundStone
-          key={i}
-          position={s.pos}
-          radius={s.radius}
-          color={STONE_COLORS[(i + 2) % STONE_COLORS.length]}
-          rotY={i * 0.9}
-          moss={i % 2 === 0}
-        />
-      ))}
 
       {/* ===== 滝を受ける岩棚（仮置き） ===== */}
       {CLIFF_LEDGES.map((l, i) => (

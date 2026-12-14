@@ -31,8 +31,11 @@ function FittedGlbInner({ spec, castShadow }: { spec: GlbModelSpec; castShadow: 
 
     const wrapper = new THREE.Group();
     wrapper.add(root);
-    wrapper.scale.setScalar(spec.height / Math.max(size.y, 1e-6));
-    wrapper.position.set(0, spec.lift, spec.offsetZ ?? 0);
+    const base = spec.fitBy === 'width' ? Math.max(size.x, size.z) : size.y;
+    const scale = spec.height / Math.max(base, 1e-6);
+    wrapper.scale.set(scale, scale * (spec.scaleY ?? 1), scale);
+    wrapper.rotation.y = spec.modelRotationY ?? 0;
+    wrapper.position.set(spec.offsetX ?? 0, spec.lift, spec.offsetZ ?? 0);
     return wrapper;
   }, [gltf, spec, castShadow]);
 
