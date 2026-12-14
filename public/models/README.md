@@ -55,5 +55,5 @@
 | `prop_signboard_web.glb` | 案内看板 | 板が +X を向いているので回す |
 | `prop_tree_stump_web.glb` | 切り株＋きのこ | |
 | `prop_sign_arch_web.glb` | 入口のアーチ | 手前の柵の切れ目 |
-| `prop_floating_island_web.glb` | 島のまわりに浮かぶ小島 | 大小2つに使う |
+| `prop_floating_island_web.glb` | 島のまわりに浮かぶ小島／大きな島の下の岩盤 | 小島は大小2つ。岩盤は島の横幅まで広げて高さを半分にし、上面はコードの芝生で隠す |
 | `prop_stone_pond_empty_web.glb` | 池の器（水なし） | 水はコード（シェーダー）で描く。小川の出口が -Z なので回す |

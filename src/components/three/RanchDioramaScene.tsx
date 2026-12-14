@@ -1919,6 +1919,11 @@ function GrassTufts() {
   );
 }
 
+// 浮島の .glb の底の高さ。モデル（横幅 0.992）の芝生の上面は底から 0.72 なので、
+// 広げた後の芝生の上面が地面より少し下に来るようにそろえる
+const ISLAND_BASE_Y =
+  GROUND_Y - (0.72 / 0.992) * RANCH_MODELS.islandBase.height * RANCH_MODELS.islandBase.scaleY - 0.1;
+
 function IslandTerrain() {
   const ground = useMemo(() => buildGroundGeometry(), []);
   const lip = useMemo(() => buildGrassLipGeometry(), []);
@@ -1938,14 +1943,44 @@ function IslandTerrain() {
       <mesh geometry={ground} receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.95} />
       </mesh>
-      {/* 縁から垂れる芝生 */}
-      <mesh geometry={lip}>
-        <meshStandardMaterial color="#3fae55" roughness={0.9} />
+      {/* 下の岩盤と縁から垂れる草（浮島の .glb）。上面より少し下げて芝生の下に隠す。
+          読み込めないときは、コードで作った地層の岩盤・垂れる芝生・張り出す岩を出す */}
+      <group position={[0, ISLAND_BASE_Y, 0]}>
+        <FittedGlb
+          spec={RANCH_MODELS.islandBase}
+          castShadow={false}
+          fallback={
+            <group position={[0, -ISLAND_BASE_Y, 0]}>
+              {/* 縁から垂れる芝生 */}
+              <mesh geometry={lip}>
+                <meshStandardMaterial color="#3fae55" roughness={0.9} />
+              </mesh>
+              {/* 地層の岩盤 */}
+              <mesh geometry={rock}>
+                <meshStandardMaterial vertexColors roughness={0.97} flatShading />
+              </mesh>
+    {/* 岩盤側面から張り出すゴツゴツした岩塊（シルエットのアクセント） */}
+    {[
+      { pos: [-4.55, -1.45, 3.35] as [number, number, number], r: 1.05, c: '#95582c' },
+      { pos: [2.1, -1.75, 5.0] as [number, number, number], r: 0.95, c: '#844b24' },
+      { pos: [-2.4, -3.0, 2.55] as [number, number, number], r: 0.9, c: '#62361a' },
+      { pos: [-4.1, -2.1, -2.9] as [number, number, number], r: 1.0, c: '#73401f' },
+      { pos: [0.7, -3.75, 1.75] as [number, number, number], r: 0.75, c: '#532d16' },
+    ].map((rock, idx) => (
+      <mesh
+        key={idx}
+        position={rock.pos}
+        rotation={[idx * 0.4, idx * 0.7, idx * 0.25]}
+        scale={[1, 0.78, 1]}
+      >
+        <dodecahedronGeometry args={[rock.r, 0]} />
+        <meshStandardMaterial color={rock.c} roughness={0.95} flatShading />
       </mesh>
-      {/* 地層の岩盤 */}
-      <mesh geometry={rock}>
-        <meshStandardMaterial vertexColors roughness={0.97} flatShading />
-      </mesh>
+    ))}
+            </group>
+          }
+        />
+      </group>
       <GrassTufts />
     </group>
   );
@@ -2100,25 +2135,6 @@ function FloatingIslandEnvironment() {
       {/* コード生成の地形：芝生の上面・丘・土の小道・垂れる芝・地層の岩盤・草むら */}
       <IslandTerrain />
 
-      {/* 岩盤側面から張り出すゴツゴツした岩塊（シルエットのアクセント） */}
-      {[
-        { pos: [-4.55, -1.45, 3.35] as [number, number, number], r: 1.05, c: '#95582c' },
-        { pos: [2.1, -1.75, 5.0] as [number, number, number], r: 0.95, c: '#844b24' },
-        { pos: [-2.4, -3.0, 2.55] as [number, number, number], r: 0.9, c: '#62361a' },
-        { pos: [-4.1, -2.1, -2.9] as [number, number, number], r: 1.0, c: '#73401f' },
-        { pos: [0.7, -3.75, 1.75] as [number, number, number], r: 0.75, c: '#532d16' },
-      ].map((rock, idx) => (
-        <mesh
-          key={idx}
-          position={rock.pos}
-          rotation={[idx * 0.4, idx * 0.7, idx * 0.25]}
-          scale={[1, 0.78, 1]}
-        >
-          <dodecahedronGeometry args={[rock.r, 0]} />
-          <meshStandardMaterial color={rock.c} roughness={0.95} flatShading />
-        </mesh>
-      ))}
-
       {/* 周囲に浮かぶ小さなミニ浮遊岩島 */}
       <RanchProp model={RANCH_MODELS.floatingIslandLarge} position={[-8.25, -0.75, -1.45]} fallback={<>
         <mesh>
@@ -2142,7 +2158,7 @@ function FloatingIslandEnvironment() {
       </>} />
       <mesh position={[-5.1, -3.35, 3.1]} rotation={[0.5, 0.3, 0.1]}>
         <dodecahedronGeometry args={[0.48, 0]} />
-        <meshStandardMaterial color="#6b3410" roughness={0.95} flatShading />
+        <meshStandardMaterial color="#6b5d4a" roughness={0.95} flatShading />
       </mesh>
 
       {/* 王道の赤い牧場納屋（バーン）＆ 隣接サイロ ＋ 回転する木製の風車 */}

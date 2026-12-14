@@ -29,6 +29,17 @@ export const RANCH_MODELS = {
   entranceArch: { url: `${dir}/prop_sign_arch_web.glb`, height: 1.45, lift: 0 },
   /** 島のまわりに浮かぶ小島（位置は岩の中心なので、lift で下げて底をそろえる） */
   floatingIslandLarge: { url: `${dir}/prop_floating_island_web.glb`, height: 1.25, lift: -0.75 },
+  /**
+   * 大きな島の下の岩盤（同じ浮島のモデルを島の横幅まで広げ、高さを半分にする）。
+   * 上面の芝生・小道・丘・池はコードの地面のまま。モデルの縦横比は 0.804 : 0.992
+   */
+  islandBase: {
+    url: `${dir}/prop_floating_island_web.glb`,
+    height: 14.4,
+    lift: 0,
+    fitBy: 'width',
+    scaleY: 0.5,
+  },
   floatingIslandSmall: { url: `${dir}/prop_floating_island_web.glb`, height: 1.0, lift: -0.6 },
   /** 水の入っていない池の器。小川の出口が -Z なので +X（島の縁）へ回す。水はコードで描く */
   pondBasin: {
