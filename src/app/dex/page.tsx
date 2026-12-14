@@ -527,16 +527,6 @@ export default function BossDexPage() {
                           <Sparkles className="h-3.5 w-3.5 text-amber-200" />
                           牧場でなでる
                         </Link>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playSfx('click', soundEnabled);
-                            setSelectedStyle(null);
-                          }}
-                          className="rpg-btn-gold px-5 py-2 text-xs font-black"
-                        >
-                          閉じる
-                        </button>
                       </div>
 
                     </div>
