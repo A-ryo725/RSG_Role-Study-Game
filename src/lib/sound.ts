@@ -52,7 +52,14 @@ const SAMPLES = {
   slash: { sources: ['/audio/sfx-slash.ogg', '/audio/sfx-slash.m4a'], gain: 0.6 },
   // 敵から攻撃を受けたとき（打撃）
   damage: { sources: ['/audio/sfx-damage.ogg', '/audio/sfx-damage.m4a'], gain: 0.7 },
+  // クイズに正解・不正解したとき
+  quizCorrect: { sources: ['/audio/sfx-quiz-correct.ogg', '/audio/sfx-quiz-correct.m4a'], gain: 0.6 },
+  quizWrong: { sources: ['/audio/sfx-quiz-wrong.ogg', '/audio/sfx-quiz-wrong.m4a'], gain: 1 },
+  // 制限時間の残りが少ないときにループで鳴らすタイマー音（1.6 秒で 8 回刻む）
+  timer: { sources: ['/audio/sfx-timer-tick.ogg', '/audio/sfx-timer-tick.m4a'], gain: 0.35 },
 } as const;
+// タイマー音を繰り返す長さ（m4a の末尾に付く余白をループに入れない）
+const TIMER_LOOP_SEC = 1.6;
 type SampleId = keyof typeof SAMPLES;
 
 const sampleBuffers: Partial<Record<SampleId, AudioBuffer>> = {};
@@ -113,7 +120,17 @@ function playSample(id: SampleId, fallback: () => void) {
 }
 
 export function playSfx(
-  kind: 'hit' | 'damage' | 'correct' | 'wrong' | 'defeat' | 'stamp' | 'heal' | 'click',
+  kind:
+    | 'hit'
+    | 'damage'
+    | 'correct'
+    | 'wrong'
+    | 'quizCorrect'
+    | 'quizWrong'
+    | 'defeat'
+    | 'stamp'
+    | 'heal'
+    | 'click',
   enabled = true
 ) {
   if (!enabled) return;
@@ -143,6 +160,12 @@ export function playSfx(
           playTone(80, 0.2, 'sawtooth', 0.1, 0.05);
         });
         break;
+      case 'quizCorrect':
+        playSample('quizCorrect', () => playSfx('correct'));
+        break;
+      case 'quizWrong':
+        playSample('quizWrong', () => playSfx('wrong'));
+        break;
       case 'wrong':
         playTone(185, 0.15, 'sawtooth', 0.1, 0);
         playTone(150, 0.24, 'sawtooth', 0.1, 0.14);
@@ -162,4 +185,41 @@ export function playSfx(
   } catch {
     // ブラウザの自動再生制限時は黙殺
   }
+}
+
+/**
+ * 制限時間のタイマー音をループで鳴らし始める。戻り値の関数で止める。
+ * 音OFF・効果音の大きさ 0 のときは何もしない。
+ */
+export function startTimerTick(enabled = true): () => void {
+  const volume = getAudioVolumes().sfx / 100;
+  if (!enabled || volume <= 0) return () => {};
+  const ctx = getCtx();
+  if (!ctx) return () => {};
+  let stopped = false;
+  let source: AudioBufferSourceNode | null = null;
+  loadSample(ctx, 'timer')
+    .then((buffer) => {
+      if (stopped || !buffer) return;
+      source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = buffer;
+      source.loop = true;
+      source.loopStart = 0;
+      source.loopEnd = Math.min(TIMER_LOOP_SEC, buffer.duration);
+      gain.gain.value = SAMPLES.timer.gain * volume;
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      source.start();
+    })
+    .catch(() => {});
+  return () => {
+    stopped = true;
+    try {
+      source?.stop();
+    } catch {
+      // すでに止まっていれば何もしない
+    }
+    source = null;
+  };
 }

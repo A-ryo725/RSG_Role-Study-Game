@@ -580,7 +580,7 @@ export default function RaidCreatePage() {
         <div className="guild-board-frame p-3.5 sm:p-[18px]">
           <div className="rpg-parchment grid gap-3.5 p-3.5 sm:p-4 lg:grid-cols-12">
             {/* 左カラム：作成／参加パネル（背景はボードの羊皮紙） */}
-            <section className="space-y-2.5 lg:col-span-7 lg:max-h-[calc(100vh-160px)] lg:overflow-y-auto lg:pr-1">
+            <section className="space-y-2.5 lg:col-span-7 lg:max-h-[calc(100vh-160px)] lg:overflow-y-auto lg:pb-1 lg:pr-1">
               {/* タブ切り替え */}
               <div className="grid grid-cols-2 gap-1.5 rounded-xl border-2 border-[#5c3a21] bg-[#3a2211] p-1">
                 <button
@@ -763,10 +763,11 @@ export default function RaidCreatePage() {
                     </div>
                   </div>
 
-                  {/* 3. 詳細設定（折りたたみで普段のボタン数を削減） */}
+                  {/* 3. 詳細設定（初期状態は折りたたみ、押されたときにボタンを表示） */}
                   <div className="rounded-xl border-2 border-[#8f6a3b]/70 bg-[#fffaf0]/85 px-3 py-2">
                     <button
                       type="button"
+                      aria-expanded={showAdvancedSettings}
                       onClick={() => {
                         setShowAdvancedSettings((prev) => !prev);
                         playSfx('click', soundEnabled);
@@ -776,7 +777,7 @@ export default function RaidCreatePage() {
                       <span>
                         3. 詳細設定（現在：{format === '4choice' ? '4択' : '〇×'} ／ {timeLimitSec}秒）
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#8f6a3b]/50 bg-white px-2 py-0.5 text-[10px]">
+                      <span className="inline-flex items-center gap-1 text-[10px]">
                         {showAdvancedSettings ? (
                           <>
                             <ChevronUp className="h-3 w-3" />
@@ -797,7 +798,7 @@ export default function RaidCreatePage() {
                           <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
                             回答形式
                           </label>
-                          <div className="grid grid-cols-2 gap-1.5">
+                          <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="回答形式">
                             {(
                               [
                                 { id: '4choice', label: '4択' },
@@ -807,6 +808,7 @@ export default function RaidCreatePage() {
                               <button
                                 key={item.id}
                                 type="button"
+                                aria-pressed={format === item.id}
                                 onClick={() => {
                                   setFormat(item.id);
                                   playSfx('click', soundEnabled);
@@ -827,11 +829,12 @@ export default function RaidCreatePage() {
                           <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
                             制限時間
                           </label>
-                          <div className="grid grid-cols-3 gap-1.5">
+                          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="制限時間">
                             {([10, 15, 20] as const).map((sec) => (
                               <button
                                 key={sec}
                                 type="button"
+                                aria-pressed={timeLimitSec === sec}
                                 disabled={settingsLocked}
                                 title={lockedTitle}
                                 onClick={() => {
@@ -878,41 +881,44 @@ export default function RaidCreatePage() {
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    disabled={isBusy || !canSubmit || !firebaseEnabled || !!activeRoom}
-                    onClick={() => void handleCreateRoom()}
-                    className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-2.5 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <Users className="h-4 w-4 text-amber-200" />
-                    {isGenerating
-                      ? '資料を解析・クイズ生成中...'
-                      : isExtracting
-                      ? '資料からテキスト抽出中...'
-                      : isSummarizing
-                      ? '要点ノートへ凝縮中...'
-                      : canSubmit
-                      ? 'グループを作成してボスを召喚！'
-                      : '先にファイル（PDF / PPTX / PNG）を添付してください'}
-                  </button>
+                  {/* グループ作成と1人で出撃を横に並べ、縦の長さを抑える */}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      disabled={isBusy || !canSubmit || !firebaseEnabled || !!activeRoom}
+                      onClick={() => void handleCreateRoom()}
+                      className="rpg-btn-crimson flex w-full items-center justify-center gap-2 px-2 py-2.5 text-sm font-black leading-tight disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <Users className="h-4 w-4 shrink-0 text-amber-200" />
+                      {isGenerating
+                        ? '資料を解析・クイズ生成中...'
+                        : isExtracting
+                        ? '資料からテキスト抽出中...'
+                        : isSummarizing
+                        ? '要点ノートへ凝縮中...'
+                        : canSubmit
+                        ? 'グループを作成して出撃'
+                        : '先に資料を添付してください'}
+                    </button>
 
-                  <button
-                    type="button"
-                    disabled={isBusy || !canSubmit || !!activeRoom}
-                    onClick={() => void handleStartSolo()}
-                    className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2 text-xs font-black disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <Swords className="h-4 w-4" />
-                    {isGenerating
-                      ? '資料を解析・クイズ生成中...'
-                      : isExtracting
-                      ? '資料からテキスト抽出中...'
-                      : isSummarizing
-                      ? '要点ノートへ凝縮中...'
-                      : canSubmit
-                      ? '1人で出撃（NPCの仲間と協力）'
-                      : '先にファイル（PDF / PPTX / PNG）を添付してください'}
-                  </button>
+                    <button
+                      type="button"
+                      disabled={isBusy || !canSubmit || !!activeRoom}
+                      onClick={() => void handleStartSolo()}
+                      className="rpg-btn-gold flex w-full items-center justify-center gap-2 px-2 py-2.5 text-sm font-black leading-tight disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <Swords className="h-4 w-4 shrink-0" />
+                      {isGenerating
+                        ? '資料を解析・クイズ生成中...'
+                        : isExtracting
+                        ? '資料からテキスト抽出中...'
+                        : isSummarizing
+                        ? '要点ノートへ凝縮中...'
+                        : canSubmit
+                        ? '1人で出撃（NPCと協力）'
+                        : '先に資料を添付してください'}
+                    </button>
+                  </div>
                 </div>
                 <form
                   onSubmit={handleJoinByCode}

@@ -6,6 +6,8 @@ import type { GameAction, LobbyMember, LobbyRoom, PublicTurn } from '@/lib/roomC
 import { subscribeOnlineItemEffects, requestOnlineItemUse } from '@/lib/firebase/rooms';
 import { useOnlineWallet } from '@/lib/firebase/useOnlineWallet';
 import { ONLINE_ITEMS, type OnlineItemEffects, type OnlineItemId } from '@/lib/onlineItems';
+import { useAppStore } from '@/lib/appStore';
+import { useTimerTick } from '@/lib/useTimerTick';
 
 export function RoomTurnPanel({ room, members, uid, onTurnUpdate }: {
   room: LobbyRoom; members: LobbyMember[]; uid: string;
@@ -26,6 +28,11 @@ export function RoomTurnPanel({ room, members, uid, onTurnUpdate }: {
   const emulator = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
 
   useEffect(() => { onTurnUpdate?.(turn, ownChoice); }, [turn, ownChoice, onTurnUpdate]);
+
+  // 自分が未回答のまま残り5秒を切ったら、タイマー音をループで鳴らす（回答・締切・結果表示で止まる）
+  const { soundEnabled } = useAppStore();
+  const remainingMs = turn && turn.index === room.currentTurn && turn.status === 'answering' ? turn.deadlineAtMs - now : null;
+  useTimerTick(soundEnabled && ownChoice === null && remainingMs !== null && remainingMs > 0 && remainingMs < 5000);
 
   useEffect(() => {
     setItemState({ index: -1, effects: {} });

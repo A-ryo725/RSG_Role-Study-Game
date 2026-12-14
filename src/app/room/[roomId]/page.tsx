@@ -13,9 +13,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
-  ArrowLeft,
   Box,
   CheckCircle2,
+  ChevronLeft,
   Flame,
   Lightbulb,
   Scissors,
@@ -23,7 +23,6 @@ import {
   ScrollText,
   Shield,
   Smartphone,
-  Sparkles,
   Swords,
   Trophy,
 } from 'lucide-react';
@@ -31,6 +30,7 @@ import { INITIAL_PARTY_BOTS } from '@/data/mockData';
 import { useAppStore } from '@/lib/appStore';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx, preloadBattleSfx } from '@/lib/sound';
+import { useTimerTick } from '@/lib/useTimerTick';
 import { TEAM_MAX_HP, isFastAnswer, resolveTurn } from '@/lib/battle/rules';
 import {
   BATTLE_PLANS,
@@ -62,6 +62,9 @@ import { computeRevealSpace } from '@/components/battle/revealSpace';
 import { BattleBgm } from '@/components/HomeBgm';
 
 /** 右の列の文字を小さくして収める画面（PC。スマホ横画面は元から小さい文字なので対象外。globals.css と同じ条件） */
+/** 残り時間がこの秒数を切ったらタイマー音を鳴らす */
+const TIMER_TICK_FROM_SEC = 5;
+
 const ANSWER_FIT_MEDIA = '(min-width: 1024px) and (min-height: 541px)';
 /** 文字を小さくする段階の上限（それでも収まらないときだけ列の中でスクロールする） */
 const ANSWER_FIT_MAX_LEVEL = 4;
@@ -162,6 +165,7 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
   resetKey,
   active,
   onTimeout,
+  tickSound = false,
   hideRowOnMobile = false,
   children,
 }: {
@@ -169,6 +173,8 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
   resetKey: number;
   active: boolean;
   onTimeout: () => void;
+  /** 残り時間が少ないときにタイマー音を鳴らすか（音OFF・自分が回答済みなら false） */
+  tickSound?: boolean;
   // スマホで解説を出している間は、止まっているタイマーバー・使えないアイテム行・残り時間を隠して解説と選択肢を画面内に収める
   hideRowOnMobile?: boolean;
   children?: React.ReactNode;
@@ -200,6 +206,9 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
 
     return () => clearInterval(interval);
   }, [durationSec, resetKey, active]);
+
+  // 残り5秒を切ったらタイマー音をループで鳴らす（回答・時間切れ・解説で止まる）
+  useTimerTick(tickSound && active && timeLeft > 0 && timeLeft < TIMER_TICK_FROM_SEC);
 
   const ratio = Math.max(0, Math.min(1, timeLeft / durationSec));
   const barColor =
@@ -665,7 +674,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       // シールドは被ダメージを受けたターンで消費する
       if (shieldActive && turnResult.teamDamage > 0) setShieldActive(false);
 
-      playSfx(selfCorrect ? 'correct' : 'wrong', soundEnabled);
+      playSfx(selfCorrect ? 'quizCorrect' : 'quizWrong', soundEnabled);
       if (turnResult.attackHit) {
         setTimeout(() => playSfx('hit', soundEnabled), 140);
       }
@@ -1021,7 +1030,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     const resultAssets = getBossAssetUrls(room.boss.style);
 
     return (
-      <div className="relative min-h-screen overflow-hidden px-4 pb-6 pt-14">
+      <div
+        data-hide-navbar="true"
+        className="relative flex min-h-screen items-center overflow-hidden px-4 py-3 sm:py-4"
+      >
         <Image
           src={resultAssets.bgDungeon}
           alt=""
@@ -1032,138 +1044,140 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         />
         <div className="pointer-events-none absolute inset-0 bg-slate-950/65" />
 
-        <div className="relative z-10 mx-auto max-w-4xl space-y-5">
+        <div className="relative z-10 mx-auto w-full max-w-6xl">
           <div className="rpg-wood-panel overflow-hidden text-amber-50">
             <div
-              className={`border-b-[3px] border-[#d4a64a] px-6 py-5 ${
+              className={`border-b-[3px] border-[#d4a64a] px-5 py-3 ${
                 victory
                   ? 'bg-gradient-to-r from-[#8f1d1d] via-[#b4302b] to-[#8f1d1d] text-amber-50'
                   : 'bg-slate-900 text-rose-100'
               }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-black uppercase tracking-wider text-amber-200">
                     {room.lectureTitle}
                   </p>
-                  <h1 className="text-2xl font-black sm:text-3xl">
+                  <h1 className="text-xl font-black sm:text-2xl">
                     {victory
                       ? '単位防衛成功！ボス浄化完了！'
                       : '惜敗…再履修の危機！'}
                   </h1>
                 </div>
-                <div className="flex h-20 w-20 flex-col items-center justify-center rounded-2xl border-[3px] border-[#f0c96d] bg-[#fbf1d8] text-[#2d1807] shadow-[0_4px_0_#1c0f05]">
-                  <span className="text-[10px] font-black">RANK</span>
-                  <span className="text-3xl font-black text-[#8f1d1d]">{rank}</span>
+                <div className="flex h-14 w-14 flex-col items-center justify-center rounded-2xl border-[3px] border-[#f0c96d] bg-[#fbf1d8] text-[#2d1807] shadow-[0_3px_0_#1c0f05]">
+                  <span className="text-[9px] font-black leading-none">RANK</span>
+                  <span className="text-2xl font-black leading-tight text-[#8f1d1d]">{rank}</span>
                 </div>
               </div>
             </div>
 
-            <div className="grid gap-4 p-5 sm:grid-cols-3">
-              <div className="rounded-xl border-2 border-[#a88240] bg-[#241409] p-4">
-                <div className="text-xs font-bold text-amber-200/80">
-                  あなたの正答数
-                </div>
-                <div className="mt-1 text-2xl font-black text-amber-300">
-                  {correctCount} / {askedCount} 問 ({accuracy}%)
-                </div>
-                <div className="mt-1 text-xs font-bold text-amber-200/80">
-                  最大コンボ {maxCombo}
-                </div>
-              </div>
-              <div className="rounded-xl border-2 border-[#a88240] bg-[#241409] p-4">
-                <div className="text-xs font-bold text-amber-200/80">
-                  獲得 単位Pt
-                </div>
-                <div className="mt-1 text-2xl font-black text-emerald-400">
-                  +{earnedPt} Pt
-                </div>
-                <div className="mt-1 text-xs font-bold text-amber-200/80">
-                  追加ボーナス：最大コンボ {maxCombo} × {COMBO_BONUS_PER}pt = +{comboPt}pt
-                </div>
-              </div>
-              <div className="flex items-center gap-3 rounded-xl border-2 border-[#a88240] bg-[#241409] p-3">
-                <Image
-                  src={resultAssets.chibi}
-                  alt="報酬キャラ"
-                  width={52}
-                  height={52}
-                  className="h-12 w-12 shrink-0 object-contain"
-                />
-                <div>
+            {/* 左：正答数・獲得Pt・牧場加入を均等な高さで縦に並べる／右：重要ポイント3選を横に置く */}
+            <div className="grid gap-3.5 p-3.5 sm:p-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+              <div className="grid grid-rows-3 gap-2.5">
+                <div className="flex flex-col justify-center rounded-xl border-2 border-[#a88240] bg-[#241409] p-3.5">
                   <div className="text-xs font-bold text-amber-200/80">
-                    牧場加入
+                    あなたの正答数
                   </div>
-                  <div className="text-sm font-black text-sky-300">
-                    {victory ? '仲間としてお迎え！' : 'リベンジで仲間入り'}
+                  <div className="mt-1 text-2xl font-black text-amber-300">
+                    {correctCount} / {askedCount} 問 ({accuracy}%)
+                  </div>
+                  <div className="mt-1 text-xs font-bold text-amber-200/80">
+                    最大コンボ {maxCombo}
+                  </div>
+                </div>
+                <div className="flex flex-col justify-center rounded-xl border-2 border-[#a88240] bg-[#241409] p-3.5">
+                  <div className="text-xs font-bold text-amber-200/80">
+                    獲得 単位Pt
+                  </div>
+                  <div className="mt-1 text-2xl font-black text-emerald-400">
+                    +{earnedPt} Pt
+                  </div>
+                  <div className="mt-1 text-xs font-bold text-amber-200/80">
+                    追加ボーナス：最大コンボ {maxCombo} × {COMBO_BONUS_PER}pt = +{comboPt}pt
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 rounded-xl border-2 border-[#a88240] bg-[#241409] p-3.5">
+                  <Image
+                    src={resultAssets.chibi}
+                    alt="報酬キャラ"
+                    width={52}
+                    height={52}
+                    className="h-12 w-12 shrink-0 object-contain"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-amber-200/80">
+                      牧場加入
+                    </div>
+                    <div className="text-sm font-black text-sky-300">
+                      {victory ? '仲間としてお迎え！' : 'リベンジで仲間入り'}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* 3行弱点チートシート（羊皮紙カード） */}
-          <div className="rpg-wood-panel p-3">
-            <section className="rpg-parchment p-6">
-              <div className="flex items-center gap-2">
-                <Trophy className="h-5 w-5 text-amber-700" />
-                <h2 className="text-lg font-black text-[#2d1807]">
-                  {wrongQuestions.length > 0
-                    ? 'あなた専用の3行弱点チートシート（間違えた問題のみ抽出）'
-                    : '全問パーフェクト！試験直前の重要ポイント3選'}
-                </h2>
-              </div>
-
-              <div className="mt-4 space-y-3">
-                {reviewList.map((q) => (
-                  <div
-                    key={q.id}
-                    className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="rounded-md border border-[#5c3a21] bg-amber-100 px-2 py-0.5 text-xs font-black text-[#2d1807]">
-                        該当スライド p.{q.pageNumber}
-                      </span>
-                      <span className="text-xs font-black text-emerald-800">
-                        正解: {q.choices[q.correctIndex]}
-                      </span>
-                    </div>
-                    <p className="mt-2 text-sm font-black text-[#2d1807]">
-                      {q.prompt}
-                    </p>
-                    <p className="mt-1 text-xs font-bold text-[#5c3a21]">
-                      根拠: {q.evidence}
-                    </p>
+              {/* 3行弱点チートシート（羊皮紙カード） */}
+              <section className="rpg-parchment flex min-w-0 flex-col justify-between p-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Trophy className="h-5 w-5 text-amber-700" />
+                    <h2 className="text-base font-black text-[#2d1807]">
+                      {wrongQuestions.length > 0
+                        ? 'あなた専用の3行弱点チートシート（間違えた問題のみ抽出）'
+                        : '全問パーフェクト！試験直前の重要ポイント3選'}
+                    </h2>
                   </div>
-                ))}
-              </div>
 
-              <div className="mt-6 flex flex-wrap gap-3">
-                <Link
-                  href="/ranch"
-                  onClick={() => playSfx('click', soundEnabled)}
-                  className="rpg-btn-forest flex items-center gap-2 px-5 py-3 text-sm font-black"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  ボス牧場で様子を見る →
-                </Link>
-                <button
-                  type="button"
-                  onClick={resetBattle}
-                  className="rpg-btn-gold flex items-center gap-2 px-5 py-3 text-sm font-black"
-                >
-                  <Swords className="h-4 w-4" />
-                  同じレイドに再挑戦
-                </button>
-                <Link
-                  href="/"
-                  className="arcade-btn flex items-center gap-2 bg-white px-4 py-3 text-sm font-black text-slate-900"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  ホームへ
-                </Link>
-              </div>
-            </section>
+                  <div className="mt-2.5 space-y-2">
+                    {reviewList.map((q) => (
+                      <div
+                        key={q.id}
+                        className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] px-3.5 py-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="rounded-md border border-[#5c3a21] bg-amber-100 px-2 py-0.5 text-xs font-black text-[#2d1807]">
+                            該当スライド p.{q.pageNumber}
+                          </span>
+                          <span className="text-xs font-black text-emerald-800">
+                            正解: {q.choices[q.correctIndex]}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-sm font-black text-[#2d1807]">
+                          {q.prompt}
+                        </p>
+                        <p className="mt-0.5 text-xs font-bold text-[#5c3a21]">
+                          根拠: {q.evidence}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-3.5 flex flex-wrap gap-2.5">
+                  <Link
+                    href="/ranch"
+                    onClick={() => playSfx('click', soundEnabled)}
+                    className="rpg-btn-forest flex items-center justify-center px-4 py-2.5 text-sm font-black"
+                  >
+                    ボス牧場へ行く
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={resetBattle}
+                    className="rpg-btn-gold flex items-center justify-center px-4 py-2.5 text-sm font-black"
+                  >
+                    同じレイドに再挑戦
+                  </button>
+                  <Link
+                    href="/"
+                    onClick={() => playSfx('click', soundEnabled)}
+                    className="arcade-btn flex items-center gap-1 bg-white px-4 py-2.5 text-sm font-black text-slate-900"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    ホーム
+                  </Link>
+                </div>
+              </section>
+            </div>
           </div>
         </div>
       </div>
@@ -1323,8 +1337,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       className="relative flex flex-col overflow-y-auto overflow-x-hidden p-2 sm:p-3 pl:p-1"
       style={{ height: `calc(100dvh - ${navHeight}px)` }}
     >
-      {/* クイズ中はバトルBGMをループで流す（リザルト画面に切り替わると止まる） */}
-      <BattleBgm enabled={soundEnabled} />
+      {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、リザルト画面に切り替わると止まる） */}
+      <BattleBgm enabled={soundEnabled} quiet={isRevealed} />
       {/* スマホの縦画面ではバトル画面を出さず、横向きにしてもらう（縦画面用のUIは作らない） */}
       <div
         className="fixed inset-0 z-[60] hidden flex-col items-center justify-center gap-4 bg-[#140c06] px-8 text-center text-amber-50 pp:flex"
@@ -1638,6 +1652,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               resetKey={turn}
               active={phase === 'answering'}
               onTimeout={handleTimeout}
+              tickSound={soundEnabled && !selfAnswered}
               hideRowOnMobile={isRevealed}
             >
               {/* アイテム（PC・スマホ横画面は選択肢の下に3列で出すので、この行では隠す） */}

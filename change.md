@@ -1,5 +1,88 @@
 # 変更履歴
 
+## 2026-12-14 レイド出撃準備：詳細設定の枠を戻し「変更する」ボタンの枠を削除（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/raid/page.tsx`：
+  - 「3. 詳細設定」自体の外枠・背景（`rounded-xl border-2 border-[#8f6a3b]/70 bg-[#fffaf0]/85 px-3 py-2`）および展開時の区切り線を復元
+  - 「変更する／閉じる」ラベルの周りの枠線・白背景（`rounded-md border border-[#8f6a3b]/50 bg-white px-2 py-0.5`）を削除
+
+### 確認したこと
+- `git diff` で差分・JSX構文を確認（この環境は `node_modules` 未インストールのため `tsc` 未実行）
+
+## 2026-12-14 ボス牧場：UI・機能を変えずに表示・起動速度を高速化（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/three/ranchPreload.ts`（新規）・`src/components/three/ranchPreload.test.ts`（新規）：
+  - `three` を直接 import しない軽量先読みヘルパー `preloadRanchSceneModule` / `preloadRanchAssets` / `getUniqueRanchModelUrls` を追加（`prop_floating_island_web.glb` などの重複 URL を除外）
+  - `<link rel="preload" as="fetch">` と `RanchDioramaScene` チャンク動的読み込みを並行実行し、ウォーターフォールを解消
+- `src/app/page.tsx`：
+  - ホーム画面描画後のアイドル時間に `RanchDioramaScene` の JS チャンクを先読み
+  - 「ボス牧場」看板・緊急クエストバナー・科目別記憶定着度リストの各 `/ranch` リンクへホバー／フォーカス／タッチした時点で `.glb` モデル群も先読み開始
+- `src/app/ranch/page.tsx`：
+  - `/ranch` マウント直後に `preloadRanchAssets()` を開始（オンライン牧場の Firestore 応答待ち中も並行読み込み）
+  - `RanchDioramaScene` に渡す `handleSelectMonster` / `handleNextSpeech` を `useCallback` で安定化し、UI 状態更新時の不要な 3D シーン再描画を防止
+- `src/components/three/GlbModel.tsx`：
+  - `gltf.scene` ごとの `Box3().setFromObject()` 結果を `WeakMap` でキャッシュ（木 6 本・浮島 4 個などの重複頂点走査を削減）
+  - 静的モデル向けに `cloneMaterials?: boolean`（既定 `true`）を追加し、色・透明度を変えない置物でマテリアル複製とシェーダー再コンパイルを省略
+- `src/components/three/RanchDioramaScene.tsx`・`src/components/three/RanchPondWaterfall.tsx`：
+  - `preloadRanchGlbs()` を export し、`useGLTF.preload` で重複なく先読み
+  - 通常は使われないフォールバック用岩盤ジオメトリ `buildRockGeometry()` の生成を `FallbackIslandRock` に分離して遅延化
+  - 地面・芝の縁・草むら・滝のコード生成ジオメトリをモジュールレベルでキャッシュし、再訪問・タブ切替時の再計算を 0ms 化
+  - `groundColor` / `GrassTufts` / `ChibiModel3D` のループ・毎フレーム内での不要なオブジェクト生成と全ノード走査を削減
+  - 静的3Dコンポーネント（`DriftingClouds`・`FloatingSkyParticles`・`FloatingIslandEnvironment`・`PondAndWaterfall`）を `React.memo` 化し、静的置物に `cloneMaterials={false}` を適用
+- `next.config.ts`：
+  - `/models/:path*` と `/audio/:path*` に `Cache-Control: public, max-age=86400, stale-while-revalidate=604800` を追加し、2回目以降の読み込みをブラウザキャッシュから即時化
+
+### 確認したこと
+- `node --test src/components/three/ranchPreload.test.ts src/components/three/bossModels.test.ts src/components/three/stageModels.test.ts`（9件すべて成功）
+- `git diff` で差分・構文・未使用 import がないこと、UI・機能に変更がないことを確認（この環境は `node_modules` 未インストールのため `tsc` / `next build` 未実行）
+
+## 2026-12-14 PDF・PPTXの文字化け対策（検知・視覚解析フォールバック・案内表示）（newbattle ブランチ）
+
+### 変更したファイル
+- `src/lib/extractMaterials.ts`：
+  - 抽出したテキストの文字化け（置換文字 ``・私用領域・制御文字・`(cid:123)`・異常な文字種比率・ASCII記号過多）を判定する `isLikelyGarbledText` を追加
+  - `extractMaterialFromBuffer` で文字化けを検知したとき、PDF はテキスト抽出結果を破棄して視覚解析（`needsVision: true`）へ自動フォールバックし、PPTX は `garbledDetected: true`（`needsVision: false`）を返すように変更
+  - PPTX 文字化け時の案内定数 `PPTX_GARBLED_ERROR_MESSAGE` と `PPTX_MIME_TYPE` を追加
+- `src/app/api/extract-materials/route.ts`・`src/app/api/summarize-materials/route.ts`・`src/lib/server/materialQuiz.ts`：
+  - 文字化けを検知した PPTX に対して、PDF または PNG 画像への書き出しを案内する 400 エラーを返すように追加
+- `src/lib/geminiQuiz.ts`：
+  - PDF 視覚解析時の `resolution` を `'low'` → `'medium'` に引き上げ
+  - 要約・クイズ生成プロンプトに「文字化けや意味不明な記号列をそのまま出力しない」指示を追加
+- `src/lib/extractMaterials.test.ts`：
+  - `isLikelyGarbledText` の正常系（日本語・英語・コード・数式）・異常系（置換文字・PUA・CID・Latin-1文字化け・記号過多）および文字化け PPTX 検知のユニットテストを追加
+
+### 確認したこと
+- `git diff` で差分・型整合性・構文を確認（この環境は `node_modules` 未インストールのため `npm test` / `npm run build` の実行可否も確認）
+
+## 2026-12-14 リザルト画面：スクロール不要化・左3枠の高さを統一・ボタン文言とアイコン整理（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`：
+  - リザルト画面に `data-hide-navbar="true"` を付け、左上の固定「< ホーム」ボタンを非表示に
+  - 上部余白・ヘッダー・カード内余白を詰め、スクロールせずに全情報を1画面で収まるように調整
+  - 左列（正答数・獲得単位Pt・牧場加入）を `grid-rows-3` にし、3枠の高さを統一して下の余白を解消
+  - 「ボス牧場で様子を見る →」を「ボス牧場へ行く」に変更し、アイコンを削除
+  - 「同じレイドに再挑戦」のアイコンを削除
+  - 「← ホームへ」を「< ホーム」（`ChevronLeft`）に変更
+- `src/components/Navbar.tsx`・`src/app/globals.css`：
+  - `data-hide-navbar="true"` がある画面では固定の「< ホーム」ボタンを非表示にする CSS ルールを追加
+
+### 確認したこと
+- `git diff` で差分・JSX構文・未使用importがないことを確認（この環境は `node_modules` 未インストールのため `tsc` 未実行）
+
+## 2026-12-14 レイド出撃準備：詳細設定の囲みを削除・折りたたみ化・ボタン文言変更（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/raid/page.tsx`：
+  - 詳細設定（回答形式・制限時間）を初期状態で折りたたみ、「変更する」を押したときにボタンが表示されるように変更
+  - 「3. 詳細設定」・変更するボタンの外側の囲み（枠線・背景）を削除
+  - 「グループを作成して召喚！」を「グループを作成して出撃」に変更
+
+### 確認したこと
+- `git diff` で差分・JSX構文を確認（この環境では `node_modules` 未インストールのため `tsc` 未実行）
+
 ## 2026-12-14 バトルの背景（柱・背景物の奥）に壁や光を追加
 
 ### 変更したファイル

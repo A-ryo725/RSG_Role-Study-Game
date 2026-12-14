@@ -56,9 +56,18 @@ export function RanchBgm({ enabled }: { enabled: boolean }) {
   return <LoopBgm track={RANCH_TRACK} enabled={enabled} />;
 }
 
-/** クイズバトル中の BGM（リザルト画面では止める） */
-export function BattleBgm({ enabled }: { enabled: boolean }) {
-  return <LoopBgm track={BATTLE_TRACK} enabled={enabled} />;
+// 解説を表示している間は、文章を読みやすいように BGM をこの割合まで小さくする
+export const BATTLE_BGM_REVEAL_SCALE = 0.35;
+
+/** クイズバトル中の BGM（リザルト画面では止める）。解説表示中（quiet）は音量を下げる */
+export function BattleBgm({ enabled, quiet = false }: { enabled: boolean; quiet?: boolean }) {
+  return (
+    <LoopBgm
+      track={BATTLE_TRACK}
+      enabled={enabled}
+      volumeScale={quiet ? BATTLE_BGM_REVEAL_SCALE : 1}
+    />
+  );
 }
 
 /**
@@ -66,13 +75,22 @@ export function BattleBgm({ enabled }: { enabled: boolean }) {
  * ブラウザは操作前の自動再生を止めることがあるので、そのときは最初のクリック・キー操作で鳴らし始める。
  * 音OFF（enabled=false）のときは鳴らさない。
  */
-function LoopBgm({ track, enabled }: { track: BgmTrack; enabled: boolean }) {
+function LoopBgm({
+  track,
+  enabled,
+  volumeScale = 1,
+}: {
+  track: BgmTrack;
+  enabled: boolean;
+  /** 設定の音量に掛ける割合（場面に合わせて一時的に小さくする） */
+  volumeScale?: number;
+}) {
   const ctxRef = useRef<AudioContext | null>(null);
   const gainRef = useRef<GainNode | null>(null);
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
   const { bgm } = useAudioVolumes();
-  const targetGain = HOME_BGM_MAX_GAIN * (bgm / 100);
+  const targetGain = HOME_BGM_MAX_GAIN * (bgm / 100) * volumeScale;
   const targetGainRef = useRef(targetGain);
   targetGainRef.current = targetGain;
 
