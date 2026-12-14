@@ -109,6 +109,7 @@ export default function RaidCreatePage() {
   const [attachedMaterials, setAttachedMaterials] = useState<AttachedMaterial[]>([]);
   const [materialText, setMaterialText] = useState<string>('');
   const [showNoteEditor, setShowNoteEditor] = useState(false);
+  const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
   const [materialsModalOpen, setMaterialsModalOpen] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
   const [isSummarizing, setIsSummarizing] = useState(false);
@@ -762,61 +763,98 @@ export default function RaidCreatePage() {
                     </div>
                   </div>
 
-                  {/* 3. 詳細設定（回答形式・制限時間を1行に並べ、開け閉めせずに画面内へ収める） */}
-                  <div>
-                    <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
-                      3. 詳細設定（回答形式・制限時間）
-                    </label>
-                    <div className="grid grid-cols-[2fr_3fr] gap-2">
-                      <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="回答形式">
-                        {(
-                          [
-                            { id: '4choice', label: '4択' },
-                            { id: 'ox', label: '〇×' },
-                          ] as const
-                        ).map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            aria-pressed={format === item.id}
-                            onClick={() => {
-                              setFormat(item.id);
-                              playSfx('click', soundEnabled);
-                            }}
-                            className={`rounded-xl border-2 py-1.5 text-xs font-black ${
-                              format === item.id
-                                ? 'border-[#3a210d] bg-sky-300 text-[#1e293b] shadow-[0_2px_0_#3a210d]'
-                                : 'border-[#8f6a3b] bg-[#fffaf0] text-[#4a2c14]'
-                            }`}
-                          >
-                            {item.label}
-                          </button>
-                        ))}
+                  {/* 3. 詳細設定（初期状態は折りたたみ、押されたときにボタンを表示） */}
+                  <div className="rounded-xl border-2 border-[#8f6a3b]/70 bg-[#fffaf0]/85 px-3 py-2">
+                    <button
+                      type="button"
+                      aria-expanded={showAdvancedSettings}
+                      onClick={() => {
+                        setShowAdvancedSettings((prev) => !prev);
+                        playSfx('click', soundEnabled);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 text-[11px] font-black text-[#3a210d]"
+                    >
+                      <span>
+                        3. 詳細設定（現在：{format === '4choice' ? '4択' : '〇×'} ／ {timeLimitSec}秒）
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-md border border-[#8f6a3b]/50 bg-white px-2 py-0.5 text-[10px]">
+                        {showAdvancedSettings ? (
+                          <>
+                            <ChevronUp className="h-3 w-3" />
+                            閉じる
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="h-3 w-3" />
+                            変更する
+                          </>
+                        )}
+                      </span>
+                    </button>
+
+                    {showAdvancedSettings && (
+                      <div className="mt-2.5 grid gap-2.5 border-t border-[#c5a467] pt-2.5 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
+                            回答形式
+                          </label>
+                          <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="回答形式">
+                            {(
+                              [
+                                { id: '4choice', label: '4択' },
+                                { id: 'ox', label: '〇×' },
+                              ] as const
+                            ).map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                aria-pressed={format === item.id}
+                                onClick={() => {
+                                  setFormat(item.id);
+                                  playSfx('click', soundEnabled);
+                                }}
+                                className={`rounded-xl border-2 py-1.5 text-xs font-black ${
+                                  format === item.id
+                                    ? 'border-[#3a210d] bg-sky-300 text-[#1e293b] shadow-[0_2px_0_#3a210d]'
+                                    : 'border-[#8f6a3b] bg-[#fffaf0] text-[#4a2c14]'
+                                }`}
+                              >
+                                {item.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[11px] font-black text-[#3a210d]">
+                            制限時間
+                          </label>
+                          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="制限時間">
+                            {([10, 15, 20] as const).map((sec) => (
+                              <button
+                                key={sec}
+                                type="button"
+                                aria-pressed={timeLimitSec === sec}
+                                disabled={settingsLocked}
+                                title={lockedTitle}
+                                onClick={() => {
+                                  setTimeLimitSec(sec);
+                                  playSfx('click', soundEnabled);
+                                }}
+                                className={`rounded-xl border-2 py-1.5 text-xs font-black ${lockedClass} ${
+                                  timeLimitSec === sec
+                                    ? 'border-[#3a210d] bg-emerald-300 text-[#14532d] shadow-[0_2px_0_#3a210d]'
+                                    : 'border-[#8f6a3b] bg-[#fffaf0] text-[#4a2c14]'
+                                }`}
+                              >
+                                <Clock className="mr-0.5 inline h-3 w-3" />
+                                {sec}秒
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                       </div>
-                      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="制限時間">
-                        {([10, 15, 20] as const).map((sec) => (
-                          <button
-                            key={sec}
-                            type="button"
-                            aria-pressed={timeLimitSec === sec}
-                            disabled={settingsLocked}
-                            title={lockedTitle}
-                            onClick={() => {
-                              setTimeLimitSec(sec);
-                              playSfx('click', soundEnabled);
-                            }}
-                            className={`rounded-xl border-2 py-1.5 text-xs font-black ${lockedClass} ${
-                              timeLimitSec === sec
-                                ? 'border-[#3a210d] bg-emerald-300 text-[#14532d] shadow-[0_2px_0_#3a210d]'
-                                : 'border-[#8f6a3b] bg-[#fffaf0] text-[#4a2c14]'
-                            }`}
-                          >
-                            <Clock className="mr-0.5 inline h-3 w-3" />
-                            {sec}秒
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    )}
                   </div>
 
                   {/* 資料取り扱い・個人情報禁止の注意（1行コンパクト） */}
@@ -859,7 +897,7 @@ export default function RaidCreatePage() {
                         : isSummarizing
                         ? '要点ノートへ凝縮中...'
                         : canSubmit
-                        ? 'グループを作成して召喚！'
+                        ? 'グループを作成して出撃'
                         : '先に資料を添付してください'}
                     </button>
 
