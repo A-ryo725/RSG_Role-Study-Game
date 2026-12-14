@@ -469,10 +469,10 @@ export default function BossDexPage() {
                           viewBox="0 0 100 56"
                           fill="none"
                           stroke="currentColor"
-                          strokeWidth={4.5}
+                          strokeWidth={5.5}
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          className="pointer-events-none absolute bottom-2 right-3 z-20 h-8 w-14 text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]"
+                          className="pointer-events-none absolute bottom-2 right-3 z-20 h-5 w-9 text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]"
                         >
                           <path d="M40 50 C 24 49, 14 36, 11 10" />
                           <path d="M3 18 L 11 8 L 22 14" />
