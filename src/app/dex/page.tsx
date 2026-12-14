@@ -9,8 +9,6 @@ import {
   Eye,
   EyeOff,
   Lock,
-  RotateCcw,
-  RotateCw,
   ScrollText,
   Sparkles,
   Star,
@@ -465,15 +463,22 @@ export default function BossDexPage() {
                             interactive
                           />
                         </div>
-                        {/* 回せることを示す目印（飾り）。左上はラベルの下に置く */}
-                        <RotateCcw
+                        {/* 回せることを示す目印（飾り）：左上・右上へ向かうカーブの矢印 */}
+                        <svg
                           aria-hidden
-                          className="pointer-events-none absolute left-3 top-11 z-20 h-6 w-6 text-white/85 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]"
-                        />
-                        <RotateCw
-                          aria-hidden
-                          className="pointer-events-none absolute right-3 top-3 z-20 h-6 w-6 text-white/85 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]"
-                        />
+                          viewBox="0 0 100 56"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={4.5}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="pointer-events-none absolute bottom-2 right-3 z-20 h-8 w-14 text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]"
+                        >
+                          <path d="M40 50 C 24 49, 14 36, 11 10" />
+                          <path d="M3 18 L 11 8 L 22 14" />
+                          <path d="M60 50 C 76 44, 86 32, 89 10" />
+                          <path d="M79 15 L 89 8 L 97 18" />
+                        </svg>
                       </div>
 
                       {/* 2択タブ */}
