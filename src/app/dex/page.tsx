@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -91,6 +91,16 @@ export default function BossDexPage() {
         : null,
     [dexEntries, selectedStyle]
   );
+
+  // 詳細ウィンドウを開いている間は、後ろのページをスクロールさせない
+  useEffect(() => {
+    if (!activeEntry) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [activeEntry]);
 
   const handleOpenDetail = (entry: DexEntry) => {
     if (!entry.unlocked) {
@@ -371,7 +381,7 @@ export default function BossDexPage() {
           onClick={() => setSelectedStyle(null)}
         >
           <div
-            className="rpg-wood-panel max-h-[90vh] w-full max-w-3xl overflow-y-auto p-3"
+            className="rpg-wood-panel w-full max-w-4xl p-2.5 max-md:max-h-[92vh] max-md:overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             {(() => {
@@ -380,9 +390,9 @@ export default function BossDexPage() {
               const isBossView = viewForm === 'boss';
 
               return (
-                <div className="rpg-parchment p-5 sm:p-6">
+                <div className="rpg-parchment p-4 sm:px-5">
                   {/* モーダルヘッダー */}
-                  <div className="flex items-start justify-between gap-3 border-b-2 border-[#c5a467] pb-3">
+                  <div className="flex items-start justify-between gap-3 border-b-2 border-[#c5a467] pb-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span
@@ -394,7 +404,7 @@ export default function BossDexPage() {
                           科目：{theme.subjectLabel} / {theme.bossTitle}
                         </span>
                       </div>
-                      <h2 className="mt-1 text-xl font-black text-[#2d1807] sm:text-2xl">
+                      <h2 className="mt-0.5 text-xl font-black text-[#2d1807]">
                         {isBossView
                           ? theme.bossName
                           : `${activeEntry.primaryMonster?.name || theme.chibiName}（浄化後）`}
@@ -414,9 +424,9 @@ export default function BossDexPage() {
                     </button>
                   </div>
 
-                  <div className="mt-5 grid gap-5 md:grid-cols-12">
+                  <div className="mt-3 grid gap-4 md:grid-cols-12">
                     {/* 左：姿プレビュー＆切替ボタン */}
-                    <div className="flex flex-col justify-between space-y-3 md:col-span-5">
+                    <div className="flex flex-col space-y-2.5 md:col-span-5">
                       <div
                         className={`relative flex h-60 w-full flex-col items-center justify-center overflow-hidden rounded-2xl border-[3px] border-[#4a2c14] shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)] ${
                           isBossView
@@ -507,96 +517,8 @@ export default function BossDexPage() {
                         </button>
                       </div>
 
-                    </div>
-
-                    {/* 右：戦績・講義名・重要キーワード一覧 */}
-                    <div className="flex flex-col justify-between space-y-4 md:col-span-7">
-                      <div className="space-y-4">
-                        {/* 累計討伐数 & 記憶定着Lv */}
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3">
-                            <div className="flex items-center gap-1.5 text-[11px] font-black text-[#78350f]">
-                              <Trophy className="h-3.5 w-3.5 text-[#b37517]" />
-                              累計討伐数
-                            </div>
-                            <div className="mt-1 text-2xl font-black text-[#8f1d1d]">
-                              {activeEntry.totalDefeatCount}
-                              <span className="ml-1 text-xs font-black text-[#5c3a21]">
-                                回
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3">
-                            <div className="flex items-center gap-1.5 text-[11px] font-black text-[#78350f]">
-                              <Star className="h-3.5 w-3.5 text-amber-500" />
-                              記憶定着Lv（Leitner Box）
-                            </div>
-                            <div className="mt-1 flex items-baseline gap-1.5">
-                              <span className="text-2xl font-black text-emerald-800">
-                                Lv.{activeEntry.maxLeitnerBox}
-                              </span>
-                              <span className="text-xs font-black text-[#5c3a21]">
-                                / 5
-                              </span>
-                            </div>
-                            <div className="mt-1.5 flex gap-1">
-                              {[1, 2, 3, 4, 5].map((lv) => (
-                                <span
-                                  key={lv}
-                                  className={`h-2 flex-1 rounded-full border border-[#4a2c14] ${
-                                    lv <= activeEntry.maxLeitnerBox
-                                      ? 'bg-emerald-500'
-                                      : 'bg-[#e6ce99]'
-                                  }`}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 討伐した講義名 */}
-                        <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3">
-                          <h3 className="flex items-center gap-1.5 text-xs font-black text-[#78350f]">
-                            <ScrollText className="h-4 w-4 text-[#8f1d1d]" />
-                            討伐した講義
-                          </h3>
-                          <ul className="mt-1.5 space-y-1">
-                            {activeEntry.lectureTitles.map((title) => (
-                              <li
-                                key={title}
-                                className="text-sm font-black text-[#2d1807]"
-                              >
-                                ・ {title}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-
-                        {/* 重要キーワード一覧 */}
-                        <div>
-                          <h3 className="flex items-center gap-1.5 text-sm font-black text-[#2d1807]">
-                            <BookOpen className="h-4 w-4 text-[#8f1d1d]" />
-                            対象ボスの重要キーワード一覧
-                          </h3>
-                          <ul className="mt-2 space-y-2">
-                            {activeEntry.keyPoints.map((kp, i) => (
-                              <li
-                                key={i}
-                                className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] px-3 py-2 text-xs font-bold leading-relaxed text-[#2d1807]"
-                              >
-                                <span className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full border border-[#4a2c14] bg-amber-300 text-[10px] font-black text-[#2d1807]">
-                                  {i + 1}
-                                </span>
-                                {kp}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      </div>
-
                       {/* モーダル下部アクション */}
-                      <div className="flex flex-wrap items-center justify-end gap-2 border-t-2 border-[#c5a467] pt-3">
+                      <div className="flex flex-wrap items-center justify-end gap-2 border-t-2 border-[#c5a467] pt-2.5">
                         <Link
                           href="/ranch"
                           onClick={() => playSfx('click', soundEnabled)}
@@ -616,6 +538,95 @@ export default function BossDexPage() {
                           閉じる
                         </button>
                       </div>
+
+                    </div>
+
+                    {/* 右：戦績・講義名・重要キーワード一覧 */}
+                    <div className="md:col-span-7">
+                      <div className="space-y-2.5">
+                        {/* 累計討伐数 & 記憶定着Lv */}
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] px-3 py-2">
+                            <div className="flex items-center gap-1.5 text-[11px] font-black text-[#78350f]">
+                              <Trophy className="h-3.5 w-3.5 text-[#b37517]" />
+                              累計討伐数
+                            </div>
+                            <div className="text-xl font-black text-[#8f1d1d]">
+                              {activeEntry.totalDefeatCount}
+                              <span className="ml-1 text-xs font-black text-[#5c3a21]">
+                                回
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] px-3 py-2">
+                            <div className="flex items-center gap-1.5 text-[11px] font-black text-[#78350f]">
+                              <Star className="h-3.5 w-3.5 text-amber-500" />
+                              記憶定着Lv（Leitner Box）
+                            </div>
+                            <div className="flex items-baseline gap-1.5">
+                              <span className="text-xl font-black text-emerald-800">
+                                Lv.{activeEntry.maxLeitnerBox}
+                              </span>
+                              <span className="text-xs font-black text-[#5c3a21]">
+                                / 5
+                              </span>
+                            </div>
+                            <div className="mt-1 flex gap-1">
+                              {[1, 2, 3, 4, 5].map((lv) => (
+                                <span
+                                  key={lv}
+                                  className={`h-2 flex-1 rounded-full border border-[#4a2c14] ${
+                                    lv <= activeEntry.maxLeitnerBox
+                                      ? 'bg-emerald-500'
+                                      : 'bg-[#e6ce99]'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 討伐した講義名 */}
+                        <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] px-3 py-2">
+                          <h3 className="flex items-center gap-1.5 text-xs font-black text-[#78350f]">
+                            <ScrollText className="h-4 w-4 text-[#8f1d1d]" />
+                            討伐した講義
+                          </h3>
+                          <ul className="mt-1 space-y-0.5">
+                            {activeEntry.lectureTitles.map((title) => (
+                              <li
+                                key={title}
+                                className="text-sm font-black text-[#2d1807]"
+                              >
+                                ・ {title}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        {/* 重要キーワード一覧 */}
+                        <div>
+                          <h3 className="flex items-center gap-1.5 text-sm font-black text-[#2d1807]">
+                            <BookOpen className="h-4 w-4 text-[#8f1d1d]" />
+                            対象ボスの重要キーワード一覧
+                          </h3>
+                          <ul className="mt-1.5 space-y-1.5">
+                            {activeEntry.keyPoints.map((kp, i) => (
+                              <li
+                                key={i}
+                                className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] px-3 py-1.5 text-xs font-bold leading-snug text-[#2d1807]"
+                              >
+                                <span className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full border border-[#4a2c14] bg-amber-300 text-[10px] font-black text-[#2d1807]">
+                                  {i + 1}
+                                </span>
+                                {kp}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+
                     </div>
                   </div>
                 </div>
