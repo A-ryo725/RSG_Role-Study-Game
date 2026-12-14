@@ -1107,19 +1107,19 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     bonusPt={comboPt}
                   />
                 </div>
-                <div className="flex items-center gap-3 rounded-xl border-2 border-[#a88240] bg-[#241409] p-3.5">
+                <div className="flex items-center gap-3 rounded-xl border-2 border-[#a88240] bg-[#241409] p-3">
                   <Image
                     src={resultAssets.chibi}
                     alt="報酬キャラ"
-                    width={52}
-                    height={52}
-                    className="h-12 w-12 shrink-0 object-contain"
+                    width={72}
+                    height={72}
+                    className="h-[68px] w-[68px] shrink-0 object-contain"
                   />
-                  <div>
-                    <div className="text-xs font-bold text-amber-200/80">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-amber-200/80">
                       牧場加入
                     </div>
-                    <div className="text-sm font-black text-sky-300">
+                    <div className="mt-0.5 text-[17px] font-black leading-snug text-sky-300">
                       {victory ? '仲間としてお迎え！' : 'リベンジで仲間入り'}
                     </div>
                   </div>
