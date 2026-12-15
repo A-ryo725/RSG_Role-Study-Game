@@ -1,4 +1,3 @@
-# 【技育CAMP2026】ハッカソン Vol.7
 <div align="center">
 
 <img src="docs/images/app-icon.png" width="200" alt="RSG Role-Study-Game のアプリアイコン">
