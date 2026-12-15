@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
+import { useOnlineRanch } from '@/lib/firebase/useOnlineRanch';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { BossStyle, RanchMonster } from '@/types';
@@ -43,7 +44,13 @@ interface DexEntry {
 }
 
 export default function BossDexPage() {
-  const { monsters, soundEnabled } = useAppStore();
+  const { monsters: localMonsters, soundEnabled } = useAppStore();
+  // オンライン対戦で倒したボスは Firestore の牧場に入るので、ローカルの牧場と合わせて図鑑に出す
+  const { monsters: onlineMonsters } = useOnlineRanch();
+  const monsters = useMemo(
+    () => [...localMonsters, ...onlineMonsters],
+    [localMonsters, onlineMonsters]
+  );
 
   // デモ発表用：ONにすると後ろ2体（ghost, slime）を未討伐シルエット表示にする
   const [demoHideLastTwo, setDemoHideLastTwo] = useState(false);

@@ -125,7 +125,7 @@ async function loadTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentRefe
   const wallets = data.battle ? await Promise.all(uids.map(async uid => {
     const wallet = db.collection('onlineWallets').doc(uid);
     const receipt = wallet.collection('rewards').doc(roomRef.id);
-    const monster = db.doc(`onlineRanches/${uid}/monsters/${onlineMonsterId(data.lectureTitle)}`);
+    const monster = db.doc(`onlineRanches/${uid}/monsters/${onlineMonsterId(data.lectureTitle, roomRef.id)}`);
     const previousMonster = (await tx.get(monster)).data()?.monster as RanchMonster | undefined;
     const walletData = (await tx.get(wallet)).data();
     return { uid, wallet, receipt, monster, previousMonster,
