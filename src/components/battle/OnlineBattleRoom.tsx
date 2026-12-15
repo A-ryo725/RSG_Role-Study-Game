@@ -43,6 +43,7 @@ import { RaidStartOverlay } from './RaidStartOverlay';
 import { DEFEAT_TITLE_SWITCH_MS, VictoryTitleOverlay, VICTORY_TITLE_SWITCH_MS } from './VictoryTitleOverlay';
 import { Mob2DImage } from './Mob2DImage';
 import { DelayedHpBar } from './DelayedHpBar';
+import { OnlineBattleSkeleton } from './OnlineBattleSkeleton';
 import { SlashEffect } from './SlashEffect';
 import { TeamHpGauge } from './TeamHpGauge';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
@@ -95,7 +96,8 @@ export function OnlineBattleRoom({ roomId }: { roomId: string }) {
     <p role="alert" className="rounded-xl bg-[#2c1a0d] p-6">{error}</p>
   </div>;
   // 接続中は何も重ねない（黒い画面を出さず、背景のまま待つ）
-  if (!room) return <div role="status" aria-label="バトルに接続しています" />;
+  // 接続中は白い画面にせず、バトル画面の枠を出しておく
+  if (!room) return <OnlineBattleSkeleton />;
   if (!room.battle) return <div className="mx-auto max-w-3xl space-y-5 p-6">
     <Link href={back} className="rpg-btn-gold inline-block px-4 py-2">集合画面へ戻る</Link>
     <RoomTurnPanel room={room} members={members} uid={profile.uid} />

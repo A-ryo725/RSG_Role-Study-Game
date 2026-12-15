@@ -1,5 +1,17 @@
 # 変更履歴
 
+## 2026-12-15 「全員で開始」後に白い画面を挟まないように修正（newbattle ブランチ）
+### 変更したファイル
+- `src/components/OnlineRoomPanel.tsx`
+- `src/components/battle/OnlineBattleRoom.tsx`
+- `src/components/battle/OnlineBattleSkeleton.tsx`（新規）
+- `src/app/room/[roomId]/loading.tsx`（新規）
+### 変更内容
+- 開始後、バトル画面へ移るまでは集合画面をそのまま表示（ボタンは「出撃中…」で押せない）。これまでは空の表示になっていた
+- バトル画面の読み込み中・ルーム接続中は、白い空の画面ではなくバトル画面と同じ配置の枠（左にステージ、右に問題の列）を表示
+### 確認したこと
+- Firebase Emulator＋開発サーバー＋ブラウザで「全員で開始」を押し、100ms間隔で画面を記録：集合画面 → バトル画面の枠 → バトル画面となり、白い画面は出ない
+
 ## 2026-12-15 集合画面の「全員で開始」ボタンの影を削除（newbattle ブランチ）
 ### 変更したファイル
 - `src/components/OnlineRoomPanel.tsx`
