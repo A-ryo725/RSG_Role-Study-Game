@@ -32,6 +32,8 @@ import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { AuthForm } from '@/components/AuthForm';
 import { OnlineShopSection } from '@/components/OnlineShopSection';
+import { LevelBadge } from '@/components/LevelBadge';
+import { useOnlineWallet } from '@/lib/firebase/useOnlineWallet';
 import {
   RpgCrestIcon,
   RpgCrystalShopIcon,
@@ -198,6 +200,8 @@ function HomePageContent() {
     soundEnabled,
     toggleSound,
   } = useAppStore();
+  // レベルはオンライン対戦のEXP（Firestore）から計算する。読めない間（未ログイン等）は表示しない。
+  const { wallet: onlineWallet } = useOnlineWallet();
 
   const today = useMemo(() => {
     const now = new Date();
@@ -513,9 +517,12 @@ function HomePageContent() {
                 )}
               </div>
 
-              <h1 className="mt-0.5 truncate text-base font-black text-[#2d1807]">
-                {profile.nickname}
-              </h1>
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                <h1 className="truncate text-base font-black text-[#2d1807]">
+                  {profile.nickname}
+                </h1>
+                {onlineWallet && <LevelBadge exp={onlineWallet.exp} />}
+              </div>
             </div>
             {/* 設定（BGM・効果音の大きさ、名前変更、ログアウト） */}
             <button

@@ -1,5 +1,22 @@
 # 変更履歴
 
+## 2026-12-15 オンライン対戦に経験値（EXP）とプレイヤーレベルを追加（newbattle ブランチ）
+### 変更したファイル
+- `src/lib/level.ts`（新規）/ `src/lib/level.test.ts`（新規）
+- `src/lib/server/turnService.ts`
+- `src/lib/onlineItems.ts` / `src/lib/firebase/rooms.ts`
+- `src/components/LevelBadge.tsx`（新規）/ `src/components/battle/ResultLevelPanel.tsx`（新規）
+- `src/components/battle/OnlineBattleRoom.tsx` / `src/app/page.tsx` / `src/app/room/[roomId]/page.tsx`
+- `tests/room-turns.test.ts`
+### 変更内容
+- EXPはオンライン対戦のステージクリア（勝利）時だけ入る。量は獲得単位Ptと同じ。敗北・1人モードでは入らない
+- サーバーが単位Ptと同じトランザクションで `onlineWallets/{uid}.exp` に加算（再送でも二重付与しない）。付与記録 `rewards/{roomId}` に `expGained` と `expBefore` を残す
+- レベルはDBに保存せず累計EXPから計算（Lv1→2は300、以降1レベルごとに+150。最大Lv99。定数は `level.ts` 先頭）
+- オンラインのリザルトに「獲得EXP」「Lv.○ → Lv.○ / LEVEL UP!」「次のレベルまで」を表示
+- ホームの自分の名前の横に「Lv.○」を表示（Firebaseログイン中のみ）
+- 1人モードのリザルトに「EXP・レベルはオンライン対戦でステージクリアすると獲得できます」と案内
+- Firestoreのルール・インデックス・コンソール設定は変更なし。同じアカウントなら他端末でも引き継がれる
+
 ## 2026-12-15 「連続防衛 ○日達成中！」も「連続レイド」に統一（newbattle ブランチ）
 ### 変更したファイル
 - `src/app/page.tsx`

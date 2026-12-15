@@ -1164,6 +1164,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     maxCombo={maxCombo}
                     bonusPt={comboPt}
                   />
+                  {/* EXP・レベルはオンライン対戦だけの仕様。1人モードでは入らないことを案内する */}
+                  <p className="mt-1.5 text-[11px] font-bold leading-snug text-amber-200/70">
+                    ※EXP・レベルは、オンライン対戦でステージクリアすると獲得できます
+                  </p>
                 </div>
                 <div className="flex items-center gap-3 rounded-none border-2 border-[#a88240] bg-[#241409] p-3">
                   <Image

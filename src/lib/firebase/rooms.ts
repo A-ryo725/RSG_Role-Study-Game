@@ -4,7 +4,7 @@ import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { getFirebaseClient } from './client';
 import { getSessionIdToken, resetDemoSession } from './auth';
 import { GameAction, LobbyMember, LobbyRoom, PublicTurn, ROOM_CAPACITY, validateRoomId } from '../roomContracts';
-import type { OnlineItemEffects, OnlineItemId, OnlineWallet } from '../onlineItems';
+import type { OnlineItemEffects, OnlineItemId, OnlineReward, OnlineWallet } from '../onlineItems';
 
 export class RoomRequestError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -91,7 +91,19 @@ export function subscribeOnlineWallet(uid: string, onPoints: (points: number) =>
 export function subscribeOnlineInventory(uid: string, onWallet: (wallet: OnlineWallet) => void, onError: () => void) {
   return onSnapshot(doc(getFirebaseClient().db, 'onlineWallets', uid), snapshot => {
     const data = snapshot.data();
-    onWallet({ points: data?.points ?? 0, items: data?.items ?? {} });
+    onWallet({ points: data?.points ?? 0, items: data?.items ?? {}, exp: typeof data?.exp === 'number' ? data.exp : 0 });
+  }, onError);
+}
+
+/** そのルームで自分に付与された報酬記録を読む。まだ無い（付与前）間は null を返す。 */
+export function subscribeOnlineReward(uid: string, roomId: string, onReward: (reward: OnlineReward | null) => void, onError: () => void) {
+  const ref = doc(getFirebaseClient().db, 'onlineWallets', uid, 'rewards', validateRoomId(roomId));
+  return onSnapshot(ref, snapshot => {
+    const data = snapshot.data();
+    if (!data) return onReward(null);
+    onReward({ points: data.points ?? 0,
+      expGained: typeof data.expGained === 'number' ? data.expGained : 0,
+      expBefore: typeof data.expBefore === 'number' ? data.expBefore : 0 });
   }, onError);
 }
 

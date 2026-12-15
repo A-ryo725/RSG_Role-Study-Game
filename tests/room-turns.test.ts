@@ -149,11 +149,16 @@ test('勝利時の最高コンボ報酬は一度だけ加算し、再送・再�
   const receipt = ref.collection('rewards').doc(game.roomId);
   assert.equal((await ref.get()).data()!.points, 375); // 150 + 5正解×35 + 最大5コンボ×10
   assert.equal((await receipt.get()).data()!.maxCombo, 5);
+  // EXPはステージクリア時、獲得単位Ptと同じ量。付与前の値も記録する
+  assert.equal((await ref.get()).data()!.exp, 375);
+  assert.equal((await receipt.get()).data()!.expGained, 375);
+  assert.equal((await receipt.get()).data()!.expBefore, 0);
   for (let i = 0; i < 3; i++) {
     await api(game.host, 'answer', { turnIndex: 0, choiceIndex: game.choiceIndex }, game.roomId);
     await api(game.guest, 'advance', { turnIndex: 0 }, game.roomId);
   }
   assert.equal((await ref.get()).data()!.points, 375);
+  assert.equal((await ref.get()).data()!.exp, 375);
   assert.equal((await ref.collection('rewards').get()).size, 1);
   assert.equal((await clientRead(`onlineWallets/${game.host.uid}`, game.host)).status, 200);
   assert.equal((await clientRead(`onlineWallets/${game.host.uid}`, game.guest)).status, 403);
@@ -170,6 +175,9 @@ test('敗北時はコンボ追加報酬を付与しない', async () => {
   assert.equal(battle.outcome, 'defeat');
   assert.equal(battle.players[game.host.uid].maxCombo, 4);
   assert.equal((await getAdminServices().db.doc(`onlineWallets/${game.host.uid}`).get()).data()!.points, 40);
+  // 敗北ではEXPは入らない
+  assert.equal((await getAdminServices().db.doc(`onlineWallets/${game.host.uid}`).get()).data()!.exp, 0);
+  assert.equal((await getAdminServices().db.doc(`onlineWallets/${game.host.uid}/rewards/${game.roomId}`).get()).data()!.expGained, 0);
 });
 
 test('同じ参加者が別ルームで同時クリアしても残高の加算を失わない', async () => {
@@ -177,6 +185,7 @@ test('同じ参加者が別ルームで同時クリアしても残高の加算�
   await Promise.all([finalBattle('victory', host), finalBattle('victory', host)]);
   const wallet = getAdminServices().db.doc(`onlineWallets/${host.uid}`);
   assert.equal((await wallet.get()).data()!.points, 750);
+  assert.equal((await wallet.get()).data()!.exp, 750);
   assert.equal((await wallet.collection('rewards').get()).size, 2);
 });
 

@@ -20,6 +20,7 @@ import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
 import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS, DEFEAT_CRUMBLE_AT_MS } from '@/components/three/defeatTiming';
 import { pickMobModel } from '@/components/three/bossModels';
 import { AnimatedEarnedPoints } from './AnimatedEarnedPoints';
+import { ResultLevelPanel } from './ResultLevelPanel';
 import {
   BOSS_WARNING_DELAY_MS,
   BOSS_WARNING_DURATION_MS,
@@ -288,7 +289,8 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
             bonusClassName="mt-1 text-sm font-bold text-amber-200/85"
           />
         </div>
-        <p>オンライン獲得Ptへ反映済みです。</p>
+        <ResultLevelPanel uid={uid} roomId={room.roomId} victory={battle.outcome === 'victory'} />
+        <p>オンライン獲得Pt・EXPへ反映済みです。</p>
         <ul className="space-y-2" aria-label="チーム成績">{members.map(member => <li key={member.uid}>
           {member.nickname} · 正解 {battle.players[member.uid]?.correctCount ?? 0}問 · 最大コンボ {battle.players[member.uid]?.maxCombo ?? 0}
         </li>)}</ul>

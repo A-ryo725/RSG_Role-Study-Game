@@ -9,6 +9,7 @@ import { getAdvanceDeadlineMs, shouldAdvance } from '../battle/advance';
 import { updateMissedQueue } from '../battle/questionQueue';
 import { buildOnlineMonster, onlineMonsterId } from './onlineRanch';
 import type { RanchMonster } from '@/types';
+import { computeEarnedExp } from '../level';
 
 // サーバー内の問題型。正解・根拠を含むのでクライアントの型と分離する。
 interface PrivateQuestion {
@@ -125,8 +126,11 @@ async function loadTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentRefe
     const wallet = db.collection('onlineWallets').doc(uid);
     const receipt = wallet.collection('rewards').doc(roomRef.id);
     const monster = db.doc(`onlineRanches/${uid}/monsters/${onlineMonsterId(data.lectureTitle)}`);
-    return { uid, wallet, receipt, monster, previousMonster: (await tx.get(monster)).data()?.monster as RanchMonster | undefined,
-      balance: (await tx.get(wallet)).data()?.points ?? 0, granted: (await tx.get(receipt)).exists };
+    const previousMonster = (await tx.get(monster)).data()?.monster as RanchMonster | undefined;
+    const walletData = (await tx.get(wallet)).data();
+    return { uid, wallet, receipt, monster, previousMonster,
+      balance: walletData?.points ?? 0, exp: typeof walletData?.exp === 'number' ? walletData.exp : 0,
+      granted: (await tx.get(receipt)).exists };
   })) : [];
   return { ref, turn: turn.data()!, secret: secret.data()!, uids, answers: answerMap, wallets };
 }
@@ -150,9 +154,11 @@ function finishTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentReferenc
     if (final) for (const wallet of state.wallets) {
       if (wallet.granted) continue;
       const player = battle.players[wallet.uid];
+      // EXPはステージクリア時だけ、獲得単位Ptと同じ量を加算する。付与前の値も残し、リザルトのレベルアップ表示に使う。
+      const expGained = computeEarnedExp(battle.outcome === 'victory', player.earnedPoints);
       tx.create(wallet.receipt, { roomId: roomRef.id, points: player.earnedPoints,
-        maxCombo: player.maxCombo, outcome: battle.outcome, grantedAt: now });
-      tx.set(wallet.wallet, { points: wallet.balance + player.earnedPoints, updatedAt: now }, { merge: true });
+        maxCombo: player.maxCombo, outcome: battle.outcome, expGained, expBefore: wallet.exp, grantedAt: now });
+      tx.set(wallet.wallet, { points: wallet.balance + player.earnedPoints, exp: wallet.exp + expGained, updatedAt: now }, { merge: true });
       if (battle.outcome === 'victory') {
         const asked = (state.secret.askedIds ?? []) as string[];
         const mistakes = (playerMistakes[wallet.uid] ?? []).filter(id => asked.includes(id));
