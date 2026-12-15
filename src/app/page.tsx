@@ -100,19 +100,14 @@ function formatDisplayDate(dateStr: string): string {
   return `${y}/${m}/${d}（${WEEKDAY_JA[dt.getDay()]}）`;
 }
 
-function createDefaultExams(today: Date): ExamSchedule[] {
-  return [
-    {
-      id: 'exam-default-1',
-      subject: 'データベース論 期末試験',
-      date: formatLocalDate(addDays(today, 5)),
-    },
-    {
-      id: 'exam-default-2',
-      subject: 'アルゴリズムとデータ構造 試験',
-      date: formatLocalDate(addDays(today, 12)),
-    },
-  ];
+// 以前は初回表示時にデモ用の試験日程（id が exam-default- で始まる2件）を自動で入れていた。
+// 自動投入はやめ、保存済みのデモ用データも読み込み時に取り除く。
+const LEGACY_DEFAULT_EXAM_ID_PREFIX = 'exam-default-';
+
+function removeLegacyDefaultExams(exams: ExamSchedule[]): ExamSchedule[] {
+  return exams.filter(
+    (exam) => !String(exam?.id ?? '').startsWith(LEGACY_DEFAULT_EXAM_ID_PREFIX)
+  );
 }
 
 function normalizeSubjectCore(text: string): string {
@@ -231,7 +226,7 @@ function HomePageContent() {
   }, []);
 
   // 試験日程（profile.uid ごとに localStorage 永続化）
-  const [exams, setExams] = useState<ExamSchedule[]>(() => createDefaultExams(today));
+  const [exams, setExams] = useState<ExamSchedule[]>([]);
   const [examsLoadedUid, setExamsLoadedUid] = useState<string>('');
   const [newExamSubject, setNewExamSubject] = useState('');
   const [newExamDate, setNewExamDate] = useState(() =>
@@ -245,23 +240,18 @@ function HomePageContent() {
       if (raw) {
         const parsed = JSON.parse(raw) as ExamSchedule[];
         if (Array.isArray(parsed)) {
-          setExams(parsed);
+          setExams(removeLegacyDefaultExams(parsed));
           setExamsLoadedUid(profile.uid);
           return;
         }
       }
-      const defaults = createDefaultExams(today);
-      setExams(defaults);
-      localStorage.setItem(
-        `${EXAM_STORAGE_PREFIX}${profile.uid}`,
-        JSON.stringify(defaults)
-      );
+      setExams([]);
       setExamsLoadedUid(profile.uid);
     } catch {
-      setExams(createDefaultExams(today));
+      setExams([]);
       setExamsLoadedUid(profile.uid);
     }
-  }, [profile.uid, today]);
+  }, [profile.uid]);
 
   useEffect(() => {
     if (!profile.uid || examsLoadedUid !== profile.uid) return;
