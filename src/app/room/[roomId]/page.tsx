@@ -24,7 +24,6 @@ import {
   Shield,
   Smartphone,
   Swords,
-  Trophy,
 } from 'lucide-react';
 import { INITIAL_PARTY_BOTS } from '@/data/mockData';
 import { useAppStore } from '@/lib/appStore';
@@ -1189,10 +1188,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               <section className="flex min-w-0 flex-col justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <Trophy className="h-5 w-5 text-amber-700" />
                     <h2 className="text-base font-black text-[#2d1807]">
                       {wrongQuestions.length > 0
-                        ? 'あなた専用の3行弱点チートシート（間違えた問題のみ抽出）'
+                        ? '弱点克服シート（間違えた問題のみ抽出）'
                         : '全問パーフェクト！試験直前の重要ポイント3選'}
                     </h2>
                   </div>
