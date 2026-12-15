@@ -1,5 +1,17 @@
 # 変更履歴
 
+## 2026-12-15 敗北時に DEFEAT が崩れて消えるタイトル演出を追加（1人・オンライン共通、newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/VictoryTitleOverlay.tsx`：`variant`（`'victory' | 'defeat'`）を追加。defeat は「DEFEAT」が文字ごとに重さを失い、粒になって上へ消える（約2.25秒）。元デモの TRY AGAIN ボタンは入れず、文字を画面中央に配置。`DEFEAT_TITLE_SWITCH_MS`（1.15秒）でリザルトへ切り替え
+- `src/app/room/[roomId]/page.tsx`：味方HPが0になり「次へ」で進むとき、敗北タイトルを全画面に重ね、1.15秒後にリザルトへ。演出の状態を `titleFx`（勝利／敗北共通）にまとめた
+- `src/components/battle/OnlineBattleRoom.tsx`：「リザルトへ」で、勝利なら VICTORY、敗北なら DEFEAT を全画面に重ねてからリザルトへ
+
+### 確認したこと
+- `npm run build` 成功（型エラーなし）
+- `npm test`：pass 129 / fail 0
+- 描画関数を Playwright で 1280×720 に表示（t=0.5・1.3・1.8秒）。文字が中央に出て、左から順に崩れて粒になり消えることを確認
+
 ## 2026-12-15 ボス撃破時の LEVEL COMPLETE! の帯を削除し、オンラインにも勝利タイトル演出を追加（newbattle ブランチ）
 
 ### 変更したファイル

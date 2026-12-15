@@ -57,6 +57,7 @@ import { TeamHpGauge } from '@/components/battle/TeamHpGauge';
 import { PlayerCard } from '@/components/battle/PlayerCard';
 import { OnlineBattleRoom } from '@/components/battle/OnlineBattleRoom';
 import {
+  DEFEAT_TITLE_SWITCH_MS,
   VictoryTitleOverlay,
   VICTORY_TITLE_SWITCH_MS,
 } from '@/components/battle/VictoryTitleOverlay';
@@ -355,8 +356,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [outcome, setOutcome] = useState<'victory' | 'defeat' | null>(null);
   // ボス撃破演出中（解説前）。この間のキー入力は何もしない
   const [bossDefeatPending, setBossDefeatPending] = useState(false);
-  // 勝利タイトル演出の開始時刻（performance.now()）。解説画面→リザルト画面をまたいで表示する
-  const [victoryTitleStartAt, setVictoryTitleStartAt] = useState<number | null>(null);
+  // 勝利／敗北タイトル演出（開始時刻は performance.now()）。バトル画面→リザルト画面をまたいで表示する
+  const [titleFx, setTitleFx] = useState<{ variant: 'victory' | 'defeat'; startAt: number } | null>(
+    null
+  );
   const [motion, setMotion] = useState<BattleMotion>('idle');
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('3d');
   const [purifiedUi, setPurifiedUi] = useState(false);
@@ -771,8 +774,14 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         setDamagePopup(null);
         // 味方HPが0になったら敗北
         if (turnResult.teamDefeated) {
-          setOutcome('defeat');
-          setPhase('result');
+          // 敗北タイトルを全画面に重ね、文字が崩れはじめたところでリザルト画面へ切り替える
+          setTitleFx({ variant: 'defeat', startAt: performance.now() });
+          timersRef.current.push(
+            setTimeout(() => {
+              setOutcome('defeat');
+              setPhase('result');
+            }, DEFEAT_TITLE_SWITCH_MS)
+          );
           return;
         }
 
@@ -918,18 +927,18 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
   // ボス撃破後、最後の問題の解説を見てから何かキー（タップ）でリザルトへ
   const handleFinishBattle = useCallback(() => {
-    if (phase !== 'finalReveal' || victoryTitleStartAt !== null) return;
+    if (phase !== 'finalReveal' || titleFx !== null) return;
     if (Date.now() - revealStartRef.current < REVEAL_READY_GUARD_MS) return;
     playSfx('click', soundEnabled);
     // 勝利タイトルを全画面に重ね、字がまとまったところでリザルト画面へ切り替える
-    setVictoryTitleStartAt(performance.now());
+    setTitleFx({ variant: 'victory', startAt: performance.now() });
     timersRef.current.push(
       setTimeout(() => {
         setOutcome('victory');
         setPhase('result');
       }, VICTORY_TITLE_SWITCH_MS)
     );
-  }, [phase, soundEnabled, victoryTitleStartAt]);
+  }, [phase, soundEnabled, titleFx]);
 
   // 次へ進む条件（全員押した／最初の1人から10秒／解説から30秒）を一定間隔で判定する
   useEffect(() => {
@@ -1008,7 +1017,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     setAskedCount(0);
     setOutcome(null);
     setBossDefeatPending(false);
-    setVictoryTitleStartAt(null);
+    setTitleFx(null);
     setRaidIntroKey(Date.now());
     setPhase('answering');
     setTeamHp(TEAM_MAX_HP);
@@ -1088,10 +1097,12 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         className="relative flex min-h-screen items-center overflow-hidden px-4 py-3 sm:py-4"
       >
         <ResultBgm enabled={soundEnabled} />
-        {victoryTitleStartAt !== null && (
+        {titleFx && (
           <VictoryTitleOverlay
-            startAt={victoryTitleStartAt}
-            onDone={() => setVictoryTitleStartAt(null)}
+            key={titleFx.startAt}
+            variant={titleFx.variant}
+            startAt={titleFx.startAt}
+            onDone={() => setTitleFx(null)}
           />
         )}
         <Image
@@ -1386,10 +1397,12 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       className="relative flex flex-col overflow-y-auto overflow-x-hidden p-2 sm:p-3 pl:p-1"
       style={{ height: `calc(100dvh - ${navHeight}px)` }}
     >
-      {victoryTitleStartAt !== null && (
+      {titleFx && (
         <VictoryTitleOverlay
-          startAt={victoryTitleStartAt}
-          onDone={() => setVictoryTitleStartAt(null)}
+          key={titleFx.startAt}
+          variant={titleFx.variant}
+          startAt={titleFx.startAt}
+          onDone={() => setTitleFx(null)}
         />
       )}
       {/* レイド開始：メンバーが上下交互に集まり、敵ステージとクイズ欄にまたがる画面中央に RAID START */}

@@ -29,7 +29,7 @@ import {
 } from './FloorTransitionOverlay';
 import { PlayerCard } from './PlayerCard';
 import { RaidStartOverlay } from './RaidStartOverlay';
-import { VictoryTitleOverlay, VICTORY_TITLE_SWITCH_MS } from './VictoryTitleOverlay';
+import { DEFEAT_TITLE_SWITCH_MS, VictoryTitleOverlay, VICTORY_TITLE_SWITCH_MS } from './VictoryTitleOverlay';
 import { Mob2DImage } from './Mob2DImage';
 import { DelayedHpBar } from './DelayedHpBar';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
@@ -68,25 +68,25 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   const [view, setView] = useState<{ turn: PublicTurn | null; ownChoice: number | null }>({ turn: null, ownChoice: null });
   const [mode, setMode] = useState<'3d' | 'ui'>('3d');
   const [showResult, setShowResult] = useState(false);
-  // 勝利タイトル演出の開始時刻（performance.now()）。バトル画面→リザルト画面をまたいで表示する
-  const [victoryTitleStartAt, setVictoryTitleStartAt] = useState<number | null>(null);
+  // 勝利／敗北タイトル演出（開始時刻は performance.now()）。バトル画面→リザルト画面をまたいで表示する
+  const [titleFx, setTitleFx] = useState<{ variant: 'victory' | 'defeat'; startAt: number } | null>(null);
   const resultTimerRef = useRef<number | null>(null);
   useEffect(() => () => {
     if (resultTimerRef.current !== null) window.clearTimeout(resultTimerRef.current);
   }, []);
-  // 「リザルトへ」：勝利なら勝利タイトルを全画面に重ね、字がまとまったところでリザルトへ切り替える
+  // 「リザルトへ」：勝利／敗北タイトルを全画面に重ね、少ししてからリザルトへ切り替える
   const goToResult = useCallback(() => {
-    if (battle.outcome !== 'victory') {
-      setShowResult(true);
-      return;
-    }
-    if (victoryTitleStartAt !== null) return;
+    if (!battle.outcome || titleFx !== null) return;
+    const variant = battle.outcome === 'victory' ? 'victory' : 'defeat';
     playSfx('click', soundEnabledRef.current);
-    setVictoryTitleStartAt(performance.now());
-    resultTimerRef.current = window.setTimeout(() => setShowResult(true), VICTORY_TITLE_SWITCH_MS);
-  }, [battle.outcome, victoryTitleStartAt]);
-  const victoryTitle = victoryTitleStartAt !== null && (
-    <VictoryTitleOverlay startAt={victoryTitleStartAt} onDone={() => setVictoryTitleStartAt(null)} />
+    setTitleFx({ variant, startAt: performance.now() });
+    resultTimerRef.current = window.setTimeout(
+      () => setShowResult(true),
+      variant === 'victory' ? VICTORY_TITLE_SWITCH_MS : DEFEAT_TITLE_SWITCH_MS
+    );
+  }, [battle.outcome, titleFx]);
+  const titleOverlay = titleFx && (
+    <VictoryTitleOverlay key={titleFx.startAt} variant={titleFx.variant} startAt={titleFx.startAt} onDone={() => setTitleFx(null)} />
   );
   const [size, setSize] = useState({ width: 760, height: 440, isSm: true });
   const [bossWarningKey, setBossWarningKey] = useState<number | null>(null);
@@ -274,7 +274,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
     const basePt = Math.max(0, totalPt - bonusPt);
     return <main className="mx-auto max-w-3xl space-y-5 p-5" aria-label="オンラインリザルト">
       <ResultBgm enabled={soundEnabled} />
-      {victoryTitle}
+      {titleOverlay}
       <section className="rpg-wood-panel space-y-5 p-6 text-amber-50">
         <h1 className="text-3xl font-black">{battle.outcome === 'victory' ? 'ステージクリア！' : '再挑戦しよう'}</h1>
         <p>{room.lectureTitle} · ランク {computeRank(battle.outcome === 'victory', accuracy)} · 正答率 {accuracy}%</p>
@@ -301,7 +301,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   return <main className="mx-auto max-w-7xl space-y-4 px-4 pb-4 pt-14" aria-label="オンラインバトル">
     {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、ボス撃破の発光開始で止める） */}
     <BattleBgm enabled={soundEnabled && !isBossDefeated} quiet={revealed} />
-    {victoryTitle}
+    {titleOverlay}
     {/* レイド開始：メンバーが上下交互に集まり、ステージとクイズ欄にまたがる画面中央に RAID START */}
     {raidIntroKey !== null && (
       <RaidStartOverlay key={raidIntroKey} members={players} onDone={() => setRaidIntroKey(null)} />
