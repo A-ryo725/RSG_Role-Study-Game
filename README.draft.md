@@ -108,7 +108,7 @@
 
 #### 1. 資料を入れるだけで、その授業専用のクイズになる
 
-市販の問題集ではなく、**自分の授業のスライドから**問題を作ります。PDF・PPTXはAIを使わずにサーバーで文字を抜き出してからAIに送り、文字が取れないスキャンPDFやPNGだけ画像としてAIに読ませます。
+市販の問題集ではなく、**自分の授業のスライドから**問題を作ります。PDF・PPTXはAIを使わずにサーバーで文字を抜き出してからAIに送り、文字が取れないスキャンPDF・文字化けしたPDF・PNGだけ画像としてAIに読ませます。
 
 #### 2. 「全員で答える」から、1人で勉強するより続く
 
@@ -152,7 +152,7 @@
 - **プライバシー** — 資料の原本は保存せず、AIへ送る前に「個人情報・機密資料は入れない」ことを画面で伝えます。
 - **AIの出力を信用しない** — 件数・段階・回答形式・正解位置・問題文の重複をサーバーで検証してから使います。
 - **運用コスト** — PDF・PPTXは文字を抜き出してから送り、AIの利用量を抑えます。モデルが応答しないときは代替モデルへ自動で切り替えます。
-- **文字化けした資料への対応**  文字化けと判定されたとき、PDFはテキスト抽出をやめ、ファイルそのもの（Base64）を Gemini に渡して画像として読ませる。PPTXは400エラーとして、「PDFまたはPNG画像に書き出してからアップロードしてください」と表示する。
+- **文字化けした資料への対応** — 文字化けと判定したとき、PDFはテキスト抽出をやめてファイルごとGeminiに渡し、画像として読ませます。PPTXはエラーにして「PDFまたはPNG画像に書き出してからアップロードしてください」と表示します。
 
 <br>
 
@@ -195,7 +195,7 @@
 | **サーバーで一度だけ集計・報酬確定。** 全員回答または締切時に、Firestoreのトランザクション内で状態を再確認して集計。報酬は付与記録を先に読み、重複送信でも二重加算しない | [src/lib/server/onlineBattle.ts](src/lib/server/onlineBattle.ts)、[turnService.ts](src/lib/server/turnService.ts) |
 | **問題の分割生成。** 最初の雑魚戦用(最大10問)だけ先に作って待ち時間を減らし、残りは順番に追加生成。90秒の生成ロックで同時要求でもAIを二重に呼ばない | [src/lib/quizBatchGeneration.ts](src/lib/quizBatchGeneration.ts)、[src/lib/server/roomGeneration.ts](src/lib/server/roomGeneration.ts) |
 | **AI出力の検証。** 件数・段階・回答形式・正解位置・文字数・問題文の重複をチェック | [src/lib/quizValidation.ts](src/lib/quizValidation.ts) |
-| **資料の軽量化。** PDF・PPTXから文字を抜き出し、文字化けを検知したら画像として読ませるよう案内する。PPTXは展開後のサイズに上限を設ける | [src/lib/extractMaterials.ts](src/lib/extractMaterials.ts) |
+| **資料の軽量化。** PDF・PPTXから文字を抜き出す。文字化けを検知したら、PDFは画像としてAIに読ませ、PPTXはPDF・PNGに書き出すよう案内する。PPTXは展開後のサイズに上限を設ける | [src/lib/extractMaterials.ts](src/lib/extractMaterials.ts) |
 | **公開範囲を分けたFirestoreルール。** 正解・未出題の問題・招待トークンのハッシュはブラウザから一切読めない領域に置く | [firestore.rules](firestore.rules) |
 
 ### システム構成
