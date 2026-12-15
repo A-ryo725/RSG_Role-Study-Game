@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 2026-12-15 2D表示のボスとゆるキャラを大きくした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/enemyStageLayout.ts`：2Dのボス・ゆるキャラの最大の高さを 176／208px → 224／256px（幅640px未満の画面／それ以上の画面）にした。絵の余白（`IMAGE_PADDING`）を、いま使っている `public/sprites/` のボス・ゆるキャラ画像を測った値に更新した
+- `src/components/battle/enemyStageLayout.test.ts`：絵の横幅の値を上に合わせた
+
 ## 2026-12-15 2D表示の雑魚を大きくした（newbattle ブランチ）
 
 ### 変更したファイル

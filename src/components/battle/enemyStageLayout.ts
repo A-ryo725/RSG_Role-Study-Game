@@ -78,7 +78,7 @@ const SLASH_MAX_PX = 200;
 /** 2D の画像の最大の高さ（雑魚は画像の周りの透明な余白が大きいので、ボスに近い大きさにする） */
 const IMAGE_MAX_PX = {
   mob: { base: 176, sm: 200 },
-  boss: { base: 176, sm: 208 },
+  boss: { base: 224, sm: 256 },
 };
 /** 2D：ふわふわ浮く動き（animate-float-slow）の上への移動量 */
 const IMAGE_FLOAT_PX = 5;
@@ -92,10 +92,11 @@ const IMAGE_DEFEAT_SCALE = 1.1;
  */
 type ImageBox = [padTop: number, padBottom: number, widthRatio: number];
 const IMAGE_PADDING: Record<BossStyle, { boss: ImageBox; chibi: ImageBox }> = {
-  dragon: { boss: [0.178, 0.096, 0.9], chibi: [0.096, 0.096, 0.55] },
-  golem: { boss: [0.074, 0.041, 0.81], chibi: [0.104, 0.099, 0.59] },
-  slime: { boss: [0.051, 0.053, 0.875], chibi: [0.182, 0.159, 0.67] },
-  ghost: { boss: [0.068, 0.07, 0.79], chibi: [0.151, 0.141, 0.59] },
+  // public/sprites の boss_*.png・chibi_*.png を測った値
+  dragon: { boss: [0.188, 0.109, 0.951], chibi: [0.097, 0.099, 0.549] },
+  golem: { boss: [0.08, 0.057, 0.789], chibi: [0.104, 0.1, 0.591] },
+  slime: { boss: [0.066, 0.062, 0.823], chibi: [0.182, 0.185, 0.629] },
+  ghost: { boss: [0.075, 0.051, 0.83], chibi: [0.151, 0.143, 0.588] },
 };
 /** 2D の雑魚（public/sprites/mob_*.png）の余白。6体のうち、上下の余白がいちばん小さい値・横幅がいちばん広い値 */
 const MOB_IMAGE_PADDING: ImageBox = [0.158, 0.111, 0.668];
