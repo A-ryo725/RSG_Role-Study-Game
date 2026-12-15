@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState } from 'react';
 import { Check, Copy, Crown, Play, Users, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { RpgRoleAvatarIcon } from '@/components/RpgIcons';
@@ -14,8 +13,6 @@ import type { GameAction } from '@/lib/roomContracts';
 import type { AnswerFormat, Difficulty } from '@/types';
 import { useRouter } from 'next/navigation';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
-import { RaidStartOverlay } from '@/components/battle/RaidStartOverlay';
-import { raidIntroPlayedKey, toOnlinePlayers } from '@/components/battle/onlinePlayers';
 
 const QR_CODE_SIZE = 140;
 const LOBBY_PANEL_MIN_HEIGHT_CLASS = 'min-h-[348px]';
@@ -74,23 +71,14 @@ export function OnlineRoomPanel({
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   }, [roomId]);
-  // 「全員で開始」でこの画面のまま開始を見届けたときは、レイド開始演出を流してからバトル画面へ移る
-  const [introKey, setIntroKey] = useState<number | null>(null);
-  const prevStatusRef = useRef(room?.status);
+  // 開始したらすぐバトル画面へ移る（レイド開始演出はバトル画面で、敵・問題が出てから流す）
   const goBattle = () => router.replace('/room/' + roomId);
   useEffect(() => {
     router.prefetch('/room/' + roomId);
   }, [router, roomId]);
   useEffect(() => {
-    const prev = prevStatusRef.current;
-    prevStatusRef.current = room?.status;
     if (!hasBattle || !room || room.status === 'waiting' || error || manageMode) return;
-    if (prev === 'waiting') {
-      try { sessionStorage.setItem(raidIntroPlayedKey(roomId), '1'); } catch {}
-      setIntroKey(Date.now());
-      return;
-    }
-    if (introKey === null) goBattle();
+    goBattle();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasBattle, room?.status, roomId, error, manageMode]);
 
@@ -162,20 +150,9 @@ export function OnlineRoomPanel({
     resolvedTimeLimit ? `${resolvedTimeLimit}秒` : null,
   ].filter((part): part is string => Boolean(part));
 
-  // 開始後（管理画面以外）は進行パネルを出さず、開始演出かバトル画面への移動だけにする
+  // 開始後（管理画面以外）は進行パネルを出さず、バトル画面への移動を待つだけにする（黒い画面は出さない）
   if (room.status !== 'waiting' && hasBattle && !manageMode) {
-    return createPortal(
-      <div className="fixed inset-0 z-[70] bg-[#0d0f1a]" role="status" aria-label="レイド開始">
-        {introKey !== null && (
-          <RaidStartOverlay
-            key={introKey}
-            members={toOnlinePlayers(members, profile.uid, selfAvatarImage)}
-            onDone={goBattle}
-          />
-        )}
-      </div>,
-      document.body
-    );
+    return <div role="status" aria-label="バトル画面へ移動しています" />;
   }
 
   if (room.status !== 'waiting') {

@@ -1,5 +1,20 @@
 # 変更履歴
 
+## 2026-12-15 オンラインのレイド開始演出をバトル画面で敵・問題が出てから流す／黒い画面を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/components/OnlineRoomPanel.tsx`（集合画面）
+- `src/components/battle/OnlineBattleRoom.tsx`
+- `src/components/battle/onlinePlayers.ts`（使わなくなった `raidIntroPlayedKey` を削除）
+- `src/components/battle/RaidStartOverlay.tsx`（コメントのみ）
+### 変更内容
+- 集合画面で「全員で開始」したあと、黒い全画面の上で開始演出を流してから移動していたのをやめ、すぐバトル画面へ移動する
+- バトル画面で、1問目の問題を受け取り、3D表示の部品の読み込みが終わってから（2D表示ならすぐ）、チームメンバーと「RAID START」の演出を出す
+- バトル画面の接続中に出していた黒い全画面も削除（背景のまま待つ）
+- 演出はこれまでどおり、1問目の回答開始時刻（サーバーが `BATTLE_INTRO_MS` = 3秒遅らせた時刻）より前に表示できたときだけ流す
+### 確認したこと
+- `npm run build` 成功、`npm test` 137件成功
+- オンライン対戦は Firebase が必要なため画面では未確認
+
 ## 2026-12-15 オンラインのボス出現待ち時間を2.0秒に短縮（newbattle ブランチ）
 ### 変更したファイル
 - `src/lib/roomContracts.ts`

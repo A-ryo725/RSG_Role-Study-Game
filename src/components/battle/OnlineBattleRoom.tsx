@@ -46,7 +46,6 @@ import { DelayedHpBar } from './DelayedHpBar';
 import { SlashEffect } from './SlashEffect';
 import { TeamHpGauge } from './TeamHpGauge';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
-import { raidIntroPlayedKey } from './onlinePlayers';
 
 /** 被ダメージ・回復の数字を出しておく時間（ソロと同じ） */
 const DAMAGE_POPUP_MS = 1700;
@@ -95,8 +94,8 @@ export function OnlineBattleRoom({ roomId }: { roomId: string }) {
     <Link href={back} className="rpg-btn-gold inline-block px-4 py-2">レイド準備へ戻る</Link>
     <p role="alert" className="rounded-xl bg-[#2c1a0d] p-6">{error}</p>
   </div>;
-  // 接続中は文字の枠を出さず、開始演出と同じ暗い画面のままにする
-  if (!room) return <div className="fixed inset-0 z-[70] bg-[#0d0f1a]" role="status" aria-label="バトルに接続しています" />;
+  // 接続中は何も重ねない（黒い画面を出さず、背景のまま待つ）
+  if (!room) return <div role="status" aria-label="バトルに接続しています" />;
   if (!room.battle) return <div className="mx-auto max-w-3xl space-y-5 p-6">
     <Link href={back} className="rpg-btn-gold inline-block px-4 py-2">集合画面へ戻る</Link>
     <RoomTurnPanel room={room} members={members} uid={profile.uid} />
@@ -214,17 +213,28 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
     return () => observer.disconnect();
   }, []);
 
-  // レイド開始演出：1問目の回答開始（サーバーが演出の分だけ遅らせた startedAt）より前に画面を開いたときだけ1回出す
+  // 3D表示の部品（BattleDungeonScene）を読み込み終えたか。レイド開始演出は背景が出てから始める
+  const [sceneLoaded, setSceneLoaded] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    import('@/components/three/BattleDungeonScene')
+      .catch(() => {})
+      .then(() => { if (alive) setSceneLoaded(true); });
+    return () => { alive = false; };
+  }, []);
+  // レイド開始演出：敵・問題が表示されてから、1問目の回答開始（サーバーが演出の分だけ遅らせた startedAt）より前なら1回出す
   const [raidIntroKey, setRaidIntroKey] = useState<number | null>(null);
   const raidIntroPlayedRef = useRef(false);
+  const stageReady = sceneLoaded || mode === 'ui';
   useEffect(() => {
     if (raidIntroPlayedRef.current || !turn || turn.index !== 0 || turn.status !== 'answering') return;
+    if (!turn.question || !stageReady) return;
     raidIntroPlayedRef.current = true;
-    // 集合画面で演出を流してから来たときは、もう一度は出さない
-    let playedInLobby = false;
-    try { playedInLobby = sessionStorage.getItem(raidIntroPlayedKey(room.roomId)) === '1'; } catch {}
-    if (!playedInLobby && Date.now() < turn.startedAtMs) setRaidIntroKey(turn.startedAtMs);
-  }, [turn, room.roomId]);
+    if (Date.now() >= turn.startedAtMs) return;
+    // 敵・問題を描いた次のコマで演出を始める（turn の更新で取り消さないよう後片付けはしない）
+    const startedAtMs = turn.startedAtMs;
+    requestAnimationFrame(() => requestAnimationFrame(() => setRaidIntroKey(startedAtMs)));
+  }, [turn, stageReady]);
   const revealed = turn?.status === 'result';
   const settling = revealed || room.status === 'result' || room.status === 'finished';
   // 結果表示中は、その問で戦った敵を残す。次の敵はサーバーの次問開始で表示する。

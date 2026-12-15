@@ -23,8 +23,3 @@ export function toOnlinePlayers(members: LobbyMember[], uid: string, selfAvatarI
     };
   });
 }
-
-/** 集合画面で開始演出を再生済みのルームを覚えておくキー（バトル画面で同じ演出を二重に出さない） */
-export function raidIntroPlayedKey(roomId: string): string {
-  return `raid-intro-played:${roomId}`;
-}
