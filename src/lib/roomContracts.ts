@@ -12,7 +12,8 @@ export const BOSS_INTRO_MS = 2500;
 export const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
 export type RoomStatus = 'waiting' | 'answering' | 'result' | 'finished';
 export type GameAction = 'prepare-demo' | 'start' | 'answer' | 'advance' | 'ready';
-export type RoomAction = 'create' | 'join' | GameAction;
+/** rematch：終了したルームと同じ問題・設定で新しい集合ルームを作る（2人目以降は同じ新ルームに入る） */
+export type RoomAction = 'create' | 'join' | 'rematch' | GameAction;
 
 export interface OnlineBattle {
   difficulty: 'easy' | 'normal' | 'hard';

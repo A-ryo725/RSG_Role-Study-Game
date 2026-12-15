@@ -11,8 +11,8 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 export async function consumeRoomQuota(uid: string, action: RoomAction | 'generate' | 'purchase' | 'use-item') {
   const { db } = getAdminServices();
   const ref = db.doc(`roomApiLimits/${hash(uid)}_${action}`);
-  const windowMs = action === 'create' || action === 'prepare-demo' ? 3_600_000 : 60_000;
-  const max = { create: 5, join: 30, 'prepare-demo': 5, start: 10, answer: 30, advance: 60, ready: 30, generate: 12, purchase: 30, 'use-item': 30 }[action];
+  const windowMs = action === 'create' || action === 'rematch' || action === 'prepare-demo' ? 3_600_000 : 60_000;
+  const max = { create: 5, rematch: 10, join: 30, 'prepare-demo': 5, start: 10, answer: 30, advance: 60, ready: 30, generate: 12, purchase: 30, 'use-item': 30 }[action];
   await db.runTransaction(async (tx) => {
     const now = Date.now();
     const saved = (await tx.get(ref)).data();
@@ -77,5 +77,66 @@ export async function joinLobby(uid: string, roomId: string, raw: unknown) {
     tx.create(memberRef, { nickname, joinedAt: Timestamp.now() });
     tx.update(roomRef, { memberCount: data.memberCount + 1 });
     return { roomId };
+  });
+}
+
+/**
+ * 終了したルームと同じ問題・設定で、新しい集合ルーム（待機中）を作る。
+ * 最初に押した人がホストになり、ほかの元メンバーは同じ新ルームへ招待なしで入る。
+ * 報酬（Pt・EXP）はルームごとに付与されるため、新ルームでのバトルは通常どおり付与される。
+ */
+export async function rematchLobby(uid: string, roomId: string, raw: unknown) {
+  validateRoomId(roomId);
+  const input = validateFields(raw, ['nickname']);
+  const nickname = validateRoomText(input.nickname, 16, '表示名');
+  const { db } = getAdminServices();
+  const oldRoomRef = db.doc(`rooms/${roomId}`);
+  const oldSecretRef = db.doc(`roomSecrets/${roomId}`);
+  return db.runTransaction(async (tx) => {
+    const [room, member, secret] = await Promise.all([
+      tx.get(oldRoomRef), tx.get(oldRoomRef.collection('members').doc(uid)), tx.get(oldSecretRef),
+    ]);
+    if (!room.exists || !member.exists) throw new RoomError(403, 'このルームのメンバーだけが操作できます。');
+    const data = room.data()!;
+    if (data.status !== 'finished') throw new RoomError(409, 'バトルの終了後に操作してください。');
+    const saved = secret.data() ?? {};
+    const now = Timestamp.now();
+
+    // すでに誰かが新ルームを作っていれば、そのルームに入る
+    if (typeof saved.rematchRoomId === 'string' && typeof saved.rematchInviteToken === 'string') {
+      const nextRef = db.doc(`rooms/${saved.rematchRoomId}`);
+      const nextMemberRef = nextRef.collection('members').doc(uid);
+      const [next, nextMember] = await Promise.all([tx.get(nextRef), tx.get(nextMemberRef)]);
+      const nextData = next.data();
+      if (!nextData || nextData.expiresAt.toMillis() <= Date.now()) throw new RoomError(410, '次のルームの有効期限が切れています。');
+      if (!nextMember.exists) {
+        if (nextData.status !== 'waiting') throw new RoomError(409, '次のルームはすでに開始しています。');
+        if (nextData.memberCount >= Math.min(nextData.capacity, ROOM_CAPACITY)) throw new RoomError(409, '次のルームは満員です。');
+        tx.create(nextMemberRef, { nickname, joinedAt: now });
+        tx.update(nextRef, { memberCount: nextData.memberCount + 1 });
+      }
+      return { roomId: saved.rematchRoomId as string, inviteToken: saved.rematchInviteToken as string };
+    }
+
+    if (!Array.isArray(saved.questions) || saved.questions.length === 0) throw new RoomError(409, '問題が見つかりません。');
+    const nextRoomId = randomBytes(16).toString('hex');
+    const inviteToken = randomBytes(32).toString('base64url');
+    const expiresAt = Timestamp.fromMillis(now.toMillis() + ROOM_LIFETIME_MS);
+    tx.create(db.doc(`rooms/${nextRoomId}`), {
+      lectureTitle: data.lectureTitle, hostUid: uid, status: 'waiting', memberCount: 1,
+      capacity: ROOM_CAPACITY, createdAt: now, expiresAt,
+      quizReady: true, questionCount: saved.questions.length, currentTurn: -1,
+      timeLimitSec: saved.timeLimitSec,
+      ...(data.format ? { format: data.format } : {}),
+      ...(data.battleVersion === 2 ? { difficulty: data.difficulty, battleVersion: 2, generationComplete: !!data.generationComplete } : {}),
+    });
+    tx.create(db.doc(`rooms/${nextRoomId}/members/${uid}`), { nickname, joinedAt: now });
+    tx.create(db.doc(`roomSecrets/${nextRoomId}`), {
+      inviteHash: hash(inviteToken), questions: saved.questions, timeLimitSec: saved.timeLimitSec,
+      ...(data.battleVersion === 2 ? { generationBatch: saved.generationBatch ?? 1, generationLease: null } : {}),
+    });
+    // 2人目以降が同じ新ルームに入れるよう、元ルームの非公開データに覚えておく
+    tx.update(oldSecretRef, { rematchRoomId: nextRoomId, rematchInviteToken: inviteToken });
+    return { roomId: nextRoomId, inviteToken };
   });
 }

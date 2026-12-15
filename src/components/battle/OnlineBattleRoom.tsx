@@ -5,10 +5,12 @@ import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Box, CheckCircle2, Flame, Lightbulb, RotateCw, Scissors, Shield, Smartphone } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
 import { useOnlineRoom } from '@/lib/firebase/useOnlineRoom';
 import { useOnlineTurn } from '@/lib/firebase/useOnlineTurn';
+import { rematchOnlineRoom } from '@/lib/firebase/rooms';
 import { useOnlineWallet } from '@/lib/firebase/useOnlineWallet';
 import type { LobbyMember, LobbyRoom, OnlineBattle } from '@/lib/roomContracts';
 import type { BattleMotion, PlayerState } from '@/types';
@@ -140,7 +142,24 @@ interface AnsweredQuestion { index: number; prompt: string; answer: string; evid
 function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   room: LobbyRoom; battle: OnlineBattle; members: LobbyMember[]; uid: string; selfAvatarImage?: string;
 }) {
-  const { soundEnabled } = useAppStore();
+  const { soundEnabled, profile } = useAppStore();
+  const router = useRouter();
+  // 「レイド準備へ」：同じ問題・設定の新しい集合ルームを作って（または先に作られたものに入って）集合画面へ戻る
+  const [rematchBusy, setRematchBusy] = useState(false);
+  const [rematchError, setRematchError] = useState('');
+  const backToLobby = async () => {
+    if (rematchBusy) return;
+    playSfx('click', soundEnabled);
+    setRematchBusy(true);
+    setRematchError('');
+    try {
+      const next = await rematchOnlineRoom(room.roomId, profile.nickname);
+      router.push(`/raid#room=${next.roomId}&invite=${next.inviteToken}`);
+    } catch (err) {
+      setRematchError(err instanceof Error ? err.message : '集合画面へ戻れませんでした。');
+      setRematchBusy(false);
+    }
+  };
   const { turn, ownChoice, busy, error, now, effects, act, applyItem } = useOnlineTurn(room, uid);
   const { wallet } = useOnlineWallet();
   const [mode, setMode] = useState<'3d' | 'ui'>('3d');
@@ -339,7 +358,6 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   const enemyLabel = showChibi ? '' : enemy.kind === 'mob' ? mobModel.name : boss.name;
   const hideEnemyHud = showChibi || mobFading || (enemy.kind === 'boss' && motion === 'defeat');
   const enemyHudHideClass = hideEnemyHud ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200' : 'transition-[opacity,visibility] duration-300';
-  const back = `/raid#room=${room.roomId}&manage=1`;
 
   // バトルステージの大きさと、上部の左右のタグが占める範囲を測る（ソロと同じ）
   const [stageSize, setStageSize] = useState<{ height: number; width: number; isSm: boolean; hudSide: number; hudBottom: number } | null>(null);
@@ -551,10 +569,10 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
                 </div>
 
                 <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1.5fr_1fr]">
-                  <Link href={back} onClick={() => playSfx('click', soundEnabled)}
-                    className="flex items-center justify-center rounded-xl bg-[#d4962a] px-4 py-2.5 text-sm font-black text-[#2d1807] transition-colors hover:bg-[#c2861f]">
-                    レイド準備へ
-                  </Link>
+                  <button type="button" onClick={() => void backToLobby()} disabled={rematchBusy}
+                    className="flex items-center justify-center rounded-xl bg-[#d4962a] px-4 py-2.5 text-sm font-black text-[#2d1807] transition-colors hover:bg-[#c2861f] disabled:opacity-60">
+                    {rematchBusy ? '集合画面を準備中…' : 'レイド準備へ'}
+                  </button>
                   <Link href="/" onClick={() => playSfx('click', soundEnabled)}
                     className="flex items-center justify-center rounded-xl border border-[#a88240] bg-white px-6 py-2.5 text-sm font-black text-slate-900 transition-colors hover:bg-amber-50">
                     ホームに戻る
@@ -564,6 +582,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
                     ボス牧場へ行く
                   </Link>
                 </div>
+                {rematchError && <p role="alert" className="mt-2 text-xs font-bold text-rose-700">{rematchError}</p>}
               </section>
             </div>
           </div>

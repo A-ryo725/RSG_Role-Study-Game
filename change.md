@@ -1,5 +1,17 @@
 # 変更履歴
 
+## 2026-12-15 リザルトの「レイド準備へ」で同じ資料の集合画面へ戻る（newbattle ブランチ）
+### 変更したファイル
+- `src/components/battle/OnlineBattleRoom.tsx`
+- `src/lib/server/roomService.ts`（`rematchLobby` を追加）/ `src/lib/server/roomApi.ts`
+- `src/app/api/rooms/[roomId]/rematch/route.ts`（新規）
+- `src/lib/firebase/rooms.ts`（`rematchOnlineRoom` を追加）/ `src/lib/roomContracts.ts`（`RoomAction` に `rematch` を追加）
+### 変更内容
+- オンラインのリザルトで「レイド準備へ」を押すと、終了したルームと同じ問題・設定（難易度・形式・制限時間）で新しい集合ルームを作り、集合画面（参加コード・QR・全員で開始）を表示する
+- 最初に押した人がホスト。ほかの元メンバーが押すと、同じ新ルームに招待なしで入る（満員・開始済み・期限切れはエラー表示）
+- 新ルームは別ルームなので、そこでのバトルも Pt・EXP が通常どおり付与される
+- 作成回数の上限は1時間に10回（`consumeRoomQuota` の `rematch`）
+
 ## 2026-12-15 リザルト画面の外枠の影を削除（newbattle ブランチ）
 ### 変更したファイル
 - `src/components/battle/OnlineBattleRoom.tsx` / `src/app/room/[roomId]/page.tsx`

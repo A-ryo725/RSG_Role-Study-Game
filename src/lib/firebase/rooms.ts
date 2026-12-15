@@ -39,6 +39,12 @@ export function joinOnlineRoom(roomId: string, nickname: string, inviteToken?: s
   return postRoom<{ roomId: string }>(`/api/rooms/${roomId}/join`, { nickname, inviteToken });
 }
 
+/** 終了したルームと同じ問題・設定の新しい集合ルームへ移る（最初の人が作り、ほかの元メンバーは同じルームへ入る） */
+export function rematchOnlineRoom(roomId: string, nickname: string) {
+  validateRoomId(roomId);
+  return postRoom<{ roomId: string; inviteToken: string }>(`/api/rooms/${roomId}/rematch`, { nickname });
+}
+
 export function gameRequest(roomId: string, action: GameAction, input: unknown) {
   validateRoomId(roomId);
   return postRoom<Record<string, unknown>>(`/api/rooms/${roomId}/game/${action}`, input);
