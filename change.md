@@ -1,5 +1,15 @@
 # 変更履歴
 
+## 2026-12-15 ボス出現の WARNING 演出を 3秒 → 2秒にした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/FloorTransitionOverlay.tsx`：`BOSS_WARNING_DURATION_MS` を 2000 にした（警報サイレンも2秒でフェードを始める）
+- `src/app/globals.css`：`.boss-warn-*` の animation-duration を 2000ms にした
+
+### 確認したこと
+- `npm test`・`npm run build` 成功
+- 実際の画面・音は未確認
+
 ## 2026-12-15 レイド開始の帯をやめ、メンバー集合 → RAID START の演出にした（newbattle ブランチ）
 
 ### 変更したファイル

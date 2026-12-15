@@ -237,7 +237,7 @@ body {
 }
 
 /*
- * ボス出現の WARNING 演出（全体 3秒。% は全体に対する位置。下の秒数は 2.8秒だったときの値で、今は約1.07倍）
+ * ボス出現の WARNING 演出（全体 2秒。% は全体に対する位置。下の秒数は 2.8秒だったときの値で、今は約0.71倍）
  *   0.30〜0.70秒：上の帯は左から、下の帯は右から入って画面を上下から囲む（画面もうすく赤くなる）
  *   0.75〜1.05秒：中央の「WARNING / BOSS APPROACHING」が中心から左右へ開く
  *   2.25〜2.40秒：文字が中心へ閉じる
@@ -277,7 +277,7 @@ body {
 .boss-warn-band-bottom,
 .boss-warn-tint,
 .boss-warn-text {
-  animation-duration: 3000ms;
+  animation-duration: 2000ms;
   animation-fill-mode: both;
 }
 .boss-warn-band-top { animation-name: bossWarnBandTop; }

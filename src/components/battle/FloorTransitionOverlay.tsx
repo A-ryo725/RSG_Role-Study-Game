@@ -8,7 +8,7 @@ export const MOB_SLIDE_DURATION_MS = 1000;
 /** 次がボスのとき、NEXT FLOOR を出し始めてから WARNING を出すまでの時間 */
 export const BOSS_WARNING_DELAY_MS = 500;
 /** ボス出現の WARNING 演出の長さ（globals.css の .boss-warn-* の animation-duration と合わせる） */
-export const BOSS_WARNING_DURATION_MS = 3000;
+export const BOSS_WARNING_DURATION_MS = 2000;
 
 export interface FloorTransitionState {
   key: number;
