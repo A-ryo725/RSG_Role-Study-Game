@@ -61,6 +61,13 @@ import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/ene
 import { computeRevealSpace } from '@/components/battle/revealSpace';
 import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
 import { AnimatedEarnedPoints } from '@/components/battle/AnimatedEarnedPoints';
+import {
+  BOSS_DOOR_DURATION_MS,
+  BOSS_DOOR_WARNING_DELAY_MS,
+  FloorTransitionOverlay,
+  type FloorTransitionState,
+  MOB_SLIDE_DURATION_MS,
+} from '@/components/battle/FloorTransitionOverlay';
 
 /** 右の列の文字を小さくして収める画面（PC。スマホ横画面は元から小さい文字なので対象外。globals.css と同じ条件） */
 /** 残り時間がこの秒数を切ったらタイマー音を鳴らす */
@@ -351,6 +358,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [cutInText, setCutInText] = useState<string | null>('レイドバトル開始！');
   // ボス出現時の WARNING 演出（値は再生のたびに変わるキー。null で非表示）
   const [bossWarningKey, setBossWarningKey] = useState<number | null>(null);
+  // 階層移動演出（雑魚→雑魚はスライド、雑魚→ボスはボス扉）
+  const [floorTransition, setFloorTransition] = useState<FloorTransitionState | null>(null);
   // 攻撃が当たった（白い斬撃）・味方の被ダメージ（中央に赤い -N）・回復（緑の +N）
   const [damagePopup, setDamagePopup] = useState<{
     enemyHit: boolean;
@@ -766,10 +775,36 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         const nextTurn = turn + 1;
         if (mobDefeated) {
           setEnemy(nextEnemy);
-          // ボス階は WARNING バナーを出す（雑魚の階は左上のタグの B{n}F が変わるだけ）
           if (nextEnemy.kind === 'boss') {
-            setBossWarningKey(nextTurn);
-            timersRef.current.push(setTimeout(() => setBossWarningKey(null), WARNING_TOTAL_MS));
+            // ボス階は両開きボス扉のあとに WARNING 演出＋警告音を出す
+            playSfx('bossDoor', soundEnabled);
+            setFloorTransition({
+              key: nextTurn,
+              kind: 'boss-door',
+              floorLabel: 'BOSS FLOOR',
+            });
+            timersRef.current.push(
+              setTimeout(() => setFloorTransition(null), BOSS_DOOR_DURATION_MS),
+              setTimeout(() => {
+                playSfx('bossWarning', soundEnabled);
+                setBossWarningKey(nextTurn);
+              }, BOSS_DOOR_WARNING_DELAY_MS),
+              setTimeout(
+                () => setBossWarningKey(null),
+                BOSS_DOOR_WARNING_DELAY_MS + WARNING_TOTAL_MS
+              )
+            );
+          } else {
+            // 雑魚→雑魚の移動は軽快な横スライド演出
+            playSfx('floorSlide', soundEnabled);
+            setFloorTransition({
+              key: nextTurn,
+              kind: 'mob-slide',
+              floorLabel: `B${nextEnemy.floor}F`,
+            });
+            timersRef.current.push(
+              setTimeout(() => setFloorTransition(null), MOB_SLIDE_DURATION_MS)
+            );
           }
         }
 
@@ -971,6 +1006,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     setCorrectCount(0);
     setWrongQuestions([]);
     setDamagePopup(null);
+    setFloorTransition(null);
+    setBossWarningKey(null);
     setMotion('idle');
     setPlayers((prev) =>
       prev.map((p) => ({
@@ -1545,6 +1582,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               {cutInText}
             </div>
           )}
+
+          {/* 階層移動演出（雑魚→雑魚スライド / 雑魚→ボス扉） */}
+          <FloorTransitionOverlay transition={floorTransition} />
 
           {/* ボス出現：上下のしま模様の帯が反対方向から入って画面全体を囲み、中央に WARNING を出す。
               バトル枠の外まで出すため body 直下に描く（端末を縦にしたときの案内 z-[60] よりは下） */}

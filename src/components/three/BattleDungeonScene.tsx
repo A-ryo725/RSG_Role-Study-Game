@@ -101,14 +101,24 @@ function BattleCameraRig({ stage }: { stage: 'mob' | 'boss' }) {
   return null;
 }
 
-function HitMagicCubes({ active }: { active: boolean }) {
+function HitImpactEffect({ active, stage }: { active: boolean; stage: 'mob' | 'boss' }) {
   const groupRef = useRef<THREE.Group>(null);
-  const cubes = useMemo(
+  const outerRingRef = useRef<THREE.Mesh>(null);
+  const outerRingMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const innerRingRef = useRef<THREE.Mesh>(null);
+  const innerRingMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const sparkRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const sparkMatRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
+  const flashLightRef = useRef<THREE.PointLight>(null);
+  const startRef = useRef<number | null>(null);
+
+  const sparks = useMemo(
     () =>
-      Array.from({ length: 12 }).map((_, i) => ({
-        angle: (i / 12) * Math.PI * 2,
-        speed: 1.5 + (i % 3) * 0.7,
-        yBase: 0.6 + (i % 4) * 0.45,
+      Array.from({ length: 18 }).map((_, i) => ({
+        angle: (i / 18) * Math.PI * 2 + (i % 3) * 0.21,
+        speed: 2.6 + (i % 4) * 0.75,
+        zSpeed: 0.45 + (i % 3) * 0.35,
+        color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#fde047' : '#7dd3fc',
       })),
     []
   );
@@ -117,49 +127,124 @@ function HitMagicCubes({ active }: { active: boolean }) {
     const g = groupRef.current;
     if (!g) return;
     if (!active) {
+      startRef.current = null;
       g.visible = false;
+      if (flashLightRef.current) flashLightRef.current.intensity = 0;
       return;
     }
-    g.visible = true;
+
     const t = state.clock.elapsedTime;
-    g.rotation.y = t * 5;
-    g.children.forEach((child, idx) => {
-      const c = cubes[idx];
-      const radius = 1.15 + Math.sin(t * 14 + idx) * 0.55;
-      child.position.set(
-        Math.cos(c.angle + t * c.speed) * radius,
-        c.yBase + Math.sin(t * 12 + idx) * 0.3,
-        Math.sin(c.angle + t * c.speed) * radius
+    if (startRef.current === null) startRef.current = t;
+    const elapsed = t - startRef.current;
+    const k = elapsed / 0.52;
+    if (k >= 1) {
+      g.visible = false;
+      if (flashLightRef.current) flashLightRef.current.intensity = 0;
+      return;
+    }
+
+    g.visible = true;
+    const eased = 1 - (1 - k) * (1 - k);
+
+    if (outerRingRef.current && outerRingMatRef.current) {
+      outerRingRef.current.scale.setScalar(0.3 + eased * 3.1);
+      outerRingMatRef.current.opacity = (1 - k) * 0.9;
+    }
+    if (innerRingRef.current && innerRingMatRef.current) {
+      innerRingRef.current.scale.setScalar(0.25 + eased * 1.95);
+      innerRingMatRef.current.opacity = Math.max(0, 1 - k * 1.35);
+    }
+
+    sparks.forEach((s, idx) => {
+      const mesh = sparkRefs.current[idx];
+      const mat = sparkMatRefs.current[idx];
+      if (!mesh || !mat) return;
+      const dist = s.speed * eased * 0.9;
+      mesh.position.set(
+        Math.cos(s.angle) * dist,
+        Math.sin(s.angle) * dist - 0.9 * elapsed * elapsed,
+        s.zSpeed * eased
       );
-      child.rotation.x += 0.12;
-      child.rotation.z += 0.12;
+      mesh.rotation.z = s.angle - Math.PI / 2;
+      mesh.scale.set(1 - k * 0.4, 1 - k * 0.6, 1);
+      mat.opacity = Math.max(0, 1 - k * 1.1);
     });
+
+    if (flashLightRef.current) {
+      flashLightRef.current.intensity = Math.max(0, (1 - k * 2.2) * 8);
+    }
   });
 
+  const centerY = stage === 'boss' ? 1.55 : 0.9;
+
   return (
-    <group ref={groupRef}>
-      {cubes.map((_, idx) => (
-        <mesh key={idx}>
-          <boxGeometry args={[0.24, 0.24, 0.24]} />
-          <meshStandardMaterial
-            color={idx % 2 === 0 ? '#38bdf8' : '#fef08a'}
-            emissive="#38bdf8"
-            emissiveIntensity={0.8}
+    <group ref={groupRef} position={[0, centerY, 0.45]} visible={false}>
+      <mesh ref={outerRingRef}>
+        <ringGeometry args={[0.38, 0.52, 32]} />
+        <meshBasicMaterial
+          ref={outerRingMatRef}
+          color="#fef08a"
+          transparent
+          opacity={0.9}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      <mesh ref={innerRingRef}>
+        <ringGeometry args={[0.24, 0.36, 28]} />
+        <meshBasicMaterial
+          ref={innerRingMatRef}
+          color="#ffffff"
+          transparent
+          opacity={1}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      {sparks.map((s, idx) => (
+        <mesh
+          key={idx}
+          ref={(el) => {
+            sparkRefs.current[idx] = el;
+          }}
+        >
+          <planeGeometry args={[0.045, 0.34]} />
+          <meshBasicMaterial
+            ref={(el) => {
+              sparkMatRefs.current[idx] = el;
+            }}
+            color={s.color}
+            transparent
+            opacity={1}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            side={THREE.DoubleSide}
           />
         </mesh>
       ))}
+      <pointLight ref={flashLightRef} color="#fff7d6" intensity={0} distance={7} />
     </group>
   );
 }
 
-function AttackFireCubes({ active }: { active: boolean }) {
+function EnemyAttackEffect({ active, stage }: { active: boolean; stage: 'mob' | 'boss' }) {
   const groupRef = useRef<THREE.Group>(null);
-  const cubes = useMemo(
+  const ringRef = useRef<THREE.Mesh>(null);
+  const ringMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const emberRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const emberMatRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
+  const flashLightRef = useRef<THREE.PointLight>(null);
+  const startRef = useRef<number | null>(null);
+
+  const embers = useMemo(
     () =>
-      Array.from({ length: 10 }).map((_, i) => ({
-        x: (i - 4.5) * 0.35,
-        y: 0.7 + (i % 3) * 0.35,
-        offset: i * 0.4,
+      Array.from({ length: 14 }).map((_, i) => ({
+        angle: (i / 14) * Math.PI * 2 + (i % 2) * 0.18,
+        speed: 1.8 + (i % 3) * 0.55,
+        zSpeed: 2.2 + (i % 4) * 0.45,
+        color: i % 2 === 0 ? '#ef4444' : '#fb923c',
       })),
     []
   );
@@ -168,31 +253,89 @@ function AttackFireCubes({ active }: { active: boolean }) {
     const g = groupRef.current;
     if (!g) return;
     if (!active) {
+      startRef.current = null;
       g.visible = false;
+      if (flashLightRef.current) flashLightRef.current.intensity = 0;
       return;
     }
-    g.visible = true;
+
     const t = state.clock.elapsedTime;
-    g.children.forEach((child, idx) => {
-      const c = cubes[idx];
-      const z = ((t * 9 + c.offset) % 3.5) + 0.4;
-      child.position.set(c.x, c.y, z);
-      child.rotation.y += 0.14;
+    if (startRef.current === null) startRef.current = t;
+    const elapsed = t - startRef.current;
+    const k = elapsed / 0.58;
+    if (k >= 1) {
+      g.visible = false;
+      if (flashLightRef.current) flashLightRef.current.intensity = 0;
+      return;
+    }
+
+    g.visible = true;
+    const eased = 1 - (1 - k) * (1 - k);
+
+    if (ringRef.current && ringMatRef.current) {
+      ringRef.current.position.z = 0.7 + eased * 2.6;
+      ringRef.current.scale.setScalar(0.4 + eased * 2.8);
+      ringMatRef.current.opacity = (1 - k) * 0.85;
+    }
+
+    embers.forEach((e, idx) => {
+      const mesh = emberRefs.current[idx];
+      const mat = emberMatRefs.current[idx];
+      if (!mesh || !mat) return;
+      const spread = e.speed * eased * 0.75;
+      mesh.position.set(
+        Math.cos(e.angle) * spread,
+        Math.sin(e.angle) * spread * 0.75,
+        0.5 + e.zSpeed * eased
+      );
+      mesh.rotation.z = e.angle - Math.PI / 2;
+      mesh.scale.set(1 - k * 0.3, 1 - k * 0.5, 1);
+      mat.opacity = Math.max(0, 1 - k * 1.15);
     });
+
+    if (flashLightRef.current) {
+      flashLightRef.current.intensity = Math.max(0, (1 - k * 1.8) * 7);
+    }
   });
 
+  const centerY = stage === 'boss' ? 1.5 : 0.9;
+
   return (
-    <group ref={groupRef}>
-      {cubes.map((_, idx) => (
-        <mesh key={idx}>
-          <boxGeometry args={[0.26, 0.26, 0.26]} />
-          <meshStandardMaterial
-            color={idx % 2 === 0 ? '#ef4444' : '#f97316'}
-            emissive="#ef4444"
-            emissiveIntensity={0.85}
+    <group ref={groupRef} position={[0, centerY, 0]} visible={false}>
+      <mesh ref={ringRef}>
+        <ringGeometry args={[0.35, 0.52, 32]} />
+        <meshBasicMaterial
+          ref={ringMatRef}
+          color="#ef4444"
+          transparent
+          opacity={0.85}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      {embers.map((e, idx) => (
+        <mesh
+          key={idx}
+          ref={(el) => {
+            emberRefs.current[idx] = el;
+          }}
+        >
+          <planeGeometry args={[0.05, 0.42]} />
+          <meshBasicMaterial
+            ref={(el) => {
+              emberMatRefs.current[idx] = el;
+            }}
+            color={e.color}
+            transparent
+            opacity={1}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            side={THREE.DoubleSide}
           />
         </mesh>
       ))}
+      <pointLight ref={flashLightRef} position={[0, 0, 1.5]} color="#ef4444" intensity={0} distance={8} />
     </group>
   );
 }
@@ -706,8 +849,8 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
           />
         )}
 
-        <HitMagicCubes active={motion === 'hit'} />
-        <AttackFireCubes active={motion === 'attack'} />
+        <HitImpactEffect active={motion === 'hit'} stage={stage} />
+        <EnemyAttackEffect active={motion === 'attack'} stage={stage} />
       </Canvas>
     </div>
   );

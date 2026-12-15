@@ -791,7 +791,7 @@ export default function RaidCreatePage() {
                               : 'ここに PDF / PPTX / PNG をドラッグ＆ドロップ / クリックで選択'}
                           </p>
                           <p className="truncate text-[10px] font-bold text-[#694322]">
-                            PDF・PPTXはAPI消費0回で即テキスト圧縮 / 各25MB・最大{MAX_FILES_COUNT}件まで追加OK
+                            PDF・PPTXはAPI消費0回で即テキスト圧縮 / 各25MB・最大{MAX_FILES_COUNT}件 ※元の資料は問題生成後に即削除されます
                           </p>
                         </div>
                       </div>
@@ -981,7 +981,7 @@ export default function RaidCreatePage() {
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-lg border border-[#7c4d21]/60 bg-amber-50/80 px-2.5 py-1 text-[10px] font-bold text-[#5c3a21]">
                     <span className="inline-flex items-center gap-1 text-[#14532d]">
                       <Trash2 className="h-3 w-3 shrink-0" />
-                      資料は問題生成のためGeminiへ送信し、生成問題はルーム用に保存します
+                      元の資料は保存せず、問題生成後に即削除されます（生成された問題のみルーム用に保存）
                     </span>
                     <span className="inline-flex items-center gap-1 text-[#78350f]">
                       <ShieldAlert className="h-3 w-3 shrink-0" />

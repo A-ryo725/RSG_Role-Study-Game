@@ -14,6 +14,14 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  collection,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+} from 'firebase/firestore';
+import { mergeOnlineRanchMonsters } from '@/lib/ranchMerge';
+import {
   getFirebaseClient,
   hasFirebaseConfiguration,
 } from '@/lib/firebase/client';
@@ -59,6 +67,7 @@ interface StoredAccountPayload {
   helperItems: HelperItem[];
   rooms: Record<string, RaidRoom>;
   monsters: RanchMonster[];
+  dismissedMonsterIds?: string[];
 }
 
 interface SessionRecord {
@@ -123,6 +132,8 @@ interface AppContextValue {
   appendRoomQuestions: (roomId: string, questions: QuizQuestion[]) => void;
   monsters: RanchMonster[];
   updateMonsterState: (monsterId: string, state: RanchMotion) => void;
+  toggleMonsterFavorite: (monsterId: string) => void;
+  deleteMonster: (monsterId: string) => void;
   recordBattleOutcome: (params: {
     room: RaidRoom;
     victory: boolean;
@@ -205,6 +216,7 @@ function createInitialPayload(
     helperItems: INITIAL_HELPER_ITEMS.map((item) => ({ ...item })),
     rooms: {},
     monsters: cloneInitialMonsters(),
+    dismissedMonsterIds: [],
   };
 }
 
@@ -227,6 +239,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [monsters, setMonsters] = useState<RanchMonster[]>(() =>
     cloneInitialMonsters()
   );
+  const [dismissedMonsterIds, setDismissedMonsterIds] = useState<string[]>([]);
+  const dismissedIdsRef = useRef<string[]>([]);
+  dismissedIdsRef.current = dismissedMonsterIds;
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
 
   const applyPayload = (payload: StoredAccountPayload) => {
@@ -234,9 +249,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setHelperItems(payload.helperItems);
     setRooms(payload.rooms || {});
     setMonsters(
-      payload.monsters && payload.monsters.length > 0
+      Array.isArray(payload.monsters)
         ? payload.monsters
         : cloneInitialMonsters()
+    );
+    setDismissedMonsterIds(
+      Array.isArray(payload.dismissedMonsterIds)
+        ? payload.dismissedMonsterIds
+        : []
     );
   };
 
@@ -406,6 +426,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       helperItems,
       rooms,
       monsters,
+      dismissedMonsterIds,
     };
     try {
       if (firebaseEnabled && accountKey) {
@@ -433,6 +454,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     helperItems,
     rooms,
     monsters,
+    dismissedMonsterIds,
     firebaseEnabled,
   ]);
 
@@ -444,6 +466,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
   }, [hydrated, soundEnabled]);
+
+  // オンラインレイド討伐で保存された仲間を、牧場（ソロ・オンライン統合）へ自動で合流させる
+  useEffect(() => {
+    if (!hydrated || !firebaseEnabled || !isLoggedIn || !profile.uid) return;
+    let active = true;
+    try {
+      const ref = collection(
+        getFirebaseClient().db,
+        'onlineRanches',
+        profile.uid,
+        'monsters'
+      );
+      const stop = onSnapshot(
+        query(ref, orderBy('updatedAt', 'desc'), limit(100)),
+        (snapshot) => {
+          if (!active) return;
+          const onlineMonsters = snapshot.docs
+            .map((doc) => doc.data()?.monster as RanchMonster | undefined)
+            .filter((m): m is RanchMonster => Boolean(m && typeof m.id === 'string'));
+          if (onlineMonsters.length > 0) {
+            const dismissedSet = new Set(dismissedIdsRef.current);
+            setMonsters((prev) =>
+              mergeOnlineRanchMonsters(prev, onlineMonsters, dismissedSet)
+            );
+          }
+        },
+        () => {
+          // 接続エラーや未設定時は既存の牧場データを維持する
+        }
+      );
+      return () => {
+        active = false;
+        stop();
+      };
+    } catch {
+      return;
+    }
+  }, [hydrated, firebaseEnabled, isLoggedIn, profile.uid]);
 
   const loginWithCredentials = (
     nickname: string,
@@ -824,6 +884,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const toggleMonsterFavorite = (monsterId: string) => {
+    setMonsters((prev) =>
+      prev.map((m) =>
+        m.id === monsterId ? { ...m, favorite: !m.favorite } : m
+      )
+    );
+  };
+
+  const deleteMonster = (monsterId: string) => {
+    setMonsters((prev) => prev.filter((m) => m.id !== monsterId));
+    setDismissedMonsterIds((prev) =>
+      prev.includes(monsterId) ? prev : [...prev, monsterId]
+    );
+  };
+
   const recordBattleOutcome = (params: {
     room: RaidRoom;
     victory: boolean;
@@ -1006,6 +1081,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         appendRoomQuestions,
         monsters,
         updateMonsterState,
+        toggleMonsterFavorite,
+        deleteMonster,
         recordBattleOutcome,
         reviewMonsterSuccess,
         feedMonster,

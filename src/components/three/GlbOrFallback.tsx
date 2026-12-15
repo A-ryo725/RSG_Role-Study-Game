@@ -28,6 +28,8 @@ const MOB_DEFEAT_RISE_Y = 1.8;
 // ==========================================
 // 1. ダンジョン用：雑魚モンスター（model の .glb。ないとき・読み込めないときはボクセルの簡易モデル）
 // ==========================================
+const MOB_FLOOR_Y = 0.45;
+
 export function ProceduralMobEnemy({
   color = '#38bdf8',
   accentColor = '#facc15',
@@ -42,6 +44,7 @@ export function ProceduralMobEnemy({
   const groupRef = useRef<THREE.Group>(null);
   // 撃破演出の開始時刻と、そのときの大きさ・高さ（ここから0へ縮める）
   const defeatRef = useRef<{ start: number; scale: number; y: number } | null>(null);
+  const isSlime = Boolean(model?.url.includes('slime'));
 
   useFrame((state, delta) => {
     const g = groupRef.current;
@@ -56,11 +59,16 @@ export function ProceduralMobEnemy({
     if (motion === 'hit') {
       g.position.z = THREE.MathUtils.lerp(g.position.z, -1.1, delta * 14);
       g.position.x = Math.sin(t * 50) * 0.25;
+      g.position.y = THREE.MathUtils.lerp(g.position.y, MOB_FLOOR_Y, delta * 12);
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, -0.15, delta * 12);
       g.rotation.z = Math.sin(t * 40) * 0.25;
+      g.scale.setScalar(1);
       tintEmissive(g, _hitColor, 0.45);
     } else if (motion === 'attack') {
       g.position.z = THREE.MathUtils.lerp(g.position.z, 2.2, delta * 10);
-      g.position.y = 0.65 + Math.abs(Math.sin(t * 10)) * 0.5;
+      g.position.y = MOB_FLOOR_Y + Math.abs(Math.sin(t * 10)) * 0.22;
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0.15, delta * 10);
+      g.scale.setScalar(1);
       tintEmissive(g, _mobAttackColor, 0.35);
     } else if (motion === 'defeat') {
       // 以前は lerp で 0.05 に近づけるだけだったので、小さな敵（と影）が残っていた。
@@ -78,10 +86,24 @@ export function ProceduralMobEnemy({
     } else {
       g.position.z = THREE.MathUtils.lerp(g.position.z, 0, delta * 6);
       g.position.x = THREE.MathUtils.lerp(g.position.x, 0, delta * 6);
-      g.position.y = 0.55 + Math.abs(Math.sin(t * 3.2)) * 0.32;
       g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, 0, delta * 6);
-      g.rotation.y = Math.sin(t * 1.6) * 0.25;
-      g.scale.setScalar(1);
+      if (isSlime) {
+        const squish = Math.sin(t * 3.4);
+        g.position.y = THREE.MathUtils.lerp(
+          g.position.y,
+          MOB_FLOOR_Y + Math.max(0, squish) * 0.06,
+          delta * 8
+        );
+        g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, delta * 6);
+        g.rotation.y = Math.sin(t * 1.3) * 0.16;
+        g.scale.set(1 - squish * 0.055, 1 + squish * 0.07, 1 - squish * 0.055);
+      } else {
+        const breath = Math.sin(t * 2.6);
+        g.position.y = THREE.MathUtils.lerp(g.position.y, MOB_FLOOR_Y, delta * 8);
+        g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0.03 + breath * 0.025, delta * 6);
+        g.rotation.y = Math.sin(t * 1.35) * 0.18;
+        g.scale.set(1 - breath * 0.015, 1 + breath * 0.025, 1 - breath * 0.015);
+      }
       restoreEmissive(g);
     }
   });
@@ -89,7 +111,7 @@ export function ProceduralMobEnemy({
   return (
     <>
     <MobDefeatSmoke active={motion === 'defeat'} />
-    <group ref={groupRef} position={[0, 0.55, 0]}>
+    <group ref={groupRef} position={[0, MOB_FLOOR_Y, 0]}>
       {/* 足元を簡易モデルの胴の下端（グループの 0.45 下）にそろえる */}
       <group position={[0, -0.45, 0]}>
         {model ? (
