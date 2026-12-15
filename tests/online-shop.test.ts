@@ -8,7 +8,7 @@ import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, terminate 
 import { getAdminServices } from '../src/lib/server/firebaseAdmin';
 import { createLobby, joinLobby } from '../src/lib/server/roomService';
 import { startGame, answerTurn, advanceGame, readyForNext } from '../src/lib/server/turnService';
-import { handleOnlineShop, purchaseOnlineItem, useOnlineItem } from '../src/lib/server/onlineShop';
+import { handleOnlineShop, purchaseOnlineItem, consumeOnlineItem } from '../src/lib/server/onlineShop';
 import type { OnlineItemId } from '../src/lib/onlineItems';
 
 const projectId = 'demo-slide-raid-room-test';
@@ -22,7 +22,7 @@ const wallet = (uid: string) => getAdminServices().db.doc(`onlineWallets/${uid}`
 const room = (id: string) => getAdminServices().db.doc(`rooms/${id}`);
 const turn = (id: string) => room(id).collection('turns').doc('0');
 const purchase = (uid: string, id: OnlineItemId, requestId = randomUUID()) => purchaseOnlineItem(uid, { itemId: id, requestId });
-const use = (uid: string, roomId: string, id: OnlineItemId, index = 0) => useOnlineItem(uid, roomId, { itemId: id, turnIndex: index });
+const use = (uid: string, roomId: string, id: OnlineItemId, index = 0) => consumeOnlineItem(uid, roomId, { itemId: id, turnIndex: index });
 const status = (code: number) => (error: unknown) => (error as { status: number }).status === code;
 
 async function fixture(count = 2, choiceCount = 4) {

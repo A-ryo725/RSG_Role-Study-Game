@@ -6,19 +6,14 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
-  BookOpen,
   CalendarDays,
-  Check,
   Clock,
-  Crown,
   Flame,
-  Hourglass,
   Plus,
   RotateCcw,
   Save,
   Settings,
   Sparkles,
-  Star,
   Swords,
   Trash2,
   Trophy,
@@ -34,6 +29,7 @@ import { AuthForm } from '@/components/AuthForm';
 import { OnlineShopSection } from '@/components/OnlineShopSection';
 import { LevelBar } from '@/components/LevelBar';
 import { useOnlineWallet } from '@/lib/firebase/useOnlineWallet';
+import { useRanchOverview } from '@/lib/firebase/useOnlineRanch';
 import {
   RpgCrestIcon,
   RpgCrystalShopIcon,
@@ -197,6 +193,9 @@ function HomePageContent() {
   } = useAppStore();
   // レベルはオンライン対戦のEXP（Firestore）から計算する。読めない間（未ログイン等）は表示しない。
   const { wallet: onlineWallet } = useOnlineWallet();
+  // オンライン対戦の討伐はソロの totalVictories に入らないため、オンライン牧場の討伐回数を足す
+  const { online } = useRanchOverview();
+  const victories = online.reduce((sum, m) => sum + m.defeatCount, profile.totalVictories);
 
   const today = useMemo(() => {
     const now = new Date();
@@ -541,7 +540,7 @@ function HomePageContent() {
               style={{ boxShadow: 'none' }}
             >
               <Trophy className="mr-1 inline h-3.5 w-3.5 text-amber-300" />
-              討伐ボス <span className="text-xs text-amber-300">{profile.totalVictories}</span> 体
+              討伐 <span className="text-xs text-amber-300">{victories}</span> 回
             </div>
             <button
               type="button"

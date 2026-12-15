@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
-import { useOnlineRanch } from '@/lib/firebase/useOnlineRanch';
+import { ranchHref, useRanchOverview } from '@/lib/firebase/useOnlineRanch';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { BossStyle, RanchMonster } from '@/types';
@@ -39,18 +39,19 @@ interface DexEntry {
   totalDefeatCount: number;
   maxLeitnerBox: number;
   keyPoints: string[];
-  lectureTitles: string[];
+  lectures: { title: string; href: string }[];
   primaryMonster: RanchMonster | null;
 }
 
 export default function BossDexPage() {
   const { monsters: localMonsters, soundEnabled } = useAppStore();
   // オンライン対戦で倒したボスは Firestore の牧場に入るので、ローカルの牧場と合わせて図鑑に出す
-  const { monsters: onlineMonsters } = useOnlineRanch();
-  const monsters = useMemo(
-    () => [...localMonsters, ...onlineMonsters],
-    [localMonsters, onlineMonsters]
-  );
+  // ストア側でも合流させるため、同じIDはローカル側を優先して重複を除く
+  const { online: onlineMonsters, notice } = useRanchOverview();
+  const monsters = useMemo(() => {
+    const localIds = new Set(localMonsters.map((m) => m.id));
+    return [...localMonsters, ...onlineMonsters.filter((m) => !localIds.has(m.id))];
+  }, [localMonsters, onlineMonsters]);
 
   // デモ発表用：ONにすると後ろ2体（ghost, slime）を未討伐シルエット表示にする
   const [demoHideLastTwo, setDemoHideLastTwo] = useState(false);
@@ -73,9 +74,10 @@ export default function BossDexPage() {
       const keyPoints = Array.from(
         new Set(matched.flatMap((m) => m.keyPoints))
       );
-      const lectureTitles = Array.from(
-        new Set(matched.map((m) => m.lectureTitle))
-      );
+      const lectures = matched.map((m) => ({
+        title: m.lectureTitle || m.name,
+        href: ranchHref(m.id),
+      }));
 
       return {
         style,
@@ -83,7 +85,7 @@ export default function BossDexPage() {
         totalDefeatCount,
         maxLeitnerBox,
         keyPoints,
-        lectureTitles,
+        lectures,
         primaryMonster: matched[0] ?? null,
       };
     });
@@ -169,6 +171,7 @@ export default function BossDexPage() {
               </div>
               <p className="mt-1 text-xs font-bold text-amber-200/85">
                 討伐した講義ボスの記録と重要キーワードを閲覧できます。
+                {notice && <span role="status" className="block text-amber-200">{notice}</span>}
               </p>
             </div>
           </div>
@@ -624,12 +627,12 @@ export default function BossDexPage() {
                             討伐した講義
                           </h3>
                           <ul className="mt-1 space-y-0.5">
-                            {activeEntry.lectureTitles.map((title) => (
+                            {activeEntry.lectures.map(({ title, href }) => (
                               <li
-                                key={title}
+                                key={href}
                                 className="text-sm font-black text-[#2d1807]"
                               >
-                                ・ {title}
+                                <Link href={href} className="break-words underline">・ {title} →</Link>
                               </li>
                             ))}
                           </ul>
