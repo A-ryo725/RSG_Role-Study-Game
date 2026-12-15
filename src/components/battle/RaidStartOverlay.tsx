@@ -8,7 +8,7 @@ import { RpgRoleAvatarIcon } from '@/components/RpgIcons';
 // 参加メンバーのカードが上下交互の方向からバネで集まり、全員そろったら中央に「RAID START」を出す。
 // 動きは「開始からの経過秒 t の純粋な関数」で決め、毎コマ DOM の style を直接書きかえる（再レンダーしない）。
 
-/** 演出全体の長さ（秒）。メンバー数によらず一定（オンラインは BATTLE_INTRO_MS と同じ長さ） */
+/** 演出全体の長さ（秒）。メンバー数によらず一定（オンラインは集合画面で流し、そのあとバトル画面へ移る。BATTLE_INTRO_MS はその移動の時間も含む） */
 export const RAID_START_DURATION_S = 1.5;
 /** 1人目のカードが入り始める時刻（秒） */
 const ENTER_START_S = 0.1;

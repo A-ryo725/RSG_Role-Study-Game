@@ -1,5 +1,18 @@
 # 変更履歴
 
+## 2026-12-15 オンライン開始演出の流れ・ボス出現演出中の操作ロック・リザルト文言（newbattle ブランチ）
+### 変更したファイル
+- `src/components/OnlineRoomPanel.tsx` / `src/components/battle/OnlineBattleRoom.tsx` / `src/components/battle/onlinePlayers.ts`（新規）
+- `src/components/battle/RaidStartOverlay.tsx`（コメントのみ）/ `src/components/battle/ResultLevelPanel.tsx`
+- `src/app/room/[roomId]/page.tsx`
+- `src/lib/roomContracts.ts` / `src/lib/server/turnService.ts`
+### 変更内容
+- 「全員で開始」後、集合画面の進行パネル（クイズ・味方HPの枠）と「バトルに接続しています…」の枠を出さず、暗い画面でメンバーが上下から集まる RAID START 演出を流してからバトル画面へ移る（演出は集合画面で1回だけ。バトル画面では再生しない）
+- 1問目の回答開始の遅らせを 1.5秒 → 3秒に変更（演出＋画面移動・接続の時間を含める）
+- ボス出現演出（NEXT FLOOR › BOSS → WARNING）の再生中は、ソロ・オンラインとも回答・アイテムボタンを押せない（キー操作も無効）。ソロはその間タイマーとNPCの回答も止める。オンラインはボス戦の最初の問題だけ、サーバーが回答開始と締切を2.5秒遅らせる（`BOSS_INTRO_MS`）
+- オンラインのリザルトから「EXPはステージクリア時だけ獲得できます」の説明文を削除
+- 負けたときのリザルトの「牧場加入」を「牧場加入ならず...」に変更（ソロ・オンライン）
+
 ## 2026-12-15 「リンクをコピー」ボタンの影を削除（newbattle ブランチ）
 ### 変更したファイル
 - `src/components/OnlineRoomPanel.tsx`

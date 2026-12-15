@@ -367,6 +367,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const raidIntro = raidIntroKey !== null;
   // ボス出現時の WARNING 演出（値は再生のたびに変わるキー。null で非表示）
   const [bossWarningKey, setBossWarningKey] = useState<number | null>(null);
+  // ボス出現演出（NEXT FLOOR › BOSS → WARNING）の再生中か。再生中はタイマー・回答・アイテムを止める
+  const [bossIntro, setBossIntro] = useState(false);
+  // 開始演出・ボス出現演出の再生中は操作を受け付けない
+  const inputLocked = raidIntro || bossIntro;
   // 階層移動演出（雑魚→雑魚はスライド、雑魚→ボスはボス扉）
   const [floorTransition, setFloorTransition] = useState<FloorTransitionState | null>(null);
   // 攻撃が当たった（白い斬撃）・味方の被ダメージ（中央に赤い -N）・回復（緑の +N）
@@ -594,7 +598,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
   // 回答フェーズのNPCボット回答シミュレーション
   useEffect(() => {
-    if (phase !== 'answering' || raidIntro) return;
+    if (phase !== 'answering' || inputLocked) return;
 
     questionStartRef.current = Date.now();
     setEliminatedChoices([]);
@@ -626,7 +630,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     return () => {
       botTimers.forEach(clearTimeout);
     };
-  }, [phase, turn, room.timeLimitSec, currentQuestion, npcAccuracy, raidIntro]);
+  }, [phase, turn, room.timeLimitSec, currentQuestion, npcAccuracy, inputLocked]);
 
   // 「次へ」を押した人を記録する（最初に押された時刻も残す）
   const markReady = useCallback((playerId: string) => {
@@ -801,6 +805,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             setTimeout(() => setFloorTransition(null), MOB_SLIDE_DURATION_MS)
           );
           if (toBoss) {
+            setBossIntro(true);
             timersRef.current.push(
               setTimeout(() => {
                 stopSirenRef.current();
@@ -810,10 +815,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 );
                 setBossWarningKey(nextTurn);
               }, BOSS_WARNING_DELAY_MS),
-              setTimeout(
-                () => setBossWarningKey(null),
-                BOSS_WARNING_DELAY_MS + BOSS_WARNING_DURATION_MS
-              )
+              setTimeout(() => {
+                setBossWarningKey(null);
+                setBossIntro(false);
+              }, BOSS_WARNING_DELAY_MS + BOSS_WARNING_DURATION_MS)
             );
           }
         }
@@ -862,7 +867,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   // 自分の回答ハンドラ
   const handleSelectChoice = useCallback(
     (choiceIdx: number) => {
-      if (phase !== 'answering' || raidIntro) return;
+      if (phase !== 'answering' || inputLocked) return;
       const self = players.find((p) => p.isSelf);
       if (self?.answeredIndex !== null) return;
       if (eliminatedChoices.includes(choiceIdx)) return;
@@ -903,7 +908,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     },
     [
       phase,
-      raidIntro,
+      inputLocked,
       players,
       eliminatedChoices,
       soundEnabled,
@@ -1027,6 +1032,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     setDamagePopup(null);
     setFloorTransition(null);
     setBossWarningKey(null);
+    setBossIntro(false);
     stopSirenRef.current();
     setMotion('idle');
     setPlayers((prev) =>
@@ -1042,7 +1048,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
   // お助けアイテム使用
   const handleUseHelper = (itemId: string) => {
-    if (phase !== 'answering') return;
+    if (phase !== 'answering' || inputLocked) return;
     if (itemId === 'item-cut2') {
       if (currentQuestion.choices.length <= 2) return;
       if (!consumeHelperItem(itemId)) return;
@@ -1179,7 +1185,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   />
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-amber-200/80">
-                      牧場加入
+                      {victory ? '牧場加入' : '牧場加入ならず...'}
                     </div>
                     <div className="mt-0.5 text-[17px] font-black leading-snug text-sky-300">
                       {victory ? '仲間としてお迎え！' : 'リベンジで仲間入り'}
@@ -1340,6 +1346,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       item.id === 'item-cut2' ? Scissors : item.id === 'item-hint' ? Lightbulb : Shield;
     const disabled =
       phase !== 'answering' ||
+      inputLocked ||
       item.owned <= 0 ||
       (item.id === 'item-cut2' && currentQuestion.choices.length <= 2) ||
       (item.id === 'item-shield' && shieldActive);
@@ -1734,7 +1741,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             <BattleTimerBar
               durationSec={room.timeLimitSec}
               resetKey={turn}
-              active={phase === 'answering' && !raidIntro}
+              active={phase === 'answering' && !inputLocked}
               onTimeout={handleTimeout}
               tickSound={soundEnabled && !selfAnswered}
               hideRowOnMobile={isRevealed}
@@ -1853,7 +1860,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   <button
                     key={idx}
                     type="button"
-                    disabled={phase !== 'answering' || selfAnswered || isEliminated}
+                    disabled={phase !== 'answering' || inputLocked || selfAnswered || isEliminated}
                     onClick={() => handleSelectChoice(idx)}
                     // スマホは解説を読めるよう選択肢を低めにする。回答中も同じ高さ（ステージの高さを変えない）
                     className={`fit-choice arcade-btn flex items-center gap-1.5 px-2 py-1 text-left text-xs font-black sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm two:min-h-[2.5rem] two:py-1.5 pl:min-h-0 pl:gap-2 pl:px-2 pl:py-0.5 pl:text-xs pl:leading-tight xl:min-h-[3rem] xl:py-2.5 xl:text-lg ${stateClass}`}

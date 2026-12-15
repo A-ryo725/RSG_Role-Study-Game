@@ -43,6 +43,7 @@ import { DelayedHpBar } from './DelayedHpBar';
 import { SlashEffect } from './SlashEffect';
 import { TeamHpGauge } from './TeamHpGauge';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
+import { raidIntroPlayedKey } from './onlinePlayers';
 
 /** 被ダメージ・回復の数字を出しておく時間（ソロと同じ） */
 const DAMAGE_POPUP_MS = 1700;
@@ -87,10 +88,12 @@ export function OnlineBattleRoom({ roomId }: { roomId: string }) {
   const { profile } = useAppStore();
   const { room, members, error } = useOnlineRoom(roomId);
   const back = `/raid#room=${roomId}&manage=1`;
-  if (error || !room) return <div className="mx-auto max-w-3xl space-y-5 p-6 text-amber-50">
+  if (error) return <div className="mx-auto max-w-3xl space-y-5 p-6 text-amber-50">
     <Link href={back} className="rpg-btn-gold inline-block px-4 py-2">レイド準備へ戻る</Link>
-    <p role={error ? 'alert' : 'status'} className="rounded-xl bg-[#2c1a0d] p-6">{error || 'バトルに接続しています…'}</p>
+    <p role="alert" className="rounded-xl bg-[#2c1a0d] p-6">{error}</p>
   </div>;
+  // 接続中は文字の枠を出さず、開始演出と同じ暗い画面のままにする
+  if (!room) return <div className="fixed inset-0 z-[70] bg-[#0d0f1a]" role="status" aria-label="バトルに接続しています" />;
   if (!room.battle) return <div className="mx-auto max-w-3xl space-y-5 p-6">
     <Link href={back} className="rpg-btn-gold inline-block px-4 py-2">集合画面へ戻る</Link>
     <RoomTurnPanel room={room} members={members} uid={profile.uid} />
@@ -188,8 +191,11 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   useEffect(() => {
     if (raidIntroPlayedRef.current || !turn || turn.index !== 0 || turn.status !== 'answering') return;
     raidIntroPlayedRef.current = true;
-    if (Date.now() < turn.startedAtMs) setRaidIntroKey(turn.startedAtMs);
-  }, [turn]);
+    // 集合画面で演出を流してから来たときは、もう一度は出さない
+    let playedInLobby = false;
+    try { playedInLobby = sessionStorage.getItem(raidIntroPlayedKey(room.roomId)) === '1'; } catch {}
+    if (!playedInLobby && Date.now() < turn.startedAtMs) setRaidIntroKey(turn.startedAtMs);
+  }, [turn, room.roomId]);
   const revealed = turn?.status === 'result';
   const settling = revealed || room.status === 'result' || room.status === 'finished';
   // 結果表示中は、その問で戦った敵を残す。次の敵はサーバーの次問開始で表示する。
@@ -411,7 +417,10 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   const question = turn?.question ?? null;
   const answering = !!turn && turn.status === 'answering' && room.status === 'answering';
   const introRunning = !!turn && now < turn.startedAtMs;
-  const canAnswer = answering && !introRunning && ownChoice === null && !busy && now < (turn?.deadlineAtMs ?? 0);
+  // 開始演出・ボス出現演出（NEXT FLOOR › BOSS → WARNING）の再生中は回答・アイテムを押せない
+  const bossIntroRunning = bossWarningKey !== null || floorTransition?.floorLabel === 'BOSS';
+  const inputLocked = introRunning || raidIntroKey !== null || bossIntroRunning;
+  const canAnswer = answering && !inputLocked && ownChoice === null && !busy && now < (turn?.deadlineAtMs ?? 0);
   const finished = room.status === 'finished';
   const phase = revealed ? (finished ? 'finalReveal' : 'reveal') : 'answering';
   const readyUids = turn?.readyUids ?? [];
@@ -500,7 +509,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
                 <div className="flex items-center gap-3 border-2 border-[#a88240] bg-[#241409] p-3">
                   <Image src={assets.chibi} alt="報酬キャラ" width={72} height={72} className="h-[68px] w-[68px] shrink-0 object-contain" />
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-amber-200/80">牧場加入</div>
+                    <div className="text-sm font-bold text-amber-200/80">{victory ? '牧場加入' : '牧場加入ならず...'}</div>
                     <div className="mt-0.5 text-[17px] font-black leading-snug text-sky-300">{victory ? '仲間としてお迎え！' : 'リベンジで仲間入り'}</div>
                   </div>
                 </div>
@@ -796,7 +805,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
           {!turn || !question ? (
             <p role="status" className="p-6 text-center text-sm font-black text-amber-50">現在の問題を読み込んでいます…</p>
           ) : <>
-            <OnlineTimerBar startedAtMs={turn.startedAtMs} deadlineAtMs={turn.deadlineAtMs} active={answering && !introRunning}
+            <OnlineTimerBar startedAtMs={turn.startedAtMs} deadlineAtMs={turn.deadlineAtMs} active={answering && !inputLocked}
               tickSound={soundEnabled && ownChoice === null} hideRowOnMobile={revealed}>
               {/* アイテム（PC・スマホ横画面は選択肢の下に3列で出すので、この行では隠す） */}
               <div className="flex items-center gap-1 sm:gap-2 two:hidden">{itemIds.map((id) => renderItem(id, 'compact'))}</div>

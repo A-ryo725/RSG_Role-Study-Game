@@ -1,6 +1,14 @@
 export const ROOM_CAPACITY = 4;
-/** オンラインバトル開始時のレイド開始演出（メンバー集合 → RAID START）の長さ。1問目だけ回答開始と締切をこの分遅らせる */
-export const BATTLE_INTRO_MS = 1500;
+/**
+ * オンラインバトル開始時に、1問目の回答開始と締切を遅らせる長さ。
+ * 集合画面でレイド開始演出（1.5秒）を流し、バトル画面へ移って接続するまでの時間を含める。
+ */
+export const BATTLE_INTRO_MS = 3000;
+/**
+ * 雑魚からボスへ移る問題で、回答開始と締切を遅らせる長さ。
+ * ボス出現演出（NEXT FLOOR › BOSS のあと WARNING。FloorTransitionOverlay の BOSS_WARNING_DELAY_MS + BOSS_WARNING_DURATION_MS）と同じ。
+ */
+export const BOSS_INTRO_MS = 2500;
 export const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
 export type RoomStatus = 'waiting' | 'answering' | 'result' | 'finished';
 export type GameAction = 'prepare-demo' | 'start' | 'answer' | 'advance' | 'ready';

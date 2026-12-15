@@ -1,7 +1,7 @@
 import 'server-only';
 import { Timestamp, type DocumentData, type Transaction } from 'firebase-admin/firestore';
 import { getAdminServices } from './firebaseAdmin';
-import { BATTLE_INTRO_MS, ROOM_CAPACITY, RoomError, type TurnResult, validateFields, validateRoomId } from '../roomContracts';
+import { BATTLE_INTRO_MS, BOSS_INTRO_MS, ROOM_CAPACITY, RoomError, type TurnResult, validateFields, validateRoomId } from '../roomContracts';
 import { createOnlineBattle, nextOnlineQuestion, settleOnlineBattle } from './onlineBattle';
 import type { OnlineBattle } from '../roomContracts';
 import type { QuizQuestion } from '@/types';
@@ -232,7 +232,9 @@ export async function advanceGame(uid: string, roomId: string, raw: unknown) {
       if (!question) throw new RoomError(409, data.generationComplete ? 'この段階の問題を補充してください。' : '次の問題を生成しています。');
       tx.update(db.doc(`roomSecrets/${roomId}`), { askedIds: [...new Set([...(state.secret.askedIds ?? []), question.id])] });
     }
-    tx.create(roomRef.collection('turns').doc(String(nextIndex)), publicTurn(question, nextIndex, now, state.secret.timeLimitSec, data.battle));
+    // 雑魚からボスへ移る問題は、ボス出現演出の分だけ回答開始と締切を遅らせる
+    const toBoss = !!data.battle && state.turn.battleAtStart?.enemy?.kind === 'mob' && (data.battle as OnlineBattle).enemy.kind === 'boss';
+    tx.create(roomRef.collection('turns').doc(String(nextIndex)), publicTurn(question, nextIndex, now, state.secret.timeLimitSec, data.battle, toBoss ? BOSS_INTRO_MS : 0));
     tx.update(roomRef, { status: 'answering', currentTurn: nextIndex });
     return { changed: true, status: 'answering', currentTurn: nextIndex };
   });

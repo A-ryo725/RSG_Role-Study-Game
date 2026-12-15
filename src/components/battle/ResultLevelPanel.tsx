@@ -27,7 +27,6 @@ export function ResultLevelPanel({ uid, roomId, victory }: { uid: string; roomId
       </div>
       <p className="mt-1 text-2xl font-black" style={{ color: '#2DA32D' }}>
         +{victory ? expGained : 0}
-        {!victory && <span className="ml-2 text-sm font-bold text-amber-200/85">EXPはステージクリア時だけ獲得できます</span>}
       </p>
       <div className="mt-2 max-w-sm">
         <AnimatedLevelBar expBefore={expBefore} expGained={expGained} onLevelUp={() => setLevelUps(n => n + 1)} />
