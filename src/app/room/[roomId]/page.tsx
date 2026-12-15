@@ -56,6 +56,10 @@ import { DelayedHpBar } from '@/components/battle/DelayedHpBar';
 import { TeamHpGauge } from '@/components/battle/TeamHpGauge';
 import { PlayerCard } from '@/components/battle/PlayerCard';
 import { OnlineBattleRoom } from '@/components/battle/OnlineBattleRoom';
+import {
+  VictoryTitleOverlay,
+  VICTORY_TITLE_SWITCH_MS,
+} from '@/components/battle/VictoryTitleOverlay';
 import { SlashEffect } from '@/components/battle/SlashEffect';
 import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/enemyStageLayout';
 import { computeRevealSpace } from '@/components/battle/revealSpace';
@@ -352,6 +356,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [outcome, setOutcome] = useState<'victory' | 'defeat' | null>(null);
   // ボス撃破演出中（解説前）。この間のキー入力は何もしない
   const [bossDefeatPending, setBossDefeatPending] = useState(false);
+  // 勝利タイトル演出の開始時刻（performance.now()）。解説画面→リザルト画面をまたいで表示する
+  const [victoryTitleStartAt, setVictoryTitleStartAt] = useState<number | null>(null);
   const [motion, setMotion] = useState<BattleMotion>('idle');
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('3d');
   const [purifiedUi, setPurifiedUi] = useState(false);
@@ -915,12 +921,18 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
   // ボス撃破後、最後の問題の解説を見てから何かキー（タップ）でリザルトへ
   const handleFinishBattle = useCallback(() => {
-    if (phase !== 'finalReveal') return;
+    if (phase !== 'finalReveal' || victoryTitleStartAt !== null) return;
     if (Date.now() - revealStartRef.current < REVEAL_READY_GUARD_MS) return;
     playSfx('click', soundEnabled);
-    setOutcome('victory');
-    setPhase('result');
-  }, [phase, soundEnabled]);
+    // 勝利タイトルを全画面に重ね、字がまとまったところでリザルト画面へ切り替える
+    setVictoryTitleStartAt(performance.now());
+    timersRef.current.push(
+      setTimeout(() => {
+        setOutcome('victory');
+        setPhase('result');
+      }, VICTORY_TITLE_SWITCH_MS)
+    );
+  }, [phase, soundEnabled, victoryTitleStartAt]);
 
   // 次へ進む条件（全員押した／最初の1人から10秒／解説から30秒）を一定間隔で判定する
   useEffect(() => {
@@ -999,6 +1011,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     setAskedCount(0);
     setOutcome(null);
     setBossDefeatPending(false);
+    setVictoryTitleStartAt(null);
     setPhase('answering');
     setTeamHp(TEAM_MAX_HP);
     setCombo(0);
@@ -1076,6 +1089,12 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         className="relative flex min-h-screen items-center overflow-hidden px-4 py-3 sm:py-4"
       >
         <ResultBgm enabled={soundEnabled} />
+        {victoryTitleStartAt !== null && (
+          <VictoryTitleOverlay
+            startAt={victoryTitleStartAt}
+            onDone={() => setVictoryTitleStartAt(null)}
+          />
+        )}
         <Image
           src={resultAssets.bgDungeon}
           alt=""
@@ -1368,6 +1387,12 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       className="relative flex flex-col overflow-y-auto overflow-x-hidden p-2 sm:p-3 pl:p-1"
       style={{ height: `calc(100dvh - ${navHeight}px)` }}
     >
+      {victoryTitleStartAt !== null && (
+        <VictoryTitleOverlay
+          startAt={victoryTitleStartAt}
+          onDone={() => setVictoryTitleStartAt(null)}
+        />
+      )}
       {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、ボス撃破の発光開始で止める） */}
       <BattleBgm
         enabled={soundEnabled && !(enemy.kind === 'boss' && (motion === 'defeat' || enemy.hp <= 0))}
