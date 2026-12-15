@@ -549,12 +549,14 @@ function HomePageContent() {
                 playSfx('click', soundEnabled);
                 setActiveModal('shop');
               }}
-              title="単位Pt 交換所を開く"
+              title="単位Pt 交換所を開く（左：ソロ用Pt／右：オンライン用Pt）"
               style={{ background: 'linear-gradient(180deg, #f3c458 0%, #d4962a 65%, #b37517 100%)' }}
               className="inline-flex items-center gap-1 rounded-md border-2 border-[#3a210d] px-3 py-1 text-[11px] font-black text-[#2d1807] transition hover:brightness-105 active:brightness-95"
             >
               <span aria-hidden="true">💰</span>
-              <span>{profile.unitPoints.toLocaleString()}</span>
+              <span title="ソロ用Pt">{profile.unitPoints.toLocaleString()}</span>
+              <span aria-hidden="true" className="text-[#7c4d21]">│</span>
+              <span title="オンライン用Pt">{onlineWallet ? onlineWallet.points.toLocaleString() : '-'}</span>
               <span className="text-[10px]">単位Pt</span>
             </button>
           </div>
@@ -1007,7 +1009,7 @@ function HomePageContent() {
                             </span>
                           </span>
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 text-[9px] font-black lg:text-[10px] ${
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 text-[9px] font-black lg:text-[10px] !shadow-none !transform-none ${
                               isRampage || isGone
                                 ? 'guild-mini-btn-crimson'
                                 : 'guild-mini-btn-bronze'

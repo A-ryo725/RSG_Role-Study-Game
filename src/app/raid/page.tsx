@@ -700,7 +700,7 @@ export default function RaidCreatePage() {
                   }}
                   className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-black transition-all ${
                     tab === 'create'
-                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d1807] shadow-[0_2px_0_#1c0f05]'
+                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d1807]'
                       : 'text-amber-100/80 hover:text-white'
                   }`}
                 >
@@ -715,7 +715,7 @@ export default function RaidCreatePage() {
                   }}
                   className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-black transition-all ${
                     tab === 'join'
-                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d1807] shadow-[0_2px_0_#1c0f05]'
+                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d1807]'
                       : 'text-amber-100/80 hover:text-white'
                   }`}
                 >
@@ -1007,7 +1007,7 @@ export default function RaidCreatePage() {
                       type="button"
                       disabled={isBusy || !canSubmit || !firebaseEnabled || !!activeRoom}
                       onClick={() => void handleCreateRoom()}
-                      className="rpg-btn-crimson flex w-full items-center justify-center gap-2 px-2 py-2.5 text-sm font-black leading-tight disabled:cursor-not-allowed disabled:opacity-60"
+                      className="rpg-btn-crimson flex w-full items-center justify-center gap-2 px-2 py-2.5 text-sm font-black leading-tight disabled:cursor-not-allowed disabled:opacity-60 !shadow-none !transform-none"
                     >
                       <Users className="h-4 w-4 shrink-0 text-amber-200" />
                       {isGenerating
@@ -1027,7 +1027,7 @@ export default function RaidCreatePage() {
                       type="button"
                       disabled={isBusy || !canSubmit || !!activeRoom}
                       onClick={() => void handleStartSolo()}
-                      className="rpg-btn-gold flex w-full items-center justify-center gap-2 px-2 py-2.5 text-sm font-black leading-tight disabled:cursor-not-allowed disabled:opacity-60"
+                      className="rpg-btn-gold flex w-full items-center justify-center gap-2 px-2 py-2.5 text-sm font-black leading-tight disabled:cursor-not-allowed disabled:opacity-60 !shadow-none !transform-none"
                     >
                       <Swords className="h-4 w-4 shrink-0" />
                       {isGenerating
