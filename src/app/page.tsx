@@ -543,7 +543,7 @@ function HomePageContent() {
                 setActiveModal('shop');
               }}
               title="単位Pt 交換所を開く"
-              className="rpg-btn-gold inline-flex items-center gap-1 rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-[#2d1807]"
+              className="inline-flex items-center gap-1 rounded-md border-2 border-[#3a210d] bg-[#e0a93d] px-3 py-1 text-[11px] font-black text-[#2d1807] transition-colors hover:bg-[#ecb94f] active:bg-[#d4962a]"
             >
               <span aria-hidden="true">💰</span>
               <span>{profile.unitPoints.toLocaleString()}</span>
