@@ -1,5 +1,14 @@
 # 変更履歴
 
+## 2026-12-15 オンラインのボス出現待ち時間を2.0秒に短縮（newbattle ブランチ）
+### 変更したファイル
+- `src/lib/roomContracts.ts`
+### 変更内容
+- `BOSS_INTRO_MS` を 2500 → 2000ms に変更。WARNING を「NEXT FLOOR › BOSS」と同時に出すようにしたため、WARNING（2秒）が終わるとすぐ回答開始になる
+- サーバー（`src/lib/server/turnService.ts`）がボス戦最初の問題の回答開始・締切をこの時間だけ遅らせる
+### 確認したこと
+- `npm run build` 成功、`npm test` 137件成功（ルームのエミュレーターテストは未実施）
+
 ## 2026-12-15 ボス出現のWARNINGを「NEXT FLOOR › BOSS」と同時に、RANKバッジ・参加ボタンの影を削除（newbattle ブランチ）
 ### 変更したファイル
 - `src/components/battle/FloorTransitionOverlay.tsx`（`BOSS_WARNING_DELAY_MS` を 500 → 0）
