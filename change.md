@@ -1,5 +1,13 @@
 # 変更履歴
 
+## 2026-12-15 ホームの経験値バーの余白・長さ・%の大きさを調整（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx` / `src/components/LevelBar.tsx`
+### 変更内容
+- 名前とレベル表示の間を広げた（gap-2 → gap-4）
+- バーを固定幅（w-36）から、設定ボタンの手前まで伸びる幅に変更（最小 7rem）
+- 右の「○%」を 10px → text-sm に拡大
+
 ## 2026-12-15 レベル表示を経験値バー（左にLv・右に%）に変更（newbattle ブランチ）
 ### 変更したファイル
 - `src/components/LevelBadge.tsx` → `src/components/LevelBar.tsx`（名前変更・作り直し）

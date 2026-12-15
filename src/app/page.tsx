@@ -498,7 +498,7 @@ function HomePageContent() {
                 <RpgCrestIcon className="h-12 w-12" />
               </div>
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-200/85">
                 <span className="rounded border border-[#a88240] bg-[#2a170a] px-1.5 py-0.5">
                   ID: {profile.uid}
@@ -517,12 +517,12 @@ function HomePageContent() {
                 )}
               </div>
 
-              <div className="mt-0.5 flex min-w-0 items-center gap-2">
+              <div className="mt-0.5 flex min-w-0 items-center gap-4">
                 <h1 className="truncate text-base font-black text-[#2d1807]">
                   {profile.nickname}
                 </h1>
                 {/* 経験値バー（左にLv、右に%）。オンラインの経験値を読めたときだけ出す */}
-                {onlineWallet && <LevelBar exp={onlineWallet.exp} className="w-36 shrink-0" />}
+                {onlineWallet && <LevelBar exp={onlineWallet.exp} className="min-w-[7rem] flex-1" />}
               </div>
             </div>
             {/* 設定（BGM・効果音の大きさ、名前変更、ログアウト） */}

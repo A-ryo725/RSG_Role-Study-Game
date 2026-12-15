@@ -37,7 +37,7 @@ function LevelBarView({ level, pct, tone, size, flash = false, rollKey }: {
         <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: LEVEL_BAR_COLOR }} />
         {flash && <div className="level-bar-flash absolute inset-0 rounded-full bg-white" />}
       </div>
-      <span className={`shrink-0 text-left font-mono font-bold tabular-nums ${c.pct} ${lg ? 'w-10 text-sm' : 'w-8 text-[10px]'}`}>{pct}%</span>
+      <span className={`shrink-0 text-left font-mono font-bold tabular-nums ${c.pct} w-10 text-sm`}>{pct}%</span>
     </div>
   );
 }
