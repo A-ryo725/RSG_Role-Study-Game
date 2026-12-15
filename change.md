@@ -1,5 +1,81 @@
 # 変更履歴
 
+## 2026-12-15 quiz-battle-rules.md に2D表示の敵の大きさを追記（newbattle ブランチ）
+
+### 変更したファイル
+- `docs/quiz-battle-rules.md`：2D表示の雑魚・ボス・ゆるキャラの最大の高さ、ゆるキャラの拡大率、実際の大きさの決め方を追記
+
+## 2026-12-15 2D表示のボスとゆるキャラを大きくした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/enemyStageLayout.ts`：2Dのボス・ゆるキャラの最大の高さを 176／208px → 224／256px（幅640px未満の画面／それ以上の画面）にした。絵の余白（`IMAGE_PADDING`）を、いま使っている `public/sprites/` のボス・ゆるキャラ画像を測った値に更新した
+- `src/components/battle/enemyStageLayout.test.ts`：絵の横幅の値を上に合わせた
+
+## 2026-12-15 2D表示の雑魚を大きくした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/enemyStageLayout.ts`：2Dの雑魚の最大の高さを 128／144px → 176／200px（幅640px未満の画面／それ以上の画面）にした。雑魚の画像（`public/sprites/mob_*.png`）の余白を測った値（`MOB_IMAGE_PADDING`）で位置と大きさを決めるようにした（これまではボスの絵の余白を使っていた）
+- `src/components/battle/enemyStageLayout.test.ts`：「2Dの絵が左右のカードの間に収まる」テストで、雑魚は雑魚の画像の横幅を使うようにした
+
+## 2026-12-15 2D表示を床と壁だけの背景にし、3D表示と同じ敵を出すようにした（newbattle ブランチ）
+
+### 変更したファイル
+- `public/bosses/{dragon,golem,ghost,slime}/bg-2d-mob.jpg`・`bg-2d-boss.jpg`（新規）：3D表示の床と壁だけ（柱・小物・奥の飾り・舞う光の粒なし）を雑魚戦／ボス戦のカメラで描画した静止画
+- `src/lib/bossAssets.ts`：上の背景画像のURL（`bg2dMob`・`bg2dBoss`）と、2D用のボス・ゆるキャラ画像のURL（`sprite2dBoss`・`sprite2dChibi`、`public/sprites/`）を追加
+- `src/components/three/bossModels.ts`：雑魚6体に2D画像のパス（`image2d`、`public/sprites/mob_*.png`）を追加
+- `src/components/battle/Mob2DImage.tsx`（新規）：雑魚の2D画像。読み込めないときは「？」のシルエット
+- `src/app/room/[roomId]/page.tsx`（ソロ）：2D表示の背景を新しい画像にし、雑魚・ボス・ゆるキャラは `public/sprites/` の3Dモデルと同じ見た目の画像を出すようにした。雑魚の名前も3Dと同じモデル名を出す（これまでは雑魚もボスの絵で名前なし）
+- `src/components/battle/OnlineBattleRoom.tsx`：同上。ボス撃破後は2Dでもゆるキャラの絵を出し、名前と体力バーを消すようにした
+- `docs/quiz-battle-rules.md`：2D表示の説明を更新
+
+## 2026-12-15 2Dモード用のキャラ画像（透過PNG）を追加（newbattle ブランチ）
+
+### 変更したファイル
+- `public/sprites/`（新規フォルダ）：雑魚6体・ボス4体・ゆるキャラ4体の透過PNG（1024×1024）を追加。ファイル名は `public/models/` の .glb と同じ名前にそろえた
+  - ボス：`boss_slime.png` / `boss_golem.png` / `boss_ghost.png` / `boss_dragon.png`
+  - ゆるキャラ：`chibi_slime.png` / `chibi_golem.png` / `chibi_ghost.png` / `chibi_dragon.png`
+  - 雑魚：`mob_goblin.png` / `mob_skeleton.png` / `mob_mushroom.png` / `mob_slime_green.png` / `mob_slime_purple.png` / `mob_slime_red.png`
+- 2D表示（ソロ・オンライン）から参照している（上の「2D表示を床と壁だけの背景にし…」の項目）
+
+## 2026-12-15 quiz-battle-rules.md に雑魚の3Dモデルの説明を追記（newbattle ブランチ）
+
+### 変更したファイル
+- `docs/quiz-battle-rules.md`：雑魚の3Dモデル6体と、階ごとの出し方（`pickMobModel`）、3D／2Dでの表示の違いを追記
+
+## 2026-12-15 オンライン戦でも雑魚に6体の3Dモデルを出すようにした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/OnlineBattleRoom.tsx`：3D表示で `pickMobModel(roomId, 階)` を `BattleDungeonScene` に渡し、ソロと同じくゴブリン・スケルトン・マッシュルーム・スライム（緑／紫／赤）を階ごとに出すようにした（これまでは色だけ変えた簡易モデル）。3D表示の雑魚の名前もモデル名にした（2D表示は従来どおり）
+
+## 2026-12-15 雑魚の数を元の仕様（2体／3体／4体）に戻した（newbattle ブランチ）
+
+### 変更したファイル
+- `src/lib/battle/progress.ts`：雑魚の体力を ふつう 3→2、鬼 5→3 にした。これで雑魚の数は やさしい2体（体力1）／ふつう3体（体力2）／鬼4体（体力3、最後の1体は1）になる。問題数（5／10／15問）とボスの体力は変更なし
+- `src/lib/battle/progress.test.ts`：上に合わせて期待値を更新
+- `遊び方.md`・`docs/superpowers/specs/2026-12-11-battle-rules-v2.md`：前回コードに合わせて書き換えた雑魚の表を元に戻した
+- `docs/quiz-battle-rules.md`：雑魚の表を新しい値に更新
+
+### 補足
+- 雑魚の3Dモデルは6種類（ゴブリン・スケルトン・マッシュルーム・スライム緑／紫／赤）。ソロでは `pickMobModel` で階ごとに順番に出すので、最大4体でも同じ見た目は続かない
+
+## 2026-12-15 mdファイルのバトルルール・文字化け対策の記載をコードに合わせた（newbattle ブランチ）
+
+### 変更したファイル
+- `遊び方.md`：難易度表の雑魚の数・体力をコードに合わせた（どの難易度も雑魚2体。体力はやさしい1／ふつう3／鬼5）。ボス撃破と味方HP0が重なったら勝利、を追記
+- `docs/superpowers/specs/2026-12-11-battle-rules-v2.md`：敵と階層の表を同様に修正し、雑魚の数の自動計算と同時発生時の勝利優先を追記
+- `README.draft.md`：文字化け対策の説明を修正（PDFは画像として読ませる、PPTXは書き出しを案内）
+- `AGENTS.md`：攻撃の必要人数に「1人プレイ時は1人」、勝敗に「同時なら勝利優先」を追記
+- `docs/online-battle.md`：勝敗に同時発生時の勝利優先を追記
+- `docs/room-turns.md`：「結果3秒で次へ」はバトル形式以外の動作であることを注記
+
+## 2026-12-15 ボス撃破と味方HP0が重なったときの勝敗をソロに合わせ、ルールまとめを追加（newbattle ブランチ）
+
+### 変更したファイル
+- `src/lib/server/onlineBattle.ts`：オンラインで同じターンにボス撃破と味方HP0が重なったとき、敗北ではなく勝利を優先するようにした（ソロと同じ）
+- `tests/online-battle-outcome.test.ts`（新規）：勝利・敗北・同時発生時の勝敗の単体テスト
+- `package.json`：`test:rooms` に上記テストを追加
+- `docs/quiz-battle-rules.md`（新規）：攻撃・回復・勝敗・次の問題へ進む条件・文字化け対策をコードから読み取ってまとめた
+
 ## 2026-12-15 README.draft.md の目次・記載漏れ・日本語表現を修正（newbattle ブランチ）
 
 ### 変更したファイル

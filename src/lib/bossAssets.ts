@@ -84,5 +84,11 @@ export function getBossAssetUrls(style: BossStyle) {
     boss: `${ASSET_BASE}/${style}/boss.png`,
     chibi: `${ASSET_BASE}/${style}/chibi.png`,
     bgDungeon: `${ASSET_BASE}/${style}/bg-dungeon.jpg`,
+    // 2D表示の背景：3D表示と同じ床と壁だけを静止画にしたもの（柱・小物なし。雑魚戦／ボス戦でカメラが違う）
+    bg2dMob: `${ASSET_BASE}/${style}/bg-2d-mob.jpg`,
+    bg2dBoss: `${ASSET_BASE}/${style}/bg-2d-boss.jpg`,
+    // 2D表示のボス・ゆるキャラ：3Dモデルと同じ見た目の透過PNG
+    sprite2dBoss: `/sprites/boss_${style}.png`,
+    sprite2dChibi: `/sprites/chibi_${style}.png`,
   };
 }
