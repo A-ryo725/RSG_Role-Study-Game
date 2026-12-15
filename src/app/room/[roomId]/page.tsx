@@ -1560,13 +1560,13 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               <div className="boss-warn-tint absolute inset-0 bg-[#ff725e]/10" />
               {/* 上の帯（左から入って右へ抜ける） */}
               <div className="boss-warn-band-top absolute inset-x-0 top-[13%]">
-                <div className="boss-warn-stripes h-5 sm:h-7" />
+                <div className="boss-warn-stripes h-8 sm:h-10" />
                 <div className="mt-1.5 h-0.5 bg-[#ff725e]" />
               </div>
               {/* 下の帯（右から入って左へ抜ける） */}
               <div className="boss-warn-band-bottom absolute inset-x-0 bottom-[12%]">
                 <div className="mb-1.5 h-0.5 bg-[#ff725e]" />
-                <div className="boss-warn-stripes h-5 sm:h-7" />
+                <div className="boss-warn-stripes h-8 sm:h-10" />
               </div>
               {/* 中央の文字（中心から左右へ開く） */}
               <div
