@@ -718,7 +718,8 @@ function HomePageContent() {
                     );
                   })()
                 ) : (
-                  <div className="text-xs font-bold text-[#694322]">
+                  // PCでは背景イラストの羊皮紙枠の真ん中に置く（カードは下の暗い部分まで伸びるため位置を指定）
+                  <div className="text-xs font-bold text-[#694322] md:absolute md:inset-x-0 md:top-[11.6%] md:flex md:h-[42.7%] md:flex-col md:items-center md:justify-center">
                     試験日程がまだ登録されていません。
                     <br />
                     下のボタンから追加しよう！

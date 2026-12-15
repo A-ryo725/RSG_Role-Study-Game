@@ -51,7 +51,7 @@ export function Navbar() {
             setConfirmMessage(warning);
           }
         }}
-        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border-2 border-[#f0c96d] bg-[#3a2211]/95 px-3 py-1.5 text-xs font-black text-amber-100 pl:gap-1 pl:px-2 pl:py-1 pl:text-[11px] shadow-[0_3px_0_#1c0f05] backdrop-blur-sm transition-transform hover:-translate-y-0.5 hover:bg-[#4e2f18]"
+        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border-2 border-[#f0c96d] bg-[#3a2211]/95 px-3 py-1.5 text-xs font-black text-amber-100 pl:gap-1 pl:px-2 pl:py-1 pl:text-[11px] backdrop-blur-sm transition-colors hover:bg-[#4e2f18]"
         aria-label="ホームへ戻る"
       >
         <ChevronLeft className="h-4 w-4 text-amber-300" />
