@@ -402,7 +402,7 @@ export function OnlineRoomPanel({
                 type="button"
                 disabled={actionBusy || !room.quizReady}
                 onClick={() => void runLobbyAction('start', {})}
-                className="rpg-btn-gold inline-flex items-center gap-1.5 px-6 py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-50"
+                className="rpg-btn-gold inline-flex items-center gap-1.5 px-6 py-2 text-sm font-black !shadow-none !transform-none disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Play className="h-4 w-4" />
                 全員で開始
