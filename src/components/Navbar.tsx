@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BookOpen, ChevronLeft } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
 import { playSfx } from '@/lib/sound';
-import { getLeaveWarning, useNavGuard } from '@/lib/leaveGuard';
+import { getLeaveWarning, setLeaveDialogOpen, useNavGuard } from '@/lib/leaveGuard';
 
 /**
  * 上部フル幅ナビゲーションは撤去し、ホーム以外（サブ画面）では
@@ -20,6 +20,12 @@ export function Navbar() {
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
   // オンラインのクイズ中などはボタン自体を出さない
   const { navHidden } = useNavGuard();
+
+  // 確認画面を出している間は、バトル画面側でタイマーを止める
+  useEffect(() => {
+    setLeaveDialogOpen(confirmMessage !== null);
+    return () => setLeaveDialogOpen(false);
+  }, [confirmMessage]);
 
   if (pathname === '/' || navHidden) {
     return null;

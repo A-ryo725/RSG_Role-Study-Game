@@ -1,11 +1,12 @@
 // 左上の「ホーム」ボタン（Navbar）の出し方を、表示中の画面から切り替えるための小さな共有状態。
 // - leaveWarning：押したときに確認ダイアログを出す警告文（1人モードのバトル中など）。null なら確認なし
 // - navHidden：ボタン自体を隠す（オンラインのクイズ中など）
+// - leaveDialogOpen：「途中でやめますか？」の確認画面を出している間（1人モードはタイマーを止める）
 import { useSyncExternalStore } from 'react';
 
-type NavGuardState = { leaveWarning: string | null; navHidden: boolean };
+type NavGuardState = { leaveWarning: string | null; navHidden: boolean; leaveDialogOpen: boolean };
 
-let state: NavGuardState = { leaveWarning: null, navHidden: false };
+let state: NavGuardState = { leaveWarning: null, navHidden: false, leaveDialogOpen: false };
 const listeners = new Set<() => void>();
 
 function update(next: Partial<NavGuardState>): void {
@@ -25,7 +26,11 @@ export function setNavHidden(hidden: boolean): void {
   update({ navHidden: hidden });
 }
 
-const SERVER_STATE: NavGuardState = { leaveWarning: null, navHidden: false };
+export function setLeaveDialogOpen(open: boolean): void {
+  update({ leaveDialogOpen: open });
+}
+
+const SERVER_STATE: NavGuardState = { leaveWarning: null, navHidden: false, leaveDialogOpen: false };
 
 export function useNavGuard(): NavGuardState {
   return useSyncExternalStore(

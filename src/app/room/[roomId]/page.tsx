@@ -50,7 +50,7 @@ import { DelayedHpBar } from '@/components/battle/DelayedHpBar';
 import { TeamHpGauge } from '@/components/battle/TeamHpGauge';
 import { PlayerCard } from '@/components/battle/PlayerCard';
 import { OnlineBattleRoom } from '@/components/battle/OnlineBattleRoom';
-import { setLeaveWarning } from '@/lib/leaveGuard';
+import { setLeaveWarning, useNavGuard } from '@/lib/leaveGuard';
 import {
   DEFEAT_TITLE_SWITCH_MS,
   VictoryTitleOverlay,
@@ -172,6 +172,7 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
   onTimeout,
   tickSound = false,
   hideRowOnMobile = false,
+  paused = false,
   children,
 }: {
   durationSec: number;
@@ -182,25 +183,36 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
   tickSound?: boolean;
   // スマホで解説を出している間は、止まっているタイマーバー・使えないアイテム行・残り時間を隠して解説と選択肢を画面内に収める
   hideRowOnMobile?: boolean;
+  /** true の間は残り時間を減らさない（「途中でやめますか？」の確認画面を出している間） */
+  paused?: boolean;
   children?: React.ReactNode;
 }) {
   const [timeLeft, setTimeLeft] = useState<number>(durationSec);
   const firedRef = useRef(false);
+  // この問題で経過した秒数（止めていた時間は数えない）
+  const elapsedSecRef = useRef(0);
   const onTimeoutRef = useRef(onTimeout);
 
   useEffect(() => {
     onTimeoutRef.current = onTimeout;
   }, [onTimeout]);
 
+  // 新しい問題（または回答開始）で残り時間を戻す
   useEffect(() => {
     firedRef.current = false;
+    elapsedSecRef.current = 0;
     setTimeLeft(durationSec);
-    if (!active) return;
+  }, [durationSec, resetKey, active]);
 
-    const startTime = performance.now();
+  useEffect(() => {
+    if (!active || paused) return;
+
+    let last = performance.now();
     const interval = setInterval(() => {
-      const elapsedSec = (performance.now() - startTime) / 1000;
-      const remaining = Math.max(0, Number((durationSec - elapsedSec).toFixed(1)));
+      const now = performance.now();
+      elapsedSecRef.current += (now - last) / 1000;
+      last = now;
+      const remaining = Math.max(0, Number((durationSec - elapsedSecRef.current).toFixed(1)));
       setTimeLeft(remaining);
       if (remaining <= 0 && !firedRef.current) {
         firedRef.current = true;
@@ -210,10 +222,10 @@ const BattleTimerBar = React.memo(function BattleTimerBar({
     }, 100);
 
     return () => clearInterval(interval);
-  }, [durationSec, resetKey, active]);
+  }, [durationSec, resetKey, active, paused]);
 
   // 残り5秒を切ったらタイマー音をループで鳴らす（回答・時間切れ・解説で止まる）
-  useTimerTick(tickSound && active && timeLeft > 0 && timeLeft < TIMER_TICK_FROM_SEC);
+  useTimerTick(tickSound && active && !paused && timeLeft > 0 && timeLeft < TIMER_TICK_FROM_SEC);
 
   const ratio = Math.max(0, Math.min(1, timeLeft / durationSec));
   const barColor =
@@ -414,6 +426,13 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
   const outcomeSavedRef = useRef(false);
   const questionStartRef = useRef<number>(Date.now());
+  // 確認画面で止めていた合計時間と、止めはじめた時刻（回答秒数・NPCの回答時刻から除く）
+  const pausedMsRef = useRef(0);
+  const pauseStartRef = useRef<number | null>(null);
+  // NPC仲間の回答予定（何問目の、何秒後に答えるか）。止めて再開しても同じ予定のまま続ける
+  const npcPlanRef = useRef<{ turn: number; answerSecs: number[] } | null>(null);
+  // 左上「ホーム」の確認画面を出している間はタイマー・NPCの回答を止める
+  const { leaveDialogOpen: battlePaused } = useNavGuard();
   const playersRef = useRef<PlayerState[]>(players);
 
   useEffect(() => {
@@ -586,17 +605,39 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     setPurifiedUi(false);
   }, [motion, renderMode]);
 
+  // 確認画面で止めていた時間を数える
+  useEffect(() => {
+    if (battlePaused) {
+      pauseStartRef.current = Date.now();
+      return;
+    }
+    if (pauseStartRef.current !== null) {
+      pausedMsRef.current += Date.now() - pauseStartRef.current;
+      pauseStartRef.current = null;
+    }
+  }, [battlePaused]);
+
   // 回答フェーズのNPCボット回答シミュレーション
   useEffect(() => {
-    if (phase !== 'answering' || inputLocked) return;
+    if (phase !== 'answering' || inputLocked || battlePaused) return;
 
-    questionStartRef.current = Date.now();
-    setEliminatedChoices([]);
-    setActiveHint(null);
+    // 問題が変わったときだけ、時計・アイテム表示・NPCの回答予定を作り直す（再開時は続きから）
+    if (npcPlanRef.current?.turn !== turn) {
+      questionStartRef.current = Date.now();
+      pausedMsRef.current = 0;
+      setEliminatedChoices([]);
+      setActiveHint(null);
+      npcPlanRef.current = {
+        turn,
+        answerSecs: INITIAL_PARTY_BOTS.map(() => pickNpcAnswerSec(room.timeLimitSec)),
+      };
+    }
+    const plan = npcPlanRef.current;
+    const elapsedSec = (Date.now() - questionStartRef.current - pausedMsRef.current) / 1000;
 
     // NPC仲間が順番に回答するシミュレーション
     const botTimers = INITIAL_PARTY_BOTS.map((bot, idx) => {
-      const answerSec = pickNpcAnswerSec(room.timeLimitSec);
+      const answerSec = plan.answerSecs[idx];
       return setTimeout(() => {
         setPlayers((prev) =>
           prev.map((p) => {
@@ -614,13 +655,13 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             };
           })
         );
-      }, answerSec * 1000);
+      }, Math.max(0, answerSec - elapsedSec) * 1000);
     });
 
     return () => {
       botTimers.forEach(clearTimeout);
     };
-  }, [phase, turn, room.timeLimitSec, currentQuestion, npcAccuracy, inputLocked]);
+  }, [phase, turn, room.timeLimitSec, currentQuestion, npcAccuracy, inputLocked, battlePaused]);
 
   // 「次へ」を押した人を記録する
   const markReady = useCallback((playerId: string) => {
@@ -845,7 +886,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       if (eliminatedChoices.includes(choiceIdx)) return;
 
       playSfx('click', soundEnabled);
-      const elapsed = Number(((Date.now() - questionStartRef.current) / 1000).toFixed(1));
+      const elapsed = Number(
+        ((Date.now() - questionStartRef.current - pausedMsRef.current) / 1000).toFixed(1)
+      );
       const updated = players.map((p) =>
         p.isSelf
           ? {
@@ -968,6 +1011,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     advanceRef.current = null;
     revealedTurnRef.current = -1;
     revealTokenRef.current += 1;
+    npcPlanRef.current = null;
     setReadyIds([]);
     setEnemy(createInitialEnemy(plan));
     setCurrentQuestion(first.question);
@@ -1704,6 +1748,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               onTimeout={handleTimeout}
               tickSound={soundEnabled && !selfAnswered}
               hideRowOnMobile={isRevealed}
+              paused={battlePaused}
             >
               {/* アイテム（PC・スマホ横画面は選択肢の下に3列で出すので、この行では隠す） */}
               <div className="flex items-center gap-1 sm:gap-2 two:hidden">
