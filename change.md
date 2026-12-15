@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 2026-12-15 2D表示の雑魚を大きくした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/enemyStageLayout.ts`：2Dの雑魚の最大の高さを 128／144px → 176／200px（PC／スマホ以外の小さい画面）にした。雑魚の画像（`public/sprites/mob_*.png`）の余白を測った値（`MOB_IMAGE_PADDING`）で位置と大きさを決めるようにした（これまではボスの絵の余白を使っていた）
+- `src/components/battle/enemyStageLayout.test.ts`：「2Dの絵が左右のカードの間に収まる」テストで、雑魚は雑魚の画像の横幅を使うようにした
+
 ## 2026-12-15 2D表示を床と壁だけの背景にし、3D表示と同じ敵を出すようにした（newbattle ブランチ）
 
 ### 変更したファイル

@@ -75,9 +75,9 @@ const SLASH_SCALE = 1.15;
 const SLASH_MIN_PX = 72;
 const SLASH_MAX_PX = 200;
 
-/** 2D の画像の最大の高さ（以前の max-h-32 / sm:max-h-36、max-h-44 / sm:max-h-52 と同じ） */
+/** 2D の画像の最大の高さ（雑魚は画像の周りの透明な余白が大きいので、ボスに近い大きさにする） */
 const IMAGE_MAX_PX = {
-  mob: { base: 128, sm: 144 },
+  mob: { base: 176, sm: 200 },
   boss: { base: 176, sm: 208 },
 };
 /** 2D：ふわふわ浮く動き（animate-float-slow）の上への移動量 */
@@ -97,6 +97,8 @@ const IMAGE_PADDING: Record<BossStyle, { boss: ImageBox; chibi: ImageBox }> = {
   slime: { boss: [0.051, 0.053, 0.875], chibi: [0.182, 0.159, 0.67] },
   ghost: { boss: [0.068, 0.07, 0.79], chibi: [0.151, 0.141, 0.59] },
 };
+/** 2D の雑魚（public/sprites/mob_*.png）の余白。6体のうち、上下の余白がいちばん小さい値・横幅がいちばん広い値 */
+const MOB_IMAGE_PADDING: ImageBox = [0.158, 0.111, 0.668];
 
 /** 上部HUDの左右のタグ（Q/B○F、3D表示・COMBO）が占める範囲 */
 export interface StageHud {
@@ -229,7 +231,8 @@ export function computeEnemyStageLayout(input: EnemyStageLayoutInput): EnemyStag
     enemyBottom = frame.bottom * H;
     compact = enemyTop < needTop || H - enemyBottom < needBottom;
   } else {
-    const [padTop, padBottom, widthRatio] = IMAGE_PADDING[bossStyle][showChibi ? 'chibi' : 'boss'];
+    const [padTop, padBottom, widthRatio] =
+      kind === 'mob' && !showChibi ? MOB_IMAGE_PADDING : IMAGE_PADDING[bossStyle][showChibi ? 'chibi' : 'boss'];
     const scale = showChibi ? IMAGE_DEFEAT_SCALE : 1;
     const maxPx = IMAGE_MAX_PX[kind === 'mob' && !showChibi ? 'mob' : 'boss'][isSm ? 'sm' : 'base'];
     // 絵の見える部分（拡大・浮く動きを含む）が上下の名前・バーの間に入る大きさにする
