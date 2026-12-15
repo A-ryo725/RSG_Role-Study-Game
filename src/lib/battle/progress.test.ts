@@ -67,7 +67,10 @@ test('mob count is derived from main question count', () => {
   assert.equal(BATTLE_PLANS.easy.mobCount, 2);
   assert.equal(BATTLE_PLANS.normal.mobCount, 3);
   assert.equal(BATTLE_PLANS.hard.mobCount, 4);
+  assert.equal(BATTLE_PLANS.easy.lastMobHp, 1);
+  assert.equal(BATTLE_PLANS.normal.lastMobHp, 2);
   assert.equal(BATTLE_PLANS.hard.lastMobHp, 1);
+  assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 1), 3);
   assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 3), 3);
   assert.equal(mobHpForFloor(BATTLE_PLANS.hard, 4), 1);
 });

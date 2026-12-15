@@ -65,6 +65,8 @@ const CARD = {
   /** カードと敵のすきま（3D で敵が広いときはカードを細くしてあける） */
   enemyMargin: { base: 8, sm: 12 },
 };
+/** プレイヤー表示をステージの外に置くとき、タグの下に敵用に残す高さ */
+const NO_CARDS_MIN_ENEMY_PX = 64;
 /** カードの幅がこれより狭いときは名前を出さずアバターだけにする */
 const CARD_NAME_MIN_WIDTH = 60;
 
@@ -73,10 +75,10 @@ const SLASH_SCALE = 1.15;
 const SLASH_MIN_PX = 72;
 const SLASH_MAX_PX = 200;
 
-/** 2D の画像の最大の高さ（以前の max-h-32 / sm:max-h-36、max-h-44 / sm:max-h-52 と同じ） */
+/** 2D の画像の最大の高さ（雑魚は画像の周りの透明な余白が大きいので、ボスに近い大きさにする） */
 const IMAGE_MAX_PX = {
-  mob: { base: 128, sm: 144 },
-  boss: { base: 176, sm: 208 },
+  mob: { base: 176, sm: 200 },
+  boss: { base: 224, sm: 256 },
 };
 /** 2D：ふわふわ浮く動き（animate-float-slow）の上への移動量 */
 const IMAGE_FLOAT_PX = 5;
@@ -90,11 +92,14 @@ const IMAGE_DEFEAT_SCALE = 1.1;
  */
 type ImageBox = [padTop: number, padBottom: number, widthRatio: number];
 const IMAGE_PADDING: Record<BossStyle, { boss: ImageBox; chibi: ImageBox }> = {
-  dragon: { boss: [0.178, 0.096, 0.9], chibi: [0.096, 0.096, 0.55] },
-  golem: { boss: [0.074, 0.041, 0.81], chibi: [0.104, 0.099, 0.59] },
-  slime: { boss: [0.051, 0.053, 0.875], chibi: [0.182, 0.159, 0.67] },
-  ghost: { boss: [0.068, 0.07, 0.79], chibi: [0.151, 0.141, 0.59] },
+  // public/sprites の boss_*.png・chibi_*.png を測った値
+  dragon: { boss: [0.188, 0.109, 0.951], chibi: [0.097, 0.099, 0.549] },
+  golem: { boss: [0.08, 0.057, 0.789], chibi: [0.104, 0.1, 0.591] },
+  slime: { boss: [0.066, 0.062, 0.823], chibi: [0.182, 0.185, 0.629] },
+  ghost: { boss: [0.075, 0.051, 0.83], chibi: [0.151, 0.143, 0.588] },
 };
+/** 2D の雑魚（public/sprites/mob_*.png）の余白。6体のうち、上下の余白がいちばん小さい値・横幅がいちばん広い値 */
+const MOB_IMAGE_PADDING: ImageBox = [0.158, 0.111, 0.668];
 
 /** 上部HUDの左右のタグ（Q/B○F、3D表示・COMBO）が占める範囲 */
 export interface StageHud {
@@ -117,6 +122,11 @@ export interface EnemyStageLayoutInput {
   bossStyle: BossStyle;
   /** ボス撃破後のゆるキャラを表示中か */
   showChibi: boolean;
+  /**
+   * プレイヤー表示をステージの左右に置くか（省略時 true）。
+   * false はステージの外（下の帯）に並べるので、名前・バー・2D の絵をカードに合わせて細くしない
+   */
+  sideCards?: boolean;
 }
 
 /** 左右のプレイヤー表示の置き場所（左右対称。片側に上下2枚） */
@@ -155,6 +165,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export function computeEnemyStageLayout(input: EnemyStageLayoutInput): EnemyStageLayout {
   const { stageHeight: H, stageWidth: W, hud, nameEm, isSm, mode, kind, bossStyle, showChibi } =
     input;
+  const sideCards = input.sideCards ?? true;
   const nameBase = isSm ? NAME_SIZE.sm : NAME_SIZE.base;
   const barBase = isSm ? BAR_SIZE.sm : BAR_SIZE.base;
   // 敵の上下に名前・バーを置くのに要る高さ
@@ -185,9 +196,11 @@ export function computeEnemyStageLayout(input: EnemyStageLayoutInput): EnemyStag
   const cardTop = Math.round(
     Math.max(cardBandTop, (cardBandTop + cardBandBottom - stackH) / 2)
   );
-  const minStageHeight = Math.ceil(cardBandTop + cardMinH * 2 + cardGapY + CARD.bottomInset[bp]);
+  const minStageHeight = sideCards
+    ? Math.ceil(cardBandTop + cardMinH * 2 + cardGapY + CARD.bottomInset[bp])
+    : Math.ceil(hud.bottom + NO_CARDS_MIN_ENEMY_PX);
   let cardW = clamp(W * CARD.widthRatio[bp], CARD.width[bp].min, CARD.width[bp].max);
-  if (mode === '3d') {
+  if (mode === '3d' && sideCards) {
     // 3D は敵の横幅がステージの高さで決まるので、敵にかからない幅までカードを細くする
     const enemyHalf = enemyHalfWidthRatio3D(extent3d, BATTLE_CAMERA[kind]) * H;
     const room = W / 2 - enemyHalf - cardInset - CARD.enemyMargin[bp];
@@ -203,7 +216,7 @@ export function computeEnemyStageLayout(input: EnemyStageLayoutInput): EnemyStag
     showName: cardW >= CARD_NAME_MIN_WIDTH,
   };
   // 左右のカードの間の幅（名前・バー用と、2D の絵用）
-  const cardSide = cardInset + cardW;
+  const cardSide = sideCards ? cardInset + cardW : 0;
   const cardsGap = Math.max(0, W - 2 * (cardSide + NAME_TAG_MARGIN_PX));
   const cardsEnemyGap = Math.max(0, W - 2 * (cardSide + CARD.enemyMargin[bp]));
   const stackTop = cardTop;
@@ -219,7 +232,8 @@ export function computeEnemyStageLayout(input: EnemyStageLayoutInput): EnemyStag
     enemyBottom = frame.bottom * H;
     compact = enemyTop < needTop || H - enemyBottom < needBottom;
   } else {
-    const [padTop, padBottom, widthRatio] = IMAGE_PADDING[bossStyle][showChibi ? 'chibi' : 'boss'];
+    const [padTop, padBottom, widthRatio] =
+      kind === 'mob' && !showChibi ? MOB_IMAGE_PADDING : IMAGE_PADDING[bossStyle][showChibi ? 'chibi' : 'boss'];
     const scale = showChibi ? IMAGE_DEFEAT_SCALE : 1;
     const maxPx = IMAGE_MAX_PX[kind === 'mob' && !showChibi ? 'mob' : 'boss'][isSm ? 'sm' : 'base'];
     // 絵の見える部分（拡大・浮く動きを含む）が上下の名前・バーの間に入る大きさにする
@@ -266,7 +280,8 @@ export function computeEnemyStageLayout(input: EnemyStageLayoutInput): EnemyStag
   // 名前がタグと同じ高さに来るときは、左右のタグの間に収まる幅にし、狭ければ文字を小さくする
   // 名前・バーがカードと同じ高さに来るときは、左右のカードの間に収まる幅にする
   const besideTags = nameTop < hud.bottom;
-  const besideCards = (top: number, h: number) => top < stackTop + stackH && top + h > stackTop;
+  const besideCards = (top: number, h: number) =>
+    sideCards && top < stackTop + stackH && top + h > stackTop;
   let widthCap = W * NAME_MAX_WIDTH_RATIO[isSm ? 'sm' : 'base'];
   if (besideCards(nameTop, nameSize.height)) widthCap = Math.min(widthCap, cardsGap);
   const nameMaxWidth = Math.max(

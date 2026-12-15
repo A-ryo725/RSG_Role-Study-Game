@@ -29,7 +29,8 @@ export function settleOnlineBattle(previous: OnlineBattle, result: TurnResult, t
     battle.enemy = hit.enemy;
     if (hit.bossDefeated) battle.outcome = 'victory';
   }
-  if (resolved.teamDefeated) battle.outcome = 'defeat';
+  // 同じターンにボス撃破と味方HP0が重なったときはボス撃破（勝利）を優先する（ソロと同じ）
+  if (resolved.teamDefeated && battle.outcome !== 'victory') battle.outcome = 'defeat';
   if (battle.outcome) {
     for (const player of Object.values(battle.players)) {
       player.earnedPoints = computeEarnedPoints(battle.outcome === 'victory', player.correctCount, player.maxCombo);

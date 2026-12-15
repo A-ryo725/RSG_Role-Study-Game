@@ -2,10 +2,45 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber';
-import { Billboard, OrbitControls, useTexture } from '@react-three/drei';
+import { Billboard, OrbitControls, useGLTF, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getBossAssetUrls } from '@/lib/bossAssets';
+import { CHIBI_MODELS } from './bossModels';
+import { FittedGlb } from './GlbModel';
+import { PondAndWaterfall, POND_BASIN_RADIUS, POND_CENTER_LOCAL_X, WATERFALL_ANGLE } from './RanchPondWaterfall';
+import { RANCH_MODELS, WINDMILL_HUB } from './ranchModels';
+import type { GlbModelSpec } from './bossModels';
+import type { RanchFoodType } from '@/lib/ranchFood';
 import { BossStyle, RanchMonster, RanchMotion, RanchWordItem } from '@/types';
+
+export interface RanchFeedingEffect {
+  monsterId: string;
+  foodType: RanchFoodType;
+  timestamp: number;
+}
+
+const preloadedGlbUrls = new Set<string>();
+
+/** 指定された牧場用 .glb を重複なく drei の GLTF キャッシュへ先読みする */
+export function preloadRanchGlbs(urls?: readonly string[]): void {
+  const targets =
+    urls && urls.length > 0
+      ? urls
+      : Array.from(
+          new Set([
+            ...Object.values(RANCH_MODELS).map((spec) => spec.url),
+            ...Object.values(CHIBI_MODELS)
+              .filter((spec): spec is GlbModelSpec => Boolean(spec))
+              .map((spec) => spec.url),
+          ])
+        );
+  for (const url of targets) {
+    if (preloadedGlbUrls.has(url)) continue;
+    preloadedGlbUrls.add(url);
+    useGLTF.preload(url);
+  }
+}
 
 const ISLAND_POSITIONS: [number, number, number][] = [
   [-2.95, 0.25, 1.55],
@@ -18,6 +53,11 @@ const ISLAND_POSITIONS: [number, number, number][] = [
 // 木柵（r=6.68）および奥の納屋・風車・池の内側に収める牧草地クランプ
 const PASTURE_MAX_RADIUS = 5.45;
 const PASTURE_MIN_Z = -2.25;
+
+// 牧場でのゆるキャラ表示倍率（他画面の CHIBI_MODELS には影響させず牧場のみ縮小）
+const RANCH_CHIBI_SCALE = 0.8;
+const NAMEPLATE_Y = 1.6;
+const SPEECH_BUBBLE_Y = 2.42;
 
 function clampToPasture(x: number, z: number): [number, number] {
   let cx = x;
@@ -38,7 +78,7 @@ function clampToPasture(x: number, z: number): [number, number] {
   return [cx, cz];
 }
 
-// 事前透過済みゆるキャラ画像を 3D ビルボードとして描画
+// 事前透過済みゆるキャラ画像を 3D ビルボードとして描画（3D モデルが読み込めないときの予備）
 function ChibiSpritePlane({
   style,
   state,
@@ -72,6 +112,90 @@ function ChibiSpritePlane({
         />
       </mesh>
     </Billboard>
+  );
+}
+
+const RAMPAGE_TINT = new THREE.Color('#ff9a9a');
+const _chibiWorldPos = new THREE.Vector3();
+
+function lerpAngle(current: number, target: number, alpha: number): number {
+  const twoPi = Math.PI * 2;
+  const diff = ((((target - current + Math.PI) % twoPi) + twoPi) % twoPi) - Math.PI;
+  return current + diff * alpha;
+}
+
+// ゆるキャラの 3D モデル（public/models/chibi_*.glb）。歩行中は進行方向、クリック時や待機時はカメラの方を向く
+function ChibiModel3D({
+  style,
+  state,
+  facingYawRef,
+}: {
+  style: BossStyle;
+  state: RanchMotion;
+  facingYawRef: React.MutableRefObject<number | null>;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+  const hasInitializedYawRef = useRef(false);
+  const appliedStateRef = useRef<RanchMotion | null>(null);
+  const appliedChildRef = useRef<THREE.Object3D | null>(null);
+  const spec = CHIBI_MODELS[style];
+
+  useFrame(({ camera }, delta) => {
+    const g = groupRef.current;
+    if (!g) return;
+    // 横回転だけで進行方向またはカメラの方を向く（モデルの顔は +Z）
+    const world = g.getWorldPosition(_chibiWorldPos);
+    const targetYaw =
+      facingYawRef.current !== null
+        ? facingYawRef.current
+        : Math.atan2(camera.position.x - world.x, camera.position.z - world.z);
+    if (!hasInitializedYawRef.current) {
+      g.rotation.y = targetYaw;
+      hasInitializedYawRef.current = true;
+    } else {
+      g.rotation.y = lerpAngle(g.rotation.y, targetYaw, Math.min(1, delta * 9));
+    }
+
+    // 状態に合わせた色・透明度（モデルの読み込み完了時・状態変化時だけ適用し、毎フレームの traverse を避ける）
+    const firstChild = g.children[0] ?? null;
+    if (!firstChild) return;
+    if (appliedStateRef.current === state && appliedChildRef.current === firstChild) return;
+    appliedStateRef.current = state;
+    appliedChildRef.current = firstChild;
+    const isGone = state === 'gone';
+    const isRampage = state === 'rampage';
+    g.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mats.forEach((m) => {
+        const mat = m as THREE.MeshStandardMaterial;
+        mat.transparent = isGone;
+        mat.opacity = isGone ? 0.36 : 1;
+        mat.depthWrite = !isGone;
+        if (mat.color) {
+          // 元の色を覚えておき、暴走中だけ赤みを掛ける
+          if (!mat.userData.baseColor) mat.userData.baseColor = mat.color.clone();
+          mat.color.copy(mat.userData.baseColor as THREE.Color);
+          if (isRampage) mat.color.multiply(RAMPAGE_TINT);
+        }
+        mat.needsUpdate = true;
+      });
+    });
+  });
+
+  const fallback = (
+    <Suspense fallback={null}>
+      <ChibiSpritePlane style={style} state={state} />
+    </Suspense>
+  );
+
+  if (!spec) return fallback;
+
+  return (
+    <group ref={groupRef}>
+      <FittedGlb spec={spec} fallback={fallback} />
+    </group>
   );
 }
 
@@ -151,7 +275,7 @@ function NameplateBillboard({
   if (!texture) return null;
 
   return (
-    <Billboard follow position={[0, 1.92, 0]}>
+    <Billboard follow position={[0, NAMEPLATE_Y, 0]}>
       <mesh
         onClick={(e) => {
           e.stopPropagation();
@@ -281,7 +405,7 @@ function SpeechBubbleBillboard({
 
       ctx.fillStyle = wordColor;
       ctx.font = '900 28px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
-      ctx.fillText(`💬 【${speech.word}】`, cx, pad + 34, boxW - 44);
+      ctx.fillText(`【${speech.word}】`, cx, pad + 34, boxW - 44);
 
       ctx.fillStyle = '#2d1807';
       ctx.font = '700 24px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
@@ -309,7 +433,7 @@ function SpeechBubbleBillboard({
   if (!texture) return null;
 
   return (
-    <Billboard follow position={[0, 2.74, 0]}>
+    <Billboard follow position={[0, SPEECH_BUBBLE_Y, 0]}>
       <mesh
         onClick={(e) => {
           e.stopPropagation();
@@ -328,6 +452,562 @@ function SpeechBubbleBillboard({
   );
 }
 
+// 脱走中の置き手紙用ラベル（React 19 と Html の競合を避ける視認性の高い 3D ビルボード）
+function EscapeLetterLabelBillboard({
+  monsterName,
+  onClick,
+}: {
+  monsterName: string;
+  onClick: () => void;
+}) {
+  const { gl } = useThree();
+  const label = `✉️ ${monsterName}の置き手紙（クリック）`;
+
+  const texture = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const w = 640;
+    const h = 104;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const pad = 8;
+      const r = 24;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, r);
+      } else {
+        ctx.rect(pad, pad, w - pad * 2, h - pad * 2);
+      }
+      ctx.fillStyle = '#fff9ec';
+      ctx.fill();
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#dc2626';
+      ctx.stroke();
+
+      // 内側のゴールド飾り線
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(pad + 6, pad + 6, w - (pad + 6) * 2, h - (pad + 6) * 2, r - 5);
+      } else {
+        ctx.rect(pad + 6, pad + 6, w - (pad + 6) * 2, h - (pad + 6) * 2);
+      }
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#eab308';
+      ctx.stroke();
+
+      ctx.fillStyle = '#7f1d1d';
+      ctx.font = '900 32px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, w / 2, h / 2 + 2, w - 44);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }, [label]);
+
+  useEffect(() => {
+    return () => {
+      texture?.dispose();
+    };
+  }, [texture]);
+
+  if (!texture) return null;
+
+  return (
+    <Billboard follow position={[0, 1.52, 0]}>
+      <mesh
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick();
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          gl.domElement.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = 'auto';
+        }}
+      >
+        <planeGeometry args={[2.75, 0.46]} />
+        <meshBasicMaterial
+          map={texture}
+          transparent
+          toneMapped={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    </Billboard>
+  );
+}
+
+// 脱走中（state === 'gone'）のキャラ跡地：キャラ本体を完全に消し、置き手紙＆柵外への足跡を配置
+function EscapeLetterSpot({
+  monster,
+  basePosition,
+  selected,
+  index,
+  onSelect,
+  onOpenEscapeLetter,
+}: {
+  monster: RanchMonster;
+  basePosition: [number, number, number];
+  selected: boolean;
+  index: number;
+  onSelect: () => void;
+  onOpenEscapeLetter?: (monsterId: string) => void;
+}) {
+  const { gl } = useThree();
+  const envelopeRef = useRef<THREE.Group>(null);
+  const glowMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
+
+  // 置き手紙から木柵（島の外周）へ向かう方向と4歩分の足跡座標を算出
+  const footprints = useMemo(() => {
+    const [bx, , bz] = basePosition;
+    const len = Math.hypot(bx, bz);
+    const dirX = len > 0.2 ? bx / len : 0;
+    const dirZ = len > 0.2 ? bz / len : 1;
+    // 左右のオフセット用直交ベクトル
+    const perpX = -dirZ;
+    const perpZ = dirX;
+    const yaw = Math.atan2(dirX, dirZ);
+
+    return [0, 1, 2, 3].map((step) => {
+      const dist = 0.62 + step * 0.64;
+      const side = step % 2 === 0 ? 0.16 : -0.16;
+      return {
+        x: dirX * dist + perpX * side,
+        z: dirZ * dist + perpZ * side,
+        rotY: yaw,
+        opacity: 0.85 - step * 0.12,
+      };
+    });
+  }, [basePosition]);
+
+  useEffect(() => {
+    return () => {
+      gl.domElement.style.cursor = 'auto';
+    };
+  }, [gl]);
+
+  useFrame((state) => {
+    const t = state.clock.elapsedTime + index * 1.1;
+    if (envelopeRef.current) {
+      envelopeRef.current.position.y = 0.58 + Math.sin(t * 2.6) * 0.12;
+      envelopeRef.current.rotation.y = Math.sin(t * 1.15) * 0.35;
+      envelopeRef.current.rotation.z = Math.sin(t * 2.1) * 0.06;
+    }
+    if (glowMatRef.current) {
+      glowMatRef.current.emissiveIntensity = 0.22 + (Math.sin(t * 3.4) * 0.5 + 0.5) * 0.28;
+    }
+    if (ringRef.current) {
+      const s = 1 + Math.sin(t * 2.8) * 0.08;
+      ringRef.current.scale.set(s, s, 1);
+    }
+  });
+
+  const handleOpen = useCallback(() => {
+    onSelect();
+    onOpenEscapeLetter?.(monster.id);
+  }, [monster.id, onOpenEscapeLetter, onSelect]);
+
+  return (
+    <group position={basePosition}>
+      {/* 足元の控えめな光輪（クリック可能な目印） */}
+      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
+        <ringGeometry args={[0.42, 0.58, 24]} />
+        <meshBasicMaterial
+          color={selected ? '#facc15' : '#fda4af'}
+          transparent
+          opacity={0.78}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+        <circleGeometry args={[0.38, 18]} />
+        <meshBasicMaterial color="#0b2914" transparent opacity={0.24} />
+      </mesh>
+
+      {/* 🐾 牧場の外周（木柵の方向）へ向かって点々と続く足跡（4歩分） */}
+      {footprints.map((fp, idx) => (
+        <group
+          key={idx}
+          position={[fp.x, 0.028, fp.z]}
+          rotation={[0, fp.rotY, 0]}
+        >
+          {/* メイン肉球パッド */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} scale={[1, 1.25, 1]}>
+            <circleGeometry args={[0.11, 10]} />
+            <meshStandardMaterial
+              color="#4a270d"
+              roughness={0.95}
+              transparent
+              opacity={fp.opacity}
+            />
+          </mesh>
+          {/* つま先側の小さな指球3つ */}
+          {[
+            [-0.085, 0.13],
+            [0, 0.165],
+            [0.085, 0.13],
+          ].map(([ox, oz], toeIdx) => (
+            <mesh
+              key={toeIdx}
+              rotation={[-Math.PI / 2, 0, 0]}
+              position={[ox, 0.002, oz]}
+            >
+              <circleGeometry args={[0.042, 8]} />
+              <meshStandardMaterial
+                color="#5c3314"
+                roughness={0.95}
+                transparent
+                opacity={fp.opacity}
+              />
+            </mesh>
+          ))}
+        </group>
+      ))}
+
+      {/* ✉️ 浮遊する立体封筒＆赤い封蝋スタンプ */}
+      <group
+        ref={envelopeRef}
+        position={[0, 0.58, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          handleOpen();
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          gl.domElement.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = 'auto';
+        }}
+      >
+        {/* 封筒本体（温かみのあるアイボリー＋控えめな発光） */}
+        <mesh castShadow>
+          <boxGeometry args={[0.76, 0.5, 0.075]} />
+          <meshStandardMaterial
+            ref={glowMatRef}
+            color="#fffbeb"
+            emissive="#fef08a"
+            emissiveIntensity={0.28}
+            roughness={0.55}
+          />
+        </mesh>
+
+        {/* 封筒の縁取りライン */}
+        <mesh position={[0, 0, -0.002]}>
+          <boxGeometry args={[0.8, 0.54, 0.05]} />
+          <meshStandardMaterial color="#d4a64a" roughness={0.65} />
+        </mesh>
+
+        {/* 封筒のフラップ（V字の折り目ライン 前面・背面） */}
+        {[0.042, -0.042].map((zOff, sideIdx) => (
+          <group key={sideIdx} position={[0, 0, zOff]}>
+            <mesh position={[-0.19, 0.08, 0]} rotation={[0, 0, -0.58]}>
+              <boxGeometry args={[0.45, 0.025, 0.012]} />
+              <meshStandardMaterial color="#b48942" roughness={0.7} />
+            </mesh>
+            <mesh position={[0.19, 0.08, 0]} rotation={[0, 0, 0.58]}>
+              <boxGeometry args={[0.45, 0.025, 0.012]} />
+              <meshStandardMaterial color="#b48942" roughness={0.7} />
+            </mesh>
+            {/* 赤い封蝋スタンプ */}
+            <mesh
+              position={[0, -0.02, sideIdx === 0 ? 0.012 : -0.012]}
+              rotation={[Math.PI / 2, 0, 0]}
+            >
+              <cylinderGeometry args={[0.105, 0.115, 0.032, 16]} />
+              <meshStandardMaterial
+                color="#dc2626"
+                emissive="#ef4444"
+                emissiveIntensity={0.45}
+                roughness={0.35}
+              />
+            </mesh>
+          </group>
+        ))}
+      </group>
+
+      {/* 視認性の高いクリック誘導ラベル */}
+      <EscapeLetterLabelBillboard
+        monsterName={monster.name}
+        onClick={handleOpen}
+      />
+    </group>
+  );
+}
+
+// なつき度MAX（leitnerBox >= 5）で頭上に装着される「👑 黄金の王冠」
+function GoldenCrown3D() {
+  const crownRef = useRef<THREE.Group>(null);
+
+  useFrame((state, delta) => {
+    if (!crownRef.current) return;
+    crownRef.current.rotation.y += delta * 0.65;
+    crownRef.current.position.y =
+      1.62 + Math.sin(state.clock.elapsedTime * 3.0) * 0.03;
+  });
+
+  return (
+    <group ref={crownRef} position={[0, 1.62, 0]}>
+      {/* 金色のベースリング */}
+      <mesh castShadow>
+        <cylinderGeometry args={[0.31, 0.27, 0.14, 16]} />
+        <meshStandardMaterial
+          color="#facc15"
+          metalness={0.78}
+          roughness={0.2}
+          emissive="#f59e0b"
+          emissiveIntensity={0.28}
+        />
+      </mesh>
+      {/* 下部の細い縁取りリング */}
+      <mesh position={[0, -0.065, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.275, 0.025, 8, 20]} />
+        <meshStandardMaterial
+          color="#fef08a"
+          metalness={0.82}
+          roughness={0.18}
+        />
+      </mesh>
+
+      {/* 王冠の5本の尖り＋先端の金玉 */}
+      {[0, 1, 2, 3, 4].map((idx) => {
+        const angle = (idx * Math.PI * 2) / 5;
+        const r = 0.26;
+        const x = Math.cos(angle) * r;
+        const z = Math.sin(angle) * r;
+        return (
+          <group key={idx} position={[x, 0.15, z]}>
+            <mesh castShadow>
+              <coneGeometry args={[0.075, 0.22, 4]} />
+              <meshStandardMaterial
+                color="#facc15"
+                metalness={0.78}
+                roughness={0.2}
+                emissive="#f59e0b"
+                emissiveIntensity={0.3}
+              />
+            </mesh>
+            <mesh position={[0, 0.125, 0]}>
+              <sphereGeometry args={[0.038, 8, 8]} />
+              <meshStandardMaterial
+                color="#fef9c3"
+                metalness={0.85}
+                roughness={0.15}
+                emissive="#fde047"
+                emissiveIntensity={0.4}
+              />
+            </mesh>
+          </group>
+        );
+      })}
+
+      {/* 赤いルビー宝石アクセント（3方向） */}
+      {[0, 1, 2].map((idx) => {
+        const angle = (idx * Math.PI * 2) / 3 + Math.PI / 2;
+        return (
+          <mesh
+            key={idx}
+            position={[Math.cos(angle) * 0.305, 0, Math.sin(angle) * 0.305]}
+          >
+            <octahedronGeometry args={[0.055, 0]} />
+            <meshStandardMaterial
+              color="#ef4444"
+              emissive="#dc2626"
+              emissiveIntensity={0.65}
+              roughness={0.2}
+            />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+// えさをあげたときの3D「もぐもぐ演出」（落下するえさメッシュ＋舞い上がるハート＆星）
+function FeedingEffect3D({ effect }: { effect: RanchFeedingEffect }) {
+  const rootRef = useRef<THREE.Group>(null);
+  const foodRef = useRef<THREE.Group>(null);
+  const particleRefs = useRef<(THREE.Mesh | null)[]>([]);
+
+  const particles = useMemo(
+    () =>
+      Array.from({ length: 8 }, (_, idx) => {
+        const angle = (idx * Math.PI * 2) / 8;
+        return {
+          angle,
+          radius: 0.48 + (idx % 2) * 0.24,
+          isHeart: idx % 2 === 0,
+          speed: 0.85 + (idx % 3) * 0.18,
+          delay: (idx % 4) * 0.05,
+        };
+      }),
+    []
+  );
+
+  useFrame(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const elapsedMs = Date.now() - effect.timestamp;
+    const progress = elapsedMs / 2500;
+    if (progress < 0 || progress >= 1) {
+      root.visible = false;
+      return;
+    }
+    root.visible = true;
+
+    // 1. 落下してキャラに吸い込まれるえさメッシュ（0 〜 0.38）
+    if (foodRef.current) {
+      if (progress < 0.38) {
+        foodRef.current.visible = true;
+        const fallT = progress / 0.38;
+        foodRef.current.position.y = THREE.MathUtils.lerp(2.45, 0.72, fallT * fallT);
+        foodRef.current.rotation.y = fallT * Math.PI * 2.2;
+        const s =
+          fallT > 0.72
+            ? THREE.MathUtils.lerp(1, 0.05, (fallT - 0.72) / 0.28)
+            : 1;
+        foodRef.current.scale.setScalar(s);
+      } else {
+        foodRef.current.visible = false;
+      }
+    }
+
+    // 2. 周囲に舞い上がるピンクハート＆金色星パーティクル（0.22 〜 1.0）
+    particleRefs.current.forEach((mesh, idx) => {
+      if (!mesh) return;
+      const p = particles[idx];
+      const localP = (progress - 0.22 - p.delay) / 0.72;
+      if (localP <= 0 || localP >= 1) {
+        mesh.visible = false;
+        return;
+      }
+      mesh.visible = true;
+      const spread = p.radius * (0.65 + localP * 0.85);
+      const a = p.angle + localP * 2.2;
+      mesh.position.set(
+        Math.cos(a) * spread,
+        0.65 + localP * 1.85 * p.speed,
+        Math.sin(a) * spread
+      );
+      mesh.rotation.y = localP * 5;
+      const scalePop =
+        localP < 0.2
+          ? localP / 0.2
+          : localP > 0.75
+          ? (1 - localP) / 0.25
+          : 1;
+      mesh.scale.setScalar(Math.max(0.01, scalePop));
+    });
+  });
+
+  return (
+    <group ref={rootRef} visible={false}>
+      {/* 落ちてくるえさ3Dメッシュ */}
+      <group ref={foodRef} position={[0, 2.45, 0]}>
+        {effect.foodType === 'apple' && (
+          <group>
+            <mesh castShadow>
+              <sphereGeometry args={[0.24, 12, 10]} />
+              <meshStandardMaterial color="#ef4444" roughness={0.35} />
+            </mesh>
+            <mesh position={[0, 0.25, 0]}>
+              <cylinderGeometry args={[0.025, 0.03, 0.12, 6]} />
+              <meshStandardMaterial color="#78350f" roughness={0.85} />
+            </mesh>
+            <mesh position={[0.09, 0.27, 0]} rotation={[0, 0, -0.5]}>
+              <boxGeometry args={[0.14, 0.05, 0.07]} />
+              <meshStandardMaterial color="#22c55e" roughness={0.5} />
+            </mesh>
+          </group>
+        )}
+
+        {effect.foodType === 'honey' && (
+          <group>
+            <mesh castShadow>
+              <cylinderGeometry args={[0.2, 0.23, 0.34, 12]} />
+              <meshStandardMaterial
+                color="#f59e0b"
+                emissive="#d97706"
+                emissiveIntensity={0.25}
+                roughness={0.35}
+              />
+            </mesh>
+            <mesh position={[0, 0.16, 0]}>
+              <cylinderGeometry args={[0.21, 0.21, 0.09, 12]} />
+              <meshStandardMaterial color="#fde047" roughness={0.25} />
+            </mesh>
+            <mesh position={[0, 0.22, 0]}>
+              <cylinderGeometry args={[0.18, 0.19, 0.06, 12]} />
+              <meshStandardMaterial color="#fffbeb" roughness={0.7} />
+            </mesh>
+          </group>
+        )}
+
+        {effect.foodType === 'pancake' && (
+          <group>
+            <mesh castShadow position={[0, -0.08, 0]}>
+              <cylinderGeometry args={[0.28, 0.29, 0.1, 14]} />
+              <meshStandardMaterial color="#d97706" roughness={0.75} />
+            </mesh>
+            <mesh castShadow position={[0, 0.03, 0]}>
+              <cylinderGeometry args={[0.26, 0.27, 0.1, 14]} />
+              <meshStandardMaterial color="#f59e0b" roughness={0.72} />
+            </mesh>
+            <mesh position={[0, 0.12, 0]}>
+              <sphereGeometry args={[0.11, 10, 8]} />
+              <meshStandardMaterial color="#fffbeb" roughness={0.45} />
+            </mesh>
+            <mesh position={[0, 0.22, 0]}>
+              <sphereGeometry args={[0.075, 8, 8]} />
+              <meshStandardMaterial color="#ef4444" roughness={0.35} />
+            </mesh>
+          </group>
+        )}
+      </group>
+
+      {/* 舞い上がるピンクハート＆金色星パーティクル */}
+      {particles.map((p, idx) => (
+        <mesh
+          key={idx}
+          ref={(el) => {
+            particleRefs.current[idx] = el;
+          }}
+          visible={false}
+        >
+          {p.isHeart ? (
+            <>
+              <sphereGeometry args={[0.11, 8, 8]} />
+              <meshStandardMaterial
+                color="#fb7185"
+                emissive="#f43f5e"
+                emissiveIntensity={0.65}
+              />
+            </>
+          ) : (
+            <>
+              <octahedronGeometry args={[0.11, 0]} />
+              <meshStandardMaterial
+                color="#fde047"
+                emissive="#facc15"
+                emissiveIntensity={0.75}
+              />
+            </>
+          )}
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function RanchMonsterActor({
   monster,
   basePosition,
@@ -338,6 +1018,7 @@ function RanchMonsterActor({
   onSelect,
   onOrbitLockChange,
   islandRef,
+  feedingEffect,
 }: {
   monster: RanchMonster;
   basePosition: [number, number, number];
@@ -348,6 +1029,7 @@ function RanchMonsterActor({
   onSelect: () => void;
   onOrbitLockChange: (locked: boolean) => void;
   islandRef: React.RefObject<THREE.Group | null>;
+  feedingEffect?: RanchFeedingEffect | null;
 }) {
   const { camera, gl } = useThree();
   const actorRef = useRef<THREE.Group>(null);
@@ -359,11 +1041,25 @@ function RanchMonsterActor({
 
   // ドラッグ移動後の新しいホーム基準位置（離した場所からお散歩再開）
   const anchorRef = useRef<[number, number, number]>([...basePosition]);
-  const walkOriginTimeRef = useRef<number | null>(null);
+  const facingYawRef = useRef<number | null>(null);
+  const walkStateRef = useRef<{
+    mode: 'walk' | 'pause';
+    targetX: number;
+    targetZ: number;
+    pauseTimer: number;
+    stepPhase: number;
+  }>({
+    mode: 'pause',
+    targetX: basePosition[0],
+    targetZ: basePosition[2],
+    pauseTimer: 0.4 + index * 0.35,
+    stepPhase: index * 1.1,
+  });
+  const clickReactRef = useRef(0);
+  const lookAtCameraTimerRef = useRef(0);
   const isHoveredRef = useRef(false);
   const isDraggingRef = useRef(false);
   const landingBounceRef = useRef(0);
-  const clockElapsedRef = useRef(0);
   const cleanupDragRef = useRef<(() => void) | null>(null);
 
   // レイキャスト用の一時オブジェクト（毎フレーム生成を避ける）
@@ -461,9 +1157,14 @@ function RanchMonsterActor({
         if (didDrag) {
           isDraggingRef.current = false;
           landingBounceRef.current = 1.0;
-          walkOriginTimeRef.current = clockElapsedRef.current;
+          walkStateRef.current.mode = 'pause';
+          walkStateRef.current.pauseTimer = 0.8;
         } else {
-          // 短いクリックは従来どおりキャラ選択＆重要ワード吹き出し切替
+          // 短いクリックはキャラが立ち止まってこちらを向き、ピョンと反応してメッセージ切替
+          clickReactRef.current = 1.0;
+          lookAtCameraTimerRef.current = 3.2;
+          walkStateRef.current.mode = 'pause';
+          walkStateRef.current.pauseTimer = 3.2;
           onSelect();
         }
       };
@@ -508,16 +1209,17 @@ function RanchMonsterActor({
     if (!actor || !lift || !g) return;
 
     const elapsed = clockState.clock.elapsedTime;
-    clockElapsedRef.current = elapsed;
     const t = elapsed + index * 1.4;
     const [ax, , az] = anchorRef.current;
 
     if (isDraggingRef.current) {
       // ドラッグ中：マウス位置へ滑らかに追従しつつ空中に持ち上げ＆バタバタ揺れ
+      facingYawRef.current = null;
       actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 22));
       actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 22));
       lift.position.y = THREE.MathUtils.lerp(lift.position.y, 1.08, Math.min(1, delta * 16));
       g.position.x = Math.sin(elapsed * 24) * 0.04;
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, Math.min(1, delta * 14));
       g.rotation.z = Math.sin(elapsed * 20) * 0.22;
       g.scale.x = THREE.MathUtils.lerp(g.scale.x, 0.94, Math.min(1, delta * 14));
       g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1.09, Math.min(1, delta * 14));
@@ -529,6 +1231,7 @@ function RanchMonsterActor({
       }
     } else if (landingBounceRef.current > 0) {
       // 離した直後：地面にポヨンと着地するバウンス演出
+      facingYawRef.current = null;
       landingBounceRef.current = Math.max(0, landingBounceRef.current - delta * 2.5);
       const p = 1 - landingBounceRef.current; // 0 -> 1
       actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 16));
@@ -552,6 +1255,7 @@ function RanchMonsterActor({
       }
       lift.position.y = bounceY;
       g.position.x = 0;
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, Math.min(1, delta * 14));
       g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, 0, Math.min(1, delta * 14));
       g.scale.set(sx, sy, 1);
 
@@ -561,50 +1265,125 @@ function RanchMonsterActor({
         );
       }
     } else {
-      // 通常モーション（離した新しい基準位置からお散歩・喜び・暴走・脱走を継続）
-      g.scale.x = THREE.MathUtils.lerp(g.scale.x, 1, Math.min(1, delta * 12));
-      g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1, Math.min(1, delta * 12));
+      // 通常モーション：地面をトコトコ歩く・立ち止まる・クリック反応
+      lookAtCameraTimerRef.current = Math.max(0, lookAtCameraTimerRef.current - delta);
+
+      let clickHopY = 0;
+      let clickSquash = 0;
+      if (clickReactRef.current > 0) {
+        clickReactRef.current = Math.max(0, clickReactRef.current - delta * 3.0);
+        const phase = 1 - clickReactRef.current; // 0 -> 1
+        clickHopY = Math.sin(phase * Math.PI) * 0.24;
+        clickSquash = Math.sin(phase * Math.PI * 2) * 0.08 * (1 - phase);
+      }
+
       if (shadowRef.current) {
         shadowRef.current.scale.setScalar(
           THREE.MathUtils.lerp(shadowRef.current.scale.x, 1, Math.min(1, delta * 12))
         );
       }
 
-      if (monster.state === 'walk') {
-        const walkT =
-          walkOriginTimeRef.current !== null
-            ? elapsed - walkOriginTimeRef.current
-            : t;
-        const dx = Math.sin(walkT * 0.48) * 0.72;
-        const dz =
-          walkOriginTimeRef.current !== null
-            ? (Math.cos(walkT * 0.39) - 1) * 0.52
-            : Math.cos(walkT * 0.39) * 0.56;
-        const [wx, wz] = clampToPasture(ax + dx, az + dz);
-        actor.position.x = THREE.MathUtils.lerp(actor.position.x, wx, Math.min(1, delta * 8));
-        actor.position.z = THREE.MathUtils.lerp(actor.position.z, wz, Math.min(1, delta * 8));
-        lift.position.y = Math.abs(Math.sin(t * 3.6)) * 0.14;
+      const feedElapsedMs =
+        feedingEffect && feedingEffect.monsterId === monster.id
+          ? Date.now() - feedingEffect.timestamp
+          : -1;
+      const isFeedingNow = feedElapsedMs >= 0 && feedElapsedMs < 2500;
+
+      if (isFeedingNow) {
+        // もぐもぐ演出：カメラを向いて2〜3回ピョンピョン跳ね＆もぐもぐ揺れ
+        facingYawRef.current = null;
+        const ft = feedElapsedMs / 1000;
+        actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 10));
+        actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 10));
+        lift.position.y = Math.abs(Math.sin(ft * 6.8)) * 0.65;
         g.position.x = 0;
-        g.rotation.z = Math.sin(t * 3.6) * 0.05;
-      } else if (monster.state === 'happy') {
-        actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 6));
-        actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 6));
-        lift.position.y = Math.abs(Math.sin(t * 4.8)) * 0.72;
-        g.position.x = 0;
-        g.rotation.z = Math.sin(t * 4.8) * 0.08;
+        g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, Math.min(1, delta * 12));
+        g.rotation.z = Math.sin(ft * 14) * 0.14;
+        const chew = Math.sin(ft * 18) * 0.06;
+        g.scale.set(1 + chew, 1 - chew, 1);
+      } else if (monster.state === 'walk' || monster.state === 'happy') {
+        const ws = walkStateRef.current;
+        if (ws.mode === 'pause') {
+          ws.pauseTimer -= delta;
+          if (lookAtCameraTimerRef.current > 0) {
+            facingYawRef.current = null;
+          }
+          lift.position.y = THREE.MathUtils.lerp(lift.position.y, clickHopY, Math.min(1, delta * 16));
+          g.position.x = 0;
+          g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, Math.min(1, delta * 12));
+          g.rotation.z = THREE.MathUtils.lerp(
+            g.rotation.z,
+            lookAtCameraTimerRef.current > 0 ? 0 : Math.sin(t * 1.4) * 0.025,
+            Math.min(1, delta * 10)
+          );
+          g.scale.x = THREE.MathUtils.lerp(g.scale.x, 1 - clickSquash, Math.min(1, delta * 14));
+          g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1 + clickSquash, Math.min(1, delta * 14));
+
+          if (ws.pauseTimer <= 0) {
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 0.9 + Math.random() * 1.5;
+            const [tx, tz] = clampToPasture(
+              ax + Math.cos(angle) * radius,
+              az + Math.sin(angle) * radius
+            );
+            ws.targetX = tx;
+            ws.targetZ = tz;
+            ws.mode = 'walk';
+          }
+        } else {
+          const dx = ws.targetX - actor.position.x;
+          const dz = ws.targetZ - actor.position.z;
+          const dist = Math.hypot(dx, dz);
+
+          if (dist <= 0.12) {
+            ws.mode = 'pause';
+            ws.pauseTimer = 1.2 + Math.random() * 1.8;
+          } else {
+            const speed = isHappy ? 1.05 : 0.78;
+            const step = Math.min(dist, speed * delta);
+            const [nx, nz] = clampToPasture(
+              actor.position.x + (dx / dist) * step,
+              actor.position.z + (dz / dist) * step
+            );
+            actor.position.x = nx;
+            actor.position.z = nz;
+            facingYawRef.current = Math.atan2(dx, dz);
+
+            ws.stepPhase += delta * (isHappy ? 11 : 8.5);
+            const stepWave = Math.sin(ws.stepPhase);
+            const stepAbs = Math.abs(stepWave);
+            lift.position.y = stepAbs * (isHappy ? 0.08 : 0.055) + clickHopY;
+            g.position.x = 0;
+            g.rotation.z = stepWave * 0.075;
+            g.rotation.x = stepAbs * 0.04;
+            g.scale.set(
+              1 + (stepAbs - 0.5) * 0.04 - clickSquash,
+              1 - (stepAbs - 0.5) * 0.04 + clickSquash,
+              1
+            );
+          }
+        }
       } else if (monster.state === 'rampage') {
+        facingYawRef.current = null;
         actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 8));
         actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 8));
         g.position.x = Math.sin(t * 38) * 0.07;
-        lift.position.y = Math.abs(Math.sin(t * 14)) * 0.16;
+        lift.position.y = Math.abs(Math.sin(t * 14)) * 0.09 + clickHopY;
+        g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, Math.min(1, delta * 10));
         g.rotation.z = Math.sin(t * 30) * 0.09;
+        g.scale.x = THREE.MathUtils.lerp(g.scale.x, 1 - clickSquash, Math.min(1, delta * 14));
+        g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1 + clickSquash, Math.min(1, delta * 14));
       } else {
         // gone
+        facingYawRef.current = null;
         actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 6));
         actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 6));
-        lift.position.y = 0.22 + Math.sin(t * 2.0) * 0.1;
+        lift.position.y = 0.06 + Math.sin(t * 2.0) * 0.04 + clickHopY;
         g.position.x = 0;
+        g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, Math.min(1, delta * 10));
         g.rotation.z = 0;
+        g.scale.x = THREE.MathUtils.lerp(g.scale.x, 1 - clickSquash, Math.min(1, delta * 14));
+        g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1 + clickSquash, Math.min(1, delta * 14));
       }
     }
 
@@ -618,25 +1397,25 @@ function RanchMonsterActor({
   });
 
   const badgeLabel = isRampage
-    ? `🔥 ${monster.name}`
+    ? `[暴走] ${monster.name}`
     : isGone
-    ? `👻 ${monster.name}`
+    ? `[脱走] ${monster.name}`
     : isHappy
-    ? `✨ ${monster.name}`
+    ? `[ごきげん] ${monster.name}`
     : monster.name;
 
   return (
     <group ref={actorRef} position={basePosition}>
       {/* 足元の地面影（持ち上げ中は小さく薄くなる） */}
       <mesh ref={shadowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <circleGeometry args={[0.56, 20]} />
+        <circleGeometry args={[0.56 * RANCH_CHIBI_SCALE, 20]} />
         <meshBasicMaterial color="#0b2914" transparent opacity={isGone ? 0.16 : 0.35} />
       </mesh>
 
       {/* 状態・選択リング */}
       {(selected || isRampage || isGone) && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
-          <ringGeometry args={[0.64, 0.82, 24]} />
+          <ringGeometry args={[0.64 * RANCH_CHIBI_SCALE, 0.82 * RANCH_CHIBI_SCALE, 24]} />
           <meshBasicMaterial
             color={
               isRampage ? '#ef4444' : isGone ? '#94a3b8' : '#facc15'
@@ -655,57 +1434,74 @@ function RanchMonsterActor({
           onPointerOver={handlePointerOver}
           onPointerOut={handlePointerOut}
         >
-          <Suspense fallback={null}>
-            <ChibiSpritePlane style={monster.style} state={monster.state} />
-          </Suspense>
+          <group scale={RANCH_CHIBI_SCALE}>
+            <Suspense fallback={null}>
+              <ChibiModel3D
+                style={monster.style}
+                state={monster.state}
+                facingYawRef={facingYawRef}
+              />
+            </Suspense>
 
-          {/* 喜び：3D黄金星 */}
-          {isHappy && (
-            <group ref={starGroupRef} position={[0, 1.55, 0]}>
-              {[0, 1, 2, 3].map((idx) => {
-                const angle = (idx * Math.PI) / 2;
-                return (
-                  <mesh
-                    key={idx}
-                    position={[Math.cos(angle) * 0.72, 0, Math.sin(angle) * 0.72]}
-                  >
-                    <octahedronGeometry args={[0.13, 0]} />
-                    <meshStandardMaterial
-                      color="#fde047"
-                      emissive="#facc15"
-                      emissiveIntensity={0.65}
-                    />
-                  </mesh>
-                );
-              })}
-            </group>
-          )}
+            {/* なつき度MAX（leitnerBox >= 5）の「👑 黄金の王冠」デコレーション */}
+            {monster.leitnerBox >= 5 && !isGone && <GoldenCrown3D />}
 
-          {/* 暴走：3D炎パーティクル */}
-          {isRampage && (
-            <group ref={fireGroupRef} position={[0, 0.5, 0]}>
-              {[0, 1, 2, 3, 4].map((idx) => {
-                const angle = (idx * Math.PI * 2) / 5;
-                return (
-                  <mesh
-                    key={idx}
-                    position={[
-                      Math.cos(angle) * 0.74,
-                      (idx % 2) * 0.26,
-                      Math.sin(angle) * 0.74,
-                    ]}
-                  >
-                    <coneGeometry args={[0.14, 0.38, 5]} />
-                    <meshStandardMaterial
-                      color={idx % 2 === 0 ? '#ef4444' : '#f97316'}
-                      emissive="#ef4444"
-                      emissiveIntensity={0.75}
-                    />
-                  </mesh>
-                );
-              })}
-            </group>
-          )}
+            {/* えさをあげたときの3Dもぐもぐ演出（落下えさ＋ハート＆星） */}
+            {feedingEffect && feedingEffect.monsterId === monster.id && (
+              <FeedingEffect3D
+                key={feedingEffect.timestamp}
+                effect={feedingEffect}
+              />
+            )}
+
+            {/* 喜び：3D黄金星 */}
+            {isHappy && (
+              <group ref={starGroupRef} position={[0, 1.55, 0]}>
+                {[0, 1, 2, 3].map((idx) => {
+                  const angle = (idx * Math.PI) / 2;
+                  return (
+                    <mesh
+                      key={idx}
+                      position={[Math.cos(angle) * 0.72, 0, Math.sin(angle) * 0.72]}
+                    >
+                      <octahedronGeometry args={[0.13, 0]} />
+                      <meshStandardMaterial
+                        color="#fde047"
+                        emissive="#facc15"
+                        emissiveIntensity={0.65}
+                      />
+                    </mesh>
+                  );
+                })}
+              </group>
+            )}
+
+            {/* 暴走：3D炎パーティクル */}
+            {isRampage && (
+              <group ref={fireGroupRef} position={[0, 0.5, 0]}>
+                {[0, 1, 2, 3, 4].map((idx) => {
+                  const angle = (idx * Math.PI * 2) / 5;
+                  return (
+                    <mesh
+                      key={idx}
+                      position={[
+                        Math.cos(angle) * 0.74,
+                        (idx % 2) * 0.26,
+                        Math.sin(angle) * 0.74,
+                      ]}
+                    >
+                      <coneGeometry args={[0.14, 0.38, 5]} />
+                      <meshStandardMaterial
+                        color={idx % 2 === 0 ? '#ef4444' : '#f97316'}
+                        emissive="#ef4444"
+                        emissiveIntensity={0.75}
+                      />
+                    </mesh>
+                  );
+                })}
+              </group>
+            )}
+          </group>
         </group>
 
         {/* 頭上ラベル木札（軽量 3D ビルボード） */}
@@ -729,7 +1525,7 @@ function RanchMonsterActor({
   );
 }
 
-function DriftingClouds() {
+const DriftingClouds = React.memo(function DriftingClouds() {
   const cloudGroupRef = useRef<THREE.Group>(null);
 
   useFrame((state) => {
@@ -772,10 +1568,10 @@ function DriftingClouds() {
       ))}
     </group>
   );
-}
+});
 
 // 草原を舞う光の粒＆蝶々のようなふんわりパーティクル
-function FloatingSkyParticles() {
+const FloatingSkyParticles = React.memo(function FloatingSkyParticles() {
   const particleRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   const particles = useMemo(
@@ -824,190 +1620,32 @@ function FloatingSkyParticles() {
       ))}
     </group>
   );
-}
+});
 
-const WATERFALL_ANGLE = 0.58; // 池〜崖の落ち口の方角（rad）
-
-function PondAndWaterfall() {
-  const dropRefs = useRef<(THREE.Mesh | null)[]>([]);
-  const mistRef = useRef<THREE.Group>(null);
-
-  useFrame((state, delta) => {
-    const t = state.clock.elapsedTime;
-    dropRefs.current.forEach((mesh, idx) => {
-      if (!mesh) return;
-      mesh.position.y -= delta * (2.5 + (idx % 3) * 0.42);
-      if (mesh.position.y < -4.25) {
-        mesh.position.y = 0.08;
-      }
-    });
-    if (mistRef.current) {
-      mistRef.current.rotation.y = t * 0.55;
-      const pulse = 1 + Math.sin(t * 3.0) * 0.1;
-      mistRef.current.scale.set(pulse, 1, pulse);
-    }
-  });
-
-  // ローカル座標で +X 方向が「池 → 島の縁（r=7.1）→ 岩盤側面」になるよう統一回転
+// ゆっくり羽根が回転する木製の風車（ウィンドミル）
+// 牧場の小物（.glb）を置く。読み込めないときは fallback（図形の簡易モデル）を同じ位置に出す
+function RanchProp({
+  model,
+  position,
+  rotation,
+  fallback = null,
+}: {
+  model: GlbModelSpec;
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  fallback?: React.ReactNode;
+}) {
   return (
-    <group rotation={[0, -WATERFALL_ANGLE, 0]}>
-      {/* 青く澄んだ池 ＋ 縁石 */}
-      <group position={[5.15, 0.25, 0]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[1.28, 24]} />
-          <meshStandardMaterial
-            color="#38bdf8"
-            emissive="#0284c7"
-            emissiveIntensity={0.22}
-            roughness={0.14}
-          />
-        </mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
-          <ringGeometry args={[1.24, 1.44, 24]} />
-          <meshStandardMaterial color="#cbd5e1" roughness={0.88} />
-        </mesh>
-      </group>
-
-      {/* 池から島の縁へ直接繋がる幅広の小川 */}
-      <mesh position={[6.44, 0.256, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[1.34, 1.24]} />
-        <meshStandardMaterial
-          color="#38bdf8"
-          emissive="#0284c7"
-          emissiveIntensity={0.25}
-          roughness={0.14}
-          transparent
-          opacity={0.9}
-        />
-      </mesh>
-      {/* 小川の明るい水流ライン */}
-      <mesh position={[6.48, 0.262, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[1.2, 0.66]} />
-        <meshBasicMaterial color="#bae6fd" transparent opacity={0.55} />
-      </mesh>
-
-      {/* 川の両岸の岩（水流を挟み込む自然な縁取り） */}
-      <mesh position={[6.64, 0.3, -0.78]} rotation={[0.2, 0.5, 0.1]}>
-        <dodecahedronGeometry args={[0.36, 0]} />
-        <meshStandardMaterial color="#94a3b8" roughness={0.9} flatShading />
-      </mesh>
-      <mesh position={[6.6, 0.3, 0.78]} rotation={[0.4, 0.2, 0.3]}>
-        <dodecahedronGeometry args={[0.38, 0]} />
-        <meshStandardMaterial color="#94a3b8" roughness={0.9} flatShading />
-      </mesh>
-
-      {/* 滝の背後に密着する岩盤の張り出し（滝を支える崖面） */}
-      <mesh position={[6.45, -1.0, 0]} rotation={[0, 0, -0.2]}>
-        <boxGeometry args={[1.15, 1.8, 1.82]} />
-        <meshStandardMaterial color="#854d27" roughness={0.95} flatShading />
-      </mesh>
-      <mesh position={[5.82, -2.4, 0]} rotation={[0, 0, -0.26]}>
-        <boxGeometry args={[1.22, 1.65, 1.64]} />
-        <meshStandardMaterial color="#6b3a19" roughness={0.95} flatShading />
-      </mesh>
-
-      {/* 島の縁で滑らかに折れ曲がる落ち口カーブ＋白泡 */}
-      <mesh position={[7.08, 0.17, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.19, 0.19, 1.24, 12]} />
-        <meshStandardMaterial
-          color="#7dd3fc"
-          emissive="#0ea5e9"
-          emissiveIntensity={0.28}
-          roughness={0.18}
-          transparent
-          opacity={0.86}
-        />
-      </mesh>
-      {[-0.44, -0.15, 0.15, 0.44].map((zOff, idx) => (
-        <mesh key={idx} position={[7.14, 0.24, zOff]}>
-          <sphereGeometry args={[0.17, 8, 8]} />
-          <meshStandardMaterial
-            color="#f0f9ff"
-            roughness={0.45}
-            transparent
-            opacity={0.88}
-          />
-        </mesh>
-      ))}
-
-      {/* 岩盤の側面に沿って下に流れ落ちる幅広の滝 */}
-      <group position={[7.08, 0.14, 0]} rotation={[0, 0, -0.16]}>
-        {/* メイン水流（半透明水色・幅広） */}
-        <mesh position={[0.04, -2.25, 0]}>
-          <boxGeometry args={[0.26, 4.55, 1.22]} />
-          <meshStandardMaterial
-            color="#38bdf8"
-            emissive="#0ea5e9"
-            emissiveIntensity={0.3}
-            roughness={0.12}
-            transparent
-            opacity={0.76}
-          />
-        </mesh>
-
-        {/* 外側の明るい水流シマー層 */}
-        <mesh position={[0.19, -2.2, 0]} rotation={[0, Math.PI / 2, 0]}>
-          <planeGeometry args={[0.98, 4.4]} />
-          <meshBasicMaterial
-            color="#bae6fd"
-            transparent
-            opacity={0.55}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-
-        {/* 流れ落ちる白い泡・水しぶき筋 */}
-        {[
-          [0.2, -0.3, -0.38],
-          [0.21, -1.05, -0.14],
-          [0.2, -1.85, 0.18],
-          [0.21, -2.65, 0.38],
-          [0.2, -3.45, -0.26],
-          [0.21, -0.7, 0.32],
-          [0.2, -1.5, -0.36],
-          [0.21, -2.3, 0.04],
-          [0.2, -3.1, 0.24],
-          [0.21, -3.85, -0.1],
-        ].map(([x, y, z], idx) => (
-          <mesh
-            key={idx}
-            ref={(el) => {
-              dropRefs.current[idx] = el;
-            }}
-            position={[x, y, z]}
-          >
-            <boxGeometry args={[0.07, 0.48, 0.14]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.86} />
-          </mesh>
-        ))}
-
-        {/* 滝下の舞い上がる水しぶき・霧の塊 */}
-        <group ref={mistRef} position={[0.1, -4.35, 0]}>
-          <mesh position={[0, 0, -0.38]}>
-            <sphereGeometry args={[0.38, 8, 8]} />
-            <meshStandardMaterial color="#f0f9ff" transparent opacity={0.68} />
-          </mesh>
-          <mesh position={[0.06, 0.1, 0.02]}>
-            <sphereGeometry args={[0.44, 8, 8]} />
-            <meshStandardMaterial color="#e0f2fe" transparent opacity={0.72} />
-          </mesh>
-          <mesh position={[-0.04, -0.04, 0.4]}>
-            <sphereGeometry args={[0.35, 8, 8]} />
-            <meshStandardMaterial color="#bae6fd" transparent opacity={0.64} />
-          </mesh>
-          <mesh position={[0.2, -0.1, 0.16]}>
-            <sphereGeometry args={[0.28, 8, 8]} />
-            <meshStandardMaterial color="#ffffff" transparent opacity={0.6} />
-          </mesh>
-        </group>
-      </group>
+    <group position={position} rotation={rotation}>
+      <FittedGlb spec={model} cloneMaterials={false} fallback={fallback} />
     </group>
   );
 }
 
-// ゆっくり羽根が回転する木製の風車（ウィンドミル）
+// 風車（.glb の塔＋回る羽根）。塔が読み込めないときは図形の風車を出す
 function WoodenWindmill({ position }: { position: [number, number, number] }) {
   const bladesRef = useRef<THREE.Group>(null);
+  const tower = RANCH_MODELS.windmillTower;
 
   useFrame((_, delta) => {
     if (!bladesRef.current) return;
@@ -1016,6 +1654,30 @@ function WoodenWindmill({ position }: { position: [number, number, number] }) {
 
   return (
     <group position={position} rotation={[0, 0.28, 0]}>
+      <FittedGlb spec={tower} cloneMaterials={false} fallback={<ProceduralWindmill />} />
+      <group
+        ref={bladesRef}
+        position={[0, WINDMILL_HUB.y * tower.height, WINDMILL_HUB.z * tower.height + 0.02]}
+      >
+        <group rotation={[Math.PI / 2, 0, 0]}>
+          <FittedGlb spec={RANCH_MODELS.windmillBlades} cloneMaterials={false} />
+        </group>
+      </group>
+    </group>
+  );
+}
+
+// 図形で作った風車（.glb が読み込めないとき）
+function ProceduralWindmill() {
+  const bladesRef = useRef<THREE.Group>(null);
+
+  useFrame((_, delta) => {
+    if (!bladesRef.current) return;
+    bladesRef.current.rotation.z -= delta * 0.55;
+  });
+
+  return (
+    <group>
       {/* 石の土台 */}
       <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
         <cylinderGeometry args={[0.62, 0.72, 0.28, 10]} />
@@ -1094,7 +1756,7 @@ function HayBalesAndTrough() {
   return (
     <group>
       {/* 干草ロール（藁の俵：3個積み＋手前に1個転がり） */}
-      <group position={[-4.85, 0.25, 2.35]} rotation={[0, 0.42, 0]}>
+      <RanchProp model={RANCH_MODELS.hayBales} position={[-4.85, 0.25, 2.35]} rotation={[0, 0.42, 0]} fallback={<>
         {[
           { pos: [-0.39, 0.3, 0] as [number, number, number], rotY: 0 },
           { pos: [0.39, 0.3, 0.08] as [number, number, number], rotY: 0.12 },
@@ -1128,10 +1790,10 @@ function HayBalesAndTrough() {
           <boxGeometry args={[0.72, 0.44, 0.48]} />
           <meshStandardMaterial color="#f59e0b" roughness={0.94} />
         </mesh>
-      </group>
+      </>} />
 
       {/* 木製エサ箱（こんもり牧草入り） */}
-      <group position={[-4.25, 0.25, 3.65]} rotation={[0, 0.48, 0]}>
+      <RanchProp model={RANCH_MODELS.feedTrough} position={[-4.25, 0.25, 3.65]} rotation={[0, 0.48, 0]} fallback={<>
         <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
           <boxGeometry args={[1.18, 0.12, 0.54]} />
           <meshStandardMaterial color="#653a18" roughness={0.88} />
@@ -1161,10 +1823,10 @@ function HayBalesAndTrough() {
           <sphereGeometry args={[0.25, 8, 6]} />
           <meshStandardMaterial color="#eab308" roughness={0.95} />
         </mesh>
-      </group>
+      </>} />
 
       {/* 水の入った木製水飲み桶 ＋ ミルク缶 */}
-      <group position={[-2.95, 0.25, 4.45]} rotation={[0, 0.35, 0]}>
+      <RanchProp model={RANCH_MODELS.waterTroughMilkCan} position={[-2.95, 0.25, 4.45]} rotation={[0, 0.35, 0]} fallback={<>
         <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
           <boxGeometry args={[1.24, 0.12, 0.58]} />
           <meshStandardMaterial color="#653a18" roughness={0.88} />
@@ -1210,7 +1872,7 @@ function HayBalesAndTrough() {
             <meshStandardMaterial color="#94a3b8" metalness={0.5} roughness={0.35} />
           </mesh>
         </group>
-      </group>
+      </>} />
     </group>
   );
 }
@@ -1220,7 +1882,7 @@ function RanchSignpostAndStump() {
   return (
     <group>
       {/* 入口横の小さな木製案内看板 */}
-      <group position={[2.25, 0.25, 5.55]} rotation={[0, -0.35, 0]}>
+      <RanchProp model={RANCH_MODELS.signboard} position={[2.25, 0.25, 5.55]} rotation={[0, -0.35, 0]} fallback={<>
         <mesh castShadow position={[0, 0.48, 0]}>
           <cylinderGeometry args={[0.06, 0.075, 0.96, 8]} />
           <meshStandardMaterial color="#653a18" roughness={0.88} />
@@ -1233,10 +1895,10 @@ function RanchSignpostAndStump() {
           <boxGeometry args={[0.58, 0.2, 0.06]} />
           <meshStandardMaterial color="#c88d55" roughness={0.8} />
         </mesh>
-      </group>
+      </>} />
 
       {/* 切り株 ＋ 可愛い赤きのこ */}
-      <group position={[-5.35, 0.25, -0.35]}>
+      <RanchProp model={RANCH_MODELS.treeStump} position={[-5.35, 0.25, -0.35]} fallback={<>
         <mesh castShadow receiveShadow position={[0, 0.2, 0]}>
           <cylinderGeometry args={[0.3, 0.38, 0.4, 10]} />
           <meshStandardMaterial color="#78350f" roughness={0.92} />
@@ -1261,7 +1923,7 @@ function RanchSignpostAndStump() {
             <meshStandardMaterial color="#ef4444" roughness={0.55} />
           </mesh>
         </group>
-      </group>
+      </>} />
     </group>
   );
 }
@@ -1344,7 +2006,7 @@ function RedRanchBarnAndSilo() {
   return (
     <group position={[0.42, 0.58, -3.72]}>
       {/* ================= 牧場納屋（バーン）本体 ================= */}
-      <group>
+      <FittedGlb spec={RANCH_MODELS.barn} cloneMaterials={false} fallback={<group>
         {/* 石の基礎台座 */}
         <mesh receiveShadow position={[0, 0.1, 0]}>
           <boxGeometry args={[2.46, 0.2, 1.94]} />
@@ -1542,10 +2204,11 @@ function RedRanchBarnAndSilo() {
             </mesh>
           </group>
         ))}
-      </group>
+      </group>} />
 
       {/* ================= 隣接する牧場サイロ（穀物貯蔵庫） ================= */}
-      <group position={[1.82, 0, -0.12]}>
+      <group position={[2.2, 0, -0.12]}>
+        <FittedGlb spec={RANCH_MODELS.silo} cloneMaterials={false} fallback={<group position={[-0.38, 0, 0]}>
         {/* 石造りの基礎 */}
         <mesh castShadow receiveShadow position={[0, 0.14, 0]}>
           <cylinderGeometry args={[0.72, 0.78, 0.28, 16]} />
@@ -1595,12 +2258,499 @@ function RedRanchBarnAndSilo() {
           <sphereGeometry args={[0.09, 10, 10]} />
           <meshStandardMaterial color="#facc15" metalness={0.5} roughness={0.3} />
         </mesh>
+      </group>} />
       </group>
     </group>
   );
 }
 
-function FloatingIslandEnvironment() {
+// ================================================================
+// 島の地形（コードで生成）：芝生の上面・丘・土の道・草の垂れ・地層の岩盤
+// ================================================================
+const GROUND_Y = 0.24;
+const ISLAND_RADIUS = 7.1;
+const HILL_HEIGHT = 0.34; // 納屋・風車が建つ奥の丘（上面 y≈0.58）
+
+// 決定的な乱数・ノイズ（毎回同じ見た目にする）
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hash2(x: number, y: number) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+function valueNoise(x: number, y: number) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi);
+  const b = hash2(xi + 1, yi);
+  const c = hash2(xi, yi + 1);
+  const d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+function fbm(x: number, y: number) {
+  return (
+    valueNoise(x, y) * 0.55 +
+    valueNoise(x * 2.03 + 5.2, y * 2.03 - 1.7) * 0.3 +
+    valueNoise(x * 4.1 - 3.1, y * 4.1 + 7.3) * 0.15
+  );
+}
+
+function smoothstep(e0: number, e1: number, x: number) {
+  const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+// 奥の丘：角の丸い長方形の台地（x -3.3〜3.5 / z -5.3〜-2.6）
+function hillFactor(x: number, z: number) {
+  const ex = Math.abs(x - 0.1) / 3.4;
+  const ez = Math.abs(z + 3.95) / 1.35;
+  const e = Math.pow(Math.pow(ex, 4) + Math.pow(ez, 4), 0.25);
+  return 1 - smoothstep(1, 1.33, e);
+}
+
+// 地面の高さ（木などの小物を地面に合わせて置くのにも使う）
+function terrainHeight(x: number, z: number) {
+  const r = Math.hypot(x, z);
+  const rimDrop = r > 6.82 ? 0.09 * Math.pow((r - 6.82) / 0.28, 2) : 0;
+  return GROUND_Y + HILL_HEIGHT * hillFactor(x, z) - rimDrop;
+}
+
+// 納屋前から入口ゲートへ続く土の小道（飛び石の中心線）
+const PATH_POINTS: [number, number][] = [
+  [0.42, -2.55],
+  [0.34, -1.15],
+  [0.2, 0.3],
+  [0.1, 1.7],
+  [0.04, 3.2],
+  [0.01, 4.7],
+  [0.0, 7.4],
+];
+
+function distanceToPath(x: number, z: number) {
+  let best = Infinity;
+  for (let i = 0; i < PATH_POINTS.length - 1; i++) {
+    const [ax, az] = PATH_POINTS[i];
+    const [bx, bz] = PATH_POINTS[i + 1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+    best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
+  }
+  return best;
+}
+
+// 池の位置（PondAndWaterfall と同じ回転で求める）
+const POND_CENTER: [number, number] = [
+  POND_CENTER_LOCAL_X * Math.cos(WATERFALL_ANGLE),
+  POND_CENTER_LOCAL_X * Math.sin(WATERFALL_ANGLE),
+];
+
+const GRASS_COLORS = {
+  light: new THREE.Color('#8ed94c'),
+  mid: new THREE.Color('#47bd55'),
+  deep: new THREE.Color('#2c9445'),
+  rim: new THREE.Color('#237a3b'),
+  straw: new THREE.Color('#d8d27a'),
+  dirt: new THREE.Color('#d8b276'),
+  dirtDeep: new THREE.Color('#bf9456'),
+};
+
+const _dirtScratch = new THREE.Color();
+
+function groundColor(x: number, z: number, out: THREE.Color) {
+  const r = Math.hypot(x, z);
+  out.copy(GRASS_COLORS.mid).lerp(GRASS_COLORS.light, smoothstep(0.32, 0.72, fbm(x * 0.32, z * 0.32)));
+  // 濃い緑のまだら
+  out.lerp(GRASS_COLORS.deep, smoothstep(0.58, 0.8, fbm(x * 0.55 + 11, z * 0.55 - 4)) * 0.55);
+  // 中央を明るく・外周を少し濃く（日なた感）
+  out.lerp(GRASS_COLORS.light, (1 - smoothstep(0, 5.5, r)) * 0.15);
+  out.lerp(GRASS_COLORS.rim, smoothstep(5.9, 7.0, r) * 0.45);
+  // 丘の斜面に軽い陰
+  const h = hillFactor(x, z);
+  out.lerp(GRASS_COLORS.deep, h * (1 - h) * 4 * 0.28);
+  // 干し草置き場まわりは少し黄色っぽい
+  out.lerp(GRASS_COLORS.straw, (1 - smoothstep(0.6, 2.0, Math.hypot(x + 4.4, z - 3.1))) * 0.35);
+  // 土の小道（縁はノイズでゆらす）
+  const edge = 0.5 + (fbm(x * 1.6, z * 1.6) - 0.5) * 0.28;
+  const d = distanceToPath(x, z);
+  const pathMask = 1 - smoothstep(edge - 0.12, edge + 0.08, d);
+  if (pathMask > 0) {
+    _dirtScratch.copy(GRASS_COLORS.dirt).lerp(GRASS_COLORS.dirtDeep, fbm(x * 2.2, z * 2.2) * 0.7);
+    out.lerp(_dirtScratch, pathMask);
+  }
+  // 納屋の大扉前の土間
+  const apron = 1 - smoothstep(0.75, 1.0, Math.hypot((x - 0.42) / 1.5, (z + 2.55) / 0.55));
+  if (apron > 0) out.lerp(GRASS_COLORS.dirt, apron * 0.9);
+  return out;
+}
+
+function buildGroundGeometry() {
+  const rings = 60;
+  const segs = 160;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const c = new THREE.Color();
+
+  const push = (x: number, z: number) => {
+    positions.push(x, terrainHeight(x, z), z);
+    groundColor(x, z, c);
+    colors.push(c.r, c.g, c.b);
+  };
+
+  push(0, 0);
+  for (let i = 1; i <= rings; i++) {
+    const r = (i / rings) * ISLAND_RADIUS;
+    for (let j = 0; j < segs; j++) {
+      const a = (j / segs) * Math.PI * 2;
+      push(Math.cos(a) * r, Math.sin(a) * r);
+    }
+  }
+  for (let j = 0; j < segs; j++) {
+    indices.push(0, 1 + ((j + 1) % segs), 1 + j);
+  }
+  for (let i = 1; i < rings; i++) {
+    const inner = 1 + (i - 1) * segs;
+    const outer = 1 + i * segs;
+    for (let j = 0; j < segs; j++) {
+      const j2 = (j + 1) % segs;
+      indices.push(inner + j, inner + j2, outer + j);
+      indices.push(inner + j2, outer + j2, outer + j);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 島の縁から岩盤へ垂れ下がる芝生のフチ（ぽってりした波形）
+function buildGrassLipGeometry() {
+  const segs = 120;
+  const radius = ISLAND_RADIUS + 0.03;
+  const topY = GROUND_Y - 0.09;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let j = 0; j <= segs; j++) {
+    const a = (j / segs) * Math.PI * 2;
+    const x = Math.cos(a);
+    const z = Math.sin(a);
+    // 大小2つの波でしずく状の垂れを作る。下の浮島の .glb の草の上端まで届く長さにして、
+    // 横から見たときに地面と島の間に隙間が見えないようにする
+    const drip =
+      0.3 +
+      0.14 * Math.pow(Math.max(0, Math.sin(a * 23 + Math.sin(a * 5) * 2)), 3) +
+      0.08 * fbm(x * 3 + 7, z * 3 + 7);
+    positions.push(x * radius, topY + 0.01, z * radius);
+    positions.push(x * (radius - 0.015), topY - drip, z * (radius - 0.015));
+  }
+  for (let j = 0; j < segs; j++) {
+    const a = j * 2;
+    indices.push(a, a + 2, a + 1, a + 2, a + 3, a + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 地層が見える一体型の岩盤（下に向かって細くなる逆円錐のシルエット）
+const ROCK_PROFILE: { y: number; r: number; jitter: number }[] = [
+  { y: 0.04, r: 7.06, jitter: 0 },
+  { y: -0.32, r: 7.0, jitter: 0.025 },
+  { y: -0.85, r: 6.72, jitter: 0.07 },
+  { y: -1.45, r: 6.05, jitter: 0.1 },
+  { y: -2.1, r: 5.05, jitter: 0.12 },
+  { y: -2.8, r: 3.95, jitter: 0.13 },
+  { y: -3.5, r: 2.85, jitter: 0.14 },
+  { y: -4.2, r: 1.85, jitter: 0.15 },
+  { y: -4.85, r: 0.95, jitter: 0.16 },
+];
+const ROCK_TIP_Y = -5.6;
+
+const ROCK_STRATA = ['#b98353', '#a8693a', '#95582c', '#844b24', '#73401f', '#62361a', '#532d16', '#452513', '#3a1f10'].map(
+  (hex) => new THREE.Color(hex)
+);
+
+function buildRockGeometry() {
+  const segs = 44;
+  const rand = mulberry32(7);
+  const positions: number[] = [];
+  const ringStart: number[] = [];
+  ROCK_PROFILE.forEach((ring, level) => {
+    ringStart.push(positions.length / 3);
+    for (let j = 0; j < segs; j++) {
+      const a = ((j + (level % 2) * 0.5) / segs) * Math.PI * 2;
+      const n = fbm(Math.cos(a) * 2.4 + level * 1.7, Math.sin(a) * 2.4 - level * 0.9) - 0.5;
+      const terrace = level > 1 && level % 2 === 1 ? 0.965 : 1; // 段々の張り出し
+      const r = ring.r * terrace * (1 + n * ring.jitter * 2 + (rand() - 0.5) * ring.jitter * 0.4);
+      const y = ring.y + (level > 1 ? (rand() - 0.5) * 0.22 : 0);
+      positions.push(Math.cos(a) * r, y, Math.sin(a) * r);
+    }
+  });
+  const tipIndex = positions.length / 3;
+  positions.push(0.15, ROCK_TIP_Y, -0.1);
+
+  const indices: number[] = [];
+  for (let level = 0; level < ROCK_PROFILE.length - 1; level++) {
+    const top = ringStart[level];
+    const bottom = ringStart[level + 1];
+    const shifted = (level + 1) % 2 === 1; // 下段リングが半分ずれているか
+    for (let j = 0; j < segs; j++) {
+      const j2 = (j + 1) % segs;
+      if (shifted) {
+        indices.push(top + j, top + j2, bottom + j);
+        indices.push(top + j2, bottom + j2, bottom + j);
+      } else {
+        indices.push(top + j, top + j2, bottom + ((j - 1 + segs) % segs));
+        indices.push(top + j2, bottom + j, bottom + ((j - 1 + segs) % segs));
+      }
+    }
+  }
+  const last = ringStart[ROCK_PROFILE.length - 1];
+  for (let j = 0; j < segs; j++) {
+    indices.push(last + j, last + ((j + 1) % segs), tipIndex);
+  }
+
+  const indexed = new THREE.BufferGeometry();
+  indexed.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  indexed.setIndex(indices);
+  const geo = indexed.toNonIndexed();
+  indexed.dispose();
+
+  // 面ごとに地層色＋わずかな明暗のばらつき（ローポリの岩肌）
+  const pos = geo.getAttribute('position');
+  const colors = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  const span = ROCK_PROFILE[0].y - ROCK_TIP_Y;
+  for (let f = 0; f < pos.count; f += 3) {
+    const cy = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
+    const cx = (pos.getX(f) + pos.getX(f + 1) + pos.getX(f + 2)) / 3;
+    const cz = (pos.getZ(f) + pos.getZ(f + 1) + pos.getZ(f + 2)) / 3;
+    const t = (ROCK_PROFILE[0].y - cy) / span + (fbm(cx * 0.6, cz * 0.6) - 0.5) * 0.12;
+    const idx = THREE.MathUtils.clamp(t * (ROCK_STRATA.length - 1), 0, ROCK_STRATA.length - 1);
+    const lo = Math.floor(idx);
+    const hi = Math.min(ROCK_STRATA.length - 1, lo + 1);
+    c.copy(ROCK_STRATA[lo]).lerp(ROCK_STRATA[hi], smoothstep(0.35, 0.65, idx - lo));
+    c.multiplyScalar(0.9 + rand() * 0.18);
+    for (let k = 0; k < 3; k++) {
+      colors[(f + k) * 3] = c.r;
+      colors[(f + k) * 3 + 1] = c.g;
+      colors[(f + k) * 3 + 2] = c.b;
+    }
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 草むらを置かない場所（道・池・小物・建物の足元）
+function isTuftBlocked(x: number, z: number) {
+  const r = Math.hypot(x, z);
+  if (r > 6.45) return true;
+  if (distanceToPath(x, z) < 0.75) return true;
+  if (Math.hypot(x - POND_CENTER[0], z - POND_CENTER[1]) < POND_BASIN_RADIUS) return true;
+  // 池から滝の落ち口への小川
+  const along = x * Math.cos(WATERFALL_ANGLE) + z * Math.sin(WATERFALL_ANGLE);
+  const across = -x * Math.sin(WATERFALL_ANGLE) + z * Math.cos(WATERFALL_ANGLE);
+  if (along > 5 && Math.abs(across) < 1.1) return true;
+  if (x > -1.1 && x < 3.4 && z > -5.0 && z < -2.35) return true; // 納屋・サイロ
+  const blockers: [number, number, number][] = [
+    [-2.25, -3.55, 0.95], // 風車
+    [-4.85, 2.35, 1.35], // 干し草
+    [-4.25, 3.65, 0.85], // エサ箱
+    [-2.95, 4.45, 1.25], // 水飲み桶
+    [2.25, 5.55, 0.55], // 看板
+    [-5.35, -0.35, 0.7], // 切り株
+  ];
+  return blockers.some(([bx, bz, br]) => Math.hypot(x - bx, z - bz) < br);
+}
+
+function buildGrassTuftGeometry() {
+  const blades = [
+    { x: 0, z: 0, h: 0.24, lean: [0.12, 0.04] },
+    { x: 0.05, z: 0.03, h: 0.18, lean: [0.35, 0.25] },
+    { x: -0.05, z: 0.02, h: 0.17, lean: [-0.3, 0.2] },
+    { x: 0.01, z: -0.05, h: 0.16, lean: [0.05, -0.35] },
+  ].map((b) => {
+    const g = new THREE.ConeGeometry(0.035, b.h, 3);
+    g.translate(0, b.h / 2, 0);
+    g.rotateX(b.lean[1]);
+    g.rotateZ(-b.lean[0]);
+    g.translate(b.x, 0, b.z);
+    return g;
+  });
+  const merged = mergeGeometries(blades);
+  blades.forEach((g) => g.dispose());
+  return merged;
+}
+
+let cachedGrassTuftGeometry: THREE.BufferGeometry | null = null;
+function getCachedGrassTuftGeometry() {
+  if (!cachedGrassTuftGeometry) {
+    cachedGrassTuftGeometry = buildGrassTuftGeometry();
+  }
+  return cachedGrassTuftGeometry;
+}
+
+type GrassTuftItem = { x: number; z: number; s: number; rot: number; shade: number };
+let cachedGrassTufts: GrassTuftItem[] | null = null;
+function getCachedGrassTufts(): GrassTuftItem[] {
+  if (cachedGrassTufts) return cachedGrassTufts;
+  const rand = mulberry32(21);
+  const list: GrassTuftItem[] = [];
+  let guard = 0;
+  while (list.length < 360 && guard++ < 6000) {
+    const a = rand() * Math.PI * 2;
+    const r = Math.sqrt(rand()) * 6.45;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (isTuftBlocked(x, z)) continue;
+    // まだら状に密集させる（ノイズの濃い所に多め）
+    if (fbm(x * 0.7 + 3, z * 0.7 - 2) < 0.38 + rand() * 0.22) continue;
+    list.push({ x, z, s: 0.75 + rand() * 0.65, rot: rand() * Math.PI * 2, shade: rand() });
+  }
+  cachedGrassTufts = list;
+  return list;
+}
+
+function GrassTufts() {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const geometry = useMemo(() => getCachedGrassTuftGeometry(), []);
+  const tufts = useMemo(() => getCachedGrassTufts(), []);
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const pos = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    const c = new THREE.Color();
+    const dark = new THREE.Color('#23803a');
+    const light = new THREE.Color('#6cc944');
+    tufts.forEach((t, i) => {
+      q.setFromAxisAngle(up, t.rot);
+      pos.set(t.x, terrainHeight(t.x, t.z) - 0.01, t.z);
+      scale.set(t.s, t.s, t.s);
+      m.compose(pos, q, scale);
+      mesh.setMatrixAt(i, m);
+      groundColor(t.x, t.z, c).lerp(t.shade > 0.5 ? light : dark, 0.45);
+      mesh.setColorAt(i, c);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [tufts]);
+
+  return (
+    <instancedMesh ref={meshRef} args={[geometry, undefined, tufts.length]} castShadow>
+      <meshStandardMaterial roughness={0.9} />
+    </instancedMesh>
+  );
+}
+
+let cachedGroundGeometry: THREE.BufferGeometry | null = null;
+function getCachedGroundGeometry() {
+  if (!cachedGroundGeometry) {
+    cachedGroundGeometry = buildGroundGeometry();
+  }
+  return cachedGroundGeometry;
+}
+
+let cachedGrassLipGeometry: THREE.BufferGeometry | null = null;
+function getCachedGrassLipGeometry() {
+  if (!cachedGrassLipGeometry) {
+    cachedGrassLipGeometry = buildGrassLipGeometry();
+  }
+  return cachedGrassLipGeometry;
+}
+
+// 浮島の .glb の底の高さ。モデル（横幅 0.992）の芝生の上面は底から 0.72 なので、
+// 広げた後の芝生の上面が地面より少し下に来るようにそろえる
+const ISLAND_BASE_Y =
+  GROUND_Y - (0.72 / 0.992) * RANCH_MODELS.islandBase.height * RANCH_MODELS.islandBase.scaleY - 0.1;
+
+/** 浮島の .glb が読み込めなかったときだけ地層の岩盤ジオメトリを生成する */
+function FallbackIslandRock() {
+  const rock = useMemo(() => buildRockGeometry(), []);
+  useEffect(() => () => rock.dispose(), [rock]);
+  return (
+    <group position={[0, -ISLAND_BASE_Y, 0]}>
+      {/* 地層の岩盤 */}
+      <mesh geometry={rock}>
+        <meshStandardMaterial vertexColors roughness={0.97} flatShading />
+      </mesh>
+      {/* 岩盤側面から張り出すゴツゴツした岩塊（シルエットのアクセント） */}
+      {[
+        { pos: [-4.55, -1.45, 3.35] as [number, number, number], r: 1.05, c: '#95582c' },
+        { pos: [2.1, -1.75, 5.0] as [number, number, number], r: 0.95, c: '#844b24' },
+        { pos: [-2.4, -3.0, 2.55] as [number, number, number], r: 0.9, c: '#62361a' },
+        { pos: [-4.1, -2.1, -2.9] as [number, number, number], r: 1.0, c: '#73401f' },
+        { pos: [0.7, -3.75, 1.75] as [number, number, number], r: 0.75, c: '#532d16' },
+      ].map((rockItem, idx) => (
+        <mesh
+          key={idx}
+          position={rockItem.pos}
+          rotation={[idx * 0.4, idx * 0.7, idx * 0.25]}
+          scale={[1, 0.78, 1]}
+        >
+          <dodecahedronGeometry args={[rockItem.r, 0]} />
+          <meshStandardMaterial color={rockItem.c} roughness={0.95} flatShading />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function IslandTerrain() {
+  const ground = useMemo(() => getCachedGroundGeometry(), []);
+  const lip = useMemo(() => getCachedGrassLipGeometry(), []);
+
+  return (
+    <group>
+      {/* 芝生の上面（色ムラ・土の小道・奥の丘を1枚で表現） */}
+      <mesh geometry={ground} receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.95} />
+      </mesh>
+      {/* 縁から垂れる芝生（地面と下の岩盤の境目をふさぐ） */}
+      <mesh geometry={lip}>
+        <meshStandardMaterial color="#4c9a3c" roughness={0.9} side={THREE.DoubleSide} />
+      </mesh>
+      {/* 下の岩盤と縁から垂れる草（浮島の .glb）。上面より少し下げて芝生の下に隠す。
+          読み込めないときは、コードで作った地層の岩盤・垂れる芝生・張り出す岩を出す */}
+      <group position={[0, ISLAND_BASE_Y, 0]}>
+        <FittedGlb
+          spec={RANCH_MODELS.islandBase}
+          castShadow={false}
+          cloneMaterials={false}
+          fallback={<FallbackIslandRock />}
+        />
+      </group>
+      <GrassTufts />
+    </group>
+  );
+}
+
+const FloatingIslandEnvironment = React.memo(function FloatingIslandEnvironment() {
   // 拡大した島の外周（半径 6.68）に沿って、牧場らしい明るい白木2段フェンスを並べる
   const { fencePosts, fenceRails } = useMemo(() => {
     const count = 30;
@@ -1657,23 +2807,6 @@ function FloatingIslandEnvironment() {
     { pos: [-3.85, 0.36, -4.45], scale: 1.08 },
     { pos: [3.85, 0.36, -4.35], scale: 1.0, withFruit: true },
     { pos: [4.95, 0.24, -0.75], scale: 0.92 },
-  ];
-
-  // 立体感のある牧草地パッチ（明るい黄緑〜濃い緑の濃淡レイヤー）
-  const meadowPatches: {
-    pos: [number, number, number];
-    r: number;
-    color: string;
-    scaleZ?: number;
-  }[] = [
-    { pos: [-2.6, 0.248, 1.4], r: 2.3, color: '#a3e635', scaleZ: 0.85 },
-    { pos: [2.2, 0.248, 1.8], r: 2.1, color: '#86efac', scaleZ: 0.9 },
-    { pos: [-0.8, 0.249, 3.6], r: 1.9, color: '#bef264', scaleZ: 0.78 },
-    { pos: [3.4, 0.247, -1.2], r: 1.85, color: '#22c55e', scaleZ: 0.9 },
-    { pos: [-3.9, 0.247, -0.9], r: 1.95, color: '#22c55e', scaleZ: 0.85 },
-    { pos: [0.4, 0.249, 0.2], r: 2.15, color: '#86efac', scaleZ: 0.92 },
-    { pos: [-4.2, 0.249, 3.0], r: 1.65, color: '#65a30d', scaleZ: 0.82 },
-    { pos: [2.4, 0.249, 4.1], r: 1.55, color: '#a3e635', scaleZ: 0.8 },
   ];
 
   // シロツメクサ（白花＋三つ葉）＆ タンポポ（黄色）＆ 野花パッチ
@@ -1763,82 +2896,11 @@ function FloatingIslandEnvironment() {
 
   return (
     <group>
-      {/* 拡大したベース牧草地プレート（半径 7.1） */}
-      <mesh receiveShadow position={[0, 0, 0]}>
-        <cylinderGeometry args={[7.1, 6.92, 0.48, 36]} />
-        <meshStandardMaterial color="#4ade80" roughness={0.85} />
-      </mesh>
-      {/* 内側の広々とした明るい牧草地ベース */}
-      <mesh receiveShadow position={[0, 0.04, 0.15]}>
-        <cylinderGeometry args={[5.95, 5.95, 0.41, 32]} />
-        <meshStandardMaterial color="#76e393" roughness={0.88} />
-      </mesh>
-      {/* 草原の立体感を生む濃淡牧草パッチ群 */}
-      {meadowPatches.map((patch, idx) => (
-        <mesh
-          key={idx}
-          receiveShadow
-          position={patch.pos}
-          rotation={[-Math.PI / 2, 0, idx * 0.55]}
-          scale={[1, patch.scaleZ ?? 1, 1]}
-        >
-          <circleGeometry args={[patch.r, 14]} />
-          <meshStandardMaterial color={patch.color} roughness={0.92} />
-        </mesh>
-      ))}
-      {/* 奥の緩やかな小丘（赤い牧場納屋＆サイロ＆風車エリア） */}
-      <mesh receiveShadow position={[0.1, 0.3, -3.55]}>
-        <cylinderGeometry args={[3.55, 4.18, 0.58, 24]} />
-        <meshStandardMaterial color="#22c55e" roughness={0.88} />
-      </mesh>
-
-      {/* ================================================= */}
-      {/* どっしりした多層岩盤・逆円錐シルエット（r=6.92と密着） */}
-      {/* ================================================= */}
-      {/* 第1層：赤茶の表土岩盤 */}
-      <mesh position={[0, -0.82, 0]} rotation={[0, 0.15, 0]}>
-        <cylinderGeometry args={[6.94, 5.75, 1.16, 16]} />
-        <meshStandardMaterial color="#9c5c2e" roughness={0.95} flatShading />
-      </mesh>
-      {/* 第2層：中段のどっしりした茶色岩盤 */}
-      <mesh position={[0, -2.06, 0]} rotation={[0, 0.55, 0]}>
-        <cylinderGeometry args={[5.8, 3.82, 1.36, 13]} />
-        <meshStandardMaterial color="#7c4620" roughness={0.95} flatShading />
-      </mesh>
-      {/* 第3層：下段のこげ茶岩盤 */}
-      <mesh position={[0, -3.34, 0]} rotation={[0, 0.92, 0]}>
-        <cylinderGeometry args={[3.88, 1.9, 1.24, 10]} />
-        <meshStandardMaterial color="#613416" roughness={0.95} flatShading />
-      </mesh>
-      {/* 第4層：逆円錐の岩盤先端（下向きに尖る底面） */}
-      <mesh position={[0, -4.64, 0]} rotation={[Math.PI, 0.4, 0]}>
-        <coneGeometry args={[1.95, 1.48, 7]} />
-        <meshStandardMaterial color="#4b260f" roughness={0.95} flatShading />
-      </mesh>
-
-      {/* 岩盤側面のゴツゴツした多面体岩塊群 */}
-      {[
-        { pos: [-4.15, -1.32, 3.25] as [number, number, number], r: 1.48, c: '#854d27' },
-        { pos: [2.15, -1.42, 4.65] as [number, number, number], r: 1.38, c: '#7c4620' },
-        { pos: [-2.35, -2.72, 2.8] as [number, number, number], r: 1.38, c: '#6b3a19' },
-        { pos: [3.35, -2.4, -2.55] as [number, number, number], r: 1.45, c: '#6b3a19' },
-        { pos: [-3.8, -1.85, -2.9] as [number, number, number], r: 1.5, c: '#78350f' },
-        { pos: [0.65, -3.25, 2.25] as [number, number, number], r: 1.22, c: '#5a2e12' },
-        { pos: [-1.3, -3.55, -1.8] as [number, number, number], r: 1.16, c: '#5a2e12' },
-        { pos: [4.35, -1.22, -0.95] as [number, number, number], r: 1.3, c: '#854d27' },
-      ].map((rock, idx) => (
-        <mesh
-          key={idx}
-          position={rock.pos}
-          rotation={[idx * 0.4, idx * 0.7, idx * 0.25]}
-        >
-          <dodecahedronGeometry args={[rock.r, 0]} />
-          <meshStandardMaterial color={rock.c} roughness={0.95} flatShading />
-        </mesh>
-      ))}
+      {/* コード生成の地形：芝生の上面・丘・土の小道・垂れる芝・地層の岩盤・草むら */}
+      <IslandTerrain />
 
       {/* 周囲に浮かぶ小さなミニ浮遊岩島 */}
-      <group position={[-8.25, -0.75, -1.45]}>
+      <RanchProp model={RANCH_MODELS.floatingIslandLarge} position={[-8.25, -0.75, -1.45]} fallback={<>
         <mesh>
           <dodecahedronGeometry args={[0.72, 0]} />
           <meshStandardMaterial color="#78350f" roughness={0.95} flatShading />
@@ -1847,8 +2909,8 @@ function FloatingIslandEnvironment() {
           <cylinderGeometry args={[0.6, 0.5, 0.18, 8]} />
           <meshStandardMaterial color="#4ade80" roughness={0.85} />
         </mesh>
-      </group>
-      <group position={[8.35, -0.55, -1.75]}>
+      </>} />
+      <RanchProp model={RANCH_MODELS.floatingIslandSmall} position={[8.35, -0.55, -1.75]} fallback={<>
         <mesh>
           <dodecahedronGeometry args={[0.6, 0]} />
           <meshStandardMaterial color="#92400e" roughness={0.95} flatShading />
@@ -1857,10 +2919,10 @@ function FloatingIslandEnvironment() {
           <cylinderGeometry args={[0.48, 0.4, 0.16, 8]} />
           <meshStandardMaterial color="#4ade80" roughness={0.85} />
         </mesh>
-      </group>
+      </>} />
       <mesh position={[-5.1, -3.35, 3.1]} rotation={[0.5, 0.3, 0.1]}>
         <dodecahedronGeometry args={[0.48, 0]} />
-        <meshStandardMaterial color="#6b3410" roughness={0.95} flatShading />
+        <meshStandardMaterial color="#6b5d4a" roughness={0.95} flatShading />
       </mesh>
 
       {/* 王道の赤い牧場納屋（バーン）＆ 隣接サイロ ＋ 回転する木製の風車 */}
@@ -1889,17 +2951,14 @@ function FloatingIslandEnvironment() {
         { pos: [0.0, 0.256, 5.65] as [number, number, number], r: 0.38 },
         { pos: [0.0, 0.256, 6.45] as [number, number, number], r: 0.34 },
       ].map((stone, idx) => (
-        <group key={idx} position={stone.pos}>
-          <mesh rotation={[-Math.PI / 2, 0, idx * 0.6]}>
-            <circleGeometry args={[stone.r, 10]} />
-            <meshStandardMaterial color="#e7e5e4" roughness={0.92} />
+        <group key={idx} position={stone.pos} rotation={[0, idx * 0.9, 0]}>
+          <mesh receiveShadow position={[0, -0.005, 0]} scale={[1, 0.22, 0.82]}>
+            <dodecahedronGeometry args={[stone.r * 0.92, 0]} />
+            <meshStandardMaterial color="#e7e5e4" roughness={0.9} flatShading />
           </mesh>
-          <mesh
-            position={[stone.r * 0.9, -0.002, 0.14]}
-            rotation={[-Math.PI / 2, 0, 0]}
-          >
-            <circleGeometry args={[0.11, 6]} />
-            <meshStandardMaterial color="#d6d3d1" roughness={0.95} />
+          <mesh position={[stone.r * 0.95, -0.01, 0.16]} scale={[1, 0.3, 1]}>
+            <dodecahedronGeometry args={[0.1, 0]} />
+            <meshStandardMaterial color="#d6d3d1" roughness={0.95} flatShading />
           </mesh>
         </group>
       ))}
@@ -1935,14 +2994,23 @@ function FloatingIslandEnvironment() {
         </group>
       ))}
 
+      {/* 入口のアーチ（柵の切れ目） */}
+      <RanchProp model={RANCH_MODELS.entranceArch} position={[0, GROUND_Y - 0.02, 6.66]} />
+
       {/* シロツメクサ・タンポポ・野花パッチ */}
       {flowerPatches.map((patch, idx) => (
         <group key={idx} position={patch.center}>
-          {/* クローバーの緑パッチ */}
-          <mesh rotation={[-Math.PI / 2, 0, idx * 0.7]} position={[0, 0.006, 0]}>
-            <circleGeometry args={[0.48, 9]} />
-            <meshStandardMaterial color="#16a34a" roughness={0.9} />
-          </mesh>
+          {/* クローバーの葉（小さな三つ葉の集まり） */}
+          {[0, 2.1, 4.2].map((ang, lIdx) => (
+            <mesh
+              key={lIdx}
+              position={[Math.cos(ang + idx) * 0.14, 0.02, Math.sin(ang + idx) * 0.14]}
+              scale={[1, 0.35, 1]}
+            >
+              <sphereGeometry args={[0.13, 7, 5]} />
+              <meshStandardMaterial color="#2f9a48" roughness={0.85} />
+            </mesh>
+          ))}
           {patch.blossoms.map((b, bIdx) => (
             <group key={bIdx} position={[b.off[0], 0.08, b.off[1]]}>
               <mesh>
@@ -1955,17 +3023,28 @@ function FloatingIslandEnvironment() {
       ))}
 
       {/* 丸みのある絵本風の木々 */}
+      {/* 木（.glb）。同じ形が並ばないように1本ずつ向きを変える。読み込めないときは図形の木 */}
       {trees.map((tree, idx) => (
-        <StorybookTree
+        <group
           key={idx}
-          position={tree.pos}
+          position={[tree.pos[0], terrainHeight(tree.pos[0], tree.pos[2]), tree.pos[2]]}
+          rotation={[0, idx * 1.37, 0]}
           scale={tree.scale}
-          withFruit={tree.withFruit}
-        />
+        >
+          <FittedGlb
+            spec={RANCH_MODELS.tree}
+            cloneMaterials={false}
+            fallback={
+              <group rotation={[0, -idx * 1.37, 0]}>
+                <StorybookTree position={[0, 0, 0]} withFruit={tree.withFruit} />
+              </group>
+            }
+          />
+        </group>
       ))}
     </group>
   );
-}
+});
 
 // 浮遊島全体（島＋モンスター）をゆっくり上下に浮遊させるリグ
 function FloatingIslandRig({
@@ -1974,14 +3053,18 @@ function FloatingIslandRig({
   activeSpeech,
   onNextSpeech,
   onSelectMonster,
+  onOpenEscapeLetter,
   onOrbitLockChange,
+  feedingEffect,
 }: {
   monsters: RanchMonster[];
   selectedId: string;
   activeSpeech?: RanchWordItem | null;
   onNextSpeech?: () => void;
   onSelectMonster: (id: string) => void;
+  onOpenEscapeLetter?: (monsterId: string) => void;
   onOrbitLockChange: (locked: boolean) => void;
+  feedingEffect?: RanchFeedingEffect | null;
 }) {
   const islandRef = useRef<THREE.Group>(null);
 
@@ -1994,20 +3077,33 @@ function FloatingIslandRig({
     <group ref={islandRef}>
       <FloatingIslandEnvironment />
       <FloatingSkyParticles />
-      {monsters.slice(0, ISLAND_POSITIONS.length).map((monster, idx) => (
-        <RanchMonsterActor
-          key={monster.id}
-          monster={monster}
-          basePosition={ISLAND_POSITIONS[idx]}
-          selected={monster.id === selectedId}
-          index={idx}
-          activeSpeech={monster.id === selectedId ? activeSpeech : null}
-          onNextSpeech={onNextSpeech}
-          onSelect={() => onSelectMonster(monster.id)}
-          onOrbitLockChange={onOrbitLockChange}
-          islandRef={islandRef}
-        />
-      ))}
+      {monsters.slice(0, ISLAND_POSITIONS.length).map((monster, idx) =>
+        monster.state === 'gone' ? (
+          <EscapeLetterSpot
+            key={`${monster.id}-gone`}
+            monster={monster}
+            basePosition={ISLAND_POSITIONS[idx]}
+            selected={monster.id === selectedId}
+            index={idx}
+            onSelect={() => onSelectMonster(monster.id)}
+            onOpenEscapeLetter={onOpenEscapeLetter}
+          />
+        ) : (
+          <RanchMonsterActor
+            key={monster.id}
+            monster={monster}
+            basePosition={ISLAND_POSITIONS[idx]}
+            selected={monster.id === selectedId}
+            index={idx}
+            activeSpeech={monster.id === selectedId ? activeSpeech : null}
+            onNextSpeech={onNextSpeech}
+            onSelect={() => onSelectMonster(monster.id)}
+            onOrbitLockChange={onOrbitLockChange}
+            islandRef={islandRef}
+            feedingEffect={feedingEffect}
+          />
+        )
+      )}
     </group>
   );
 }
@@ -2018,12 +3114,16 @@ export const RanchDioramaScene = React.memo(function RanchDioramaScene({
   activeSpeech,
   onNextSpeech,
   onSelectMonster,
+  onOpenEscapeLetter,
+  feedingEffect,
 }: {
   monsters: RanchMonster[];
   selectedId: string;
   activeSpeech?: RanchWordItem | null;
   onNextSpeech?: () => void;
   onSelectMonster: (id: string) => void;
+  onOpenEscapeLetter?: (monsterId: string) => void;
+  feedingEffect?: RanchFeedingEffect | null;
 }) {
   const [orbitLocked, setOrbitLocked] = useState(false);
   const orbitRef = useRef<React.ComponentRef<typeof OrbitControls>>(null);
@@ -2065,7 +3165,9 @@ export const RanchDioramaScene = React.memo(function RanchDioramaScene({
         activeSpeech={activeSpeech}
         onNextSpeech={onNextSpeech}
         onSelectMonster={onSelectMonster}
+        onOpenEscapeLetter={onOpenEscapeLetter}
         onOrbitLockChange={handleOrbitLockChange}
+        feedingEffect={feedingEffect}
       />
 
       <OrbitControls

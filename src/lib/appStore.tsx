@@ -14,6 +14,14 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  collection,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+} from 'firebase/firestore';
+import { mergeOnlineRanchMonsters } from '@/lib/ranchMerge';
+import {
   getFirebaseClient,
   hasFirebaseConfiguration,
 } from '@/lib/firebase/client';
@@ -59,12 +67,15 @@ interface StoredAccountPayload {
   helperItems: HelperItem[];
   rooms: Record<string, RaidRoom>;
   monsters: RanchMonster[];
+  dismissedMonsterIds?: string[];
 }
 
 interface SessionRecord {
   authMode: AuthMode;
   accountKey: string;
 }
+
+export type LoginMethod = 'email' | 'google' | 'nickname';
 
 interface AppContextValue {
   firebaseEnabled: boolean;
@@ -83,6 +94,8 @@ interface AppContextValue {
   hydrated: boolean;
   isLoggedIn: boolean;
   authMode: AuthMode;
+  /** 現在のログイン方法（ゲスト・未ログインは null） */
+  loginMethod: LoginMethod | null;
   profile: UserProfile;
   loginWithCredentials: (
     nickname: string,
@@ -96,9 +109,10 @@ interface AppContextValue {
   ) => Promise<AuthResult>;
   logout: () => Promise<AuthResult>;
   updateNickname: (nickname: string) => Promise<AuthResult>;
-  /** プレイヤーアイコン（絵文字・背景色 id）を変更する */
-  updateAvatar: (emoji: string, colorId: string) => void;
+  /** プレイヤーアイコン（背景色 id・カスタム画像）を変更する */
+  updateAvatar: (emoji: string, colorId: string, imageDataUrl?: string | null) => void;
   addUnitPoints: (delta: number) => void;
+  spendUnitPoints: (cost: number) => boolean;
   helperItems: HelperItem[];
   buyHelperItem: (itemId: string) => boolean;
   consumeHelperItem: (itemId: string) => boolean;
@@ -118,6 +132,8 @@ interface AppContextValue {
   appendRoomQuestions: (roomId: string, questions: QuizQuestion[]) => void;
   monsters: RanchMonster[];
   updateMonsterState: (monsterId: string, state: RanchMotion) => void;
+  toggleMonsterFavorite: (monsterId: string) => void;
+  deleteMonster: (monsterId: string) => void;
   recordBattleOutcome: (params: {
     room: RaidRoom;
     victory: boolean;
@@ -125,6 +141,10 @@ interface AppContextValue {
     wrongQuestions: QuizQuestion[];
   }) => void;
   reviewMonsterSuccess: (monsterId: string, earnedPt?: number) => void;
+  feedMonster: (
+    monsterId: string,
+    boostLevel?: number
+  ) => { nextBox: number; reachedMax: boolean };
   soundEnabled: boolean;
   toggleSound: () => void;
 }
@@ -196,6 +216,7 @@ function createInitialPayload(
     helperItems: INITIAL_HELPER_ITEMS.map((item) => ({ ...item })),
     rooms: {},
     monsters: cloneInitialMonsters(),
+    dismissedMonsterIds: [],
   };
 }
 
@@ -209,6 +230,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<AuthMode>('guest');
   const [accountKey, setAccountKey] = useState<string>('');
+  const [firebaseLoginMethod, setFirebaseLoginMethod] =
+    useState<LoginMethod | null>(null);
 
   const [profile, setProfile] = useState<UserProfile>(INITIAL_PROFILE);
   const [helperItems, setHelperItems] = useState<HelperItem[]>(INITIAL_HELPER_ITEMS);
@@ -216,6 +239,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [monsters, setMonsters] = useState<RanchMonster[]>(() =>
     cloneInitialMonsters()
   );
+  const [dismissedMonsterIds, setDismissedMonsterIds] = useState<string[]>([]);
+  const dismissedIdsRef = useRef<string[]>([]);
+  dismissedIdsRef.current = dismissedMonsterIds;
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
 
   const applyPayload = (payload: StoredAccountPayload) => {
@@ -223,9 +249,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setHelperItems(payload.helperItems);
     setRooms(payload.rooms || {});
     setMonsters(
-      payload.monsters && payload.monsters.length > 0
+      Array.isArray(payload.monsters)
         ? payload.monsters
         : cloneInitialMonsters()
+    );
+    setDismissedMonsterIds(
+      Array.isArray(payload.dismissedMonsterIds)
+        ? payload.dismissedMonsterIds
+        : []
     );
   };
 
@@ -235,9 +266,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setIsLoggedIn(false);
       setAccountKey('');
       setAuthMode('guest');
+      setFirebaseLoginMethod(null);
       applyPayload(createInitialPayload('', 'ゲスト隊員', 'guest'));
     } else {
       const mode = user.isAnonymous ? 'guest' : 'account';
+      const providers = user.providerData.map((p) => p.providerId);
+      setFirebaseLoginMethod(
+        user.isAnonymous
+          ? null
+          : providers.includes('google.com')
+            ? 'google'
+            : providers.includes('password')
+              ? 'email'
+              : null
+      );
       // Googleの実名をそのままゲーム内の表示名にしない。
       const remoteNickname = user.providerData.some(
         (p) => p.providerId === 'password'
@@ -384,6 +426,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       helperItems,
       rooms,
       monsters,
+      dismissedMonsterIds,
     };
     try {
       if (firebaseEnabled && accountKey) {
@@ -411,6 +454,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     helperItems,
     rooms,
     monsters,
+    dismissedMonsterIds,
     firebaseEnabled,
   ]);
 
@@ -422,6 +466,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
   }, [hydrated, soundEnabled]);
+
+  // オンラインレイド討伐で保存された仲間を、牧場（ソロ・オンライン統合）へ自動で合流させる
+  useEffect(() => {
+    if (!hydrated || !firebaseEnabled || !isLoggedIn || !profile.uid) return;
+    let active = true;
+    try {
+      const ref = collection(
+        getFirebaseClient().db,
+        'onlineRanches',
+        profile.uid,
+        'monsters'
+      );
+      const stop = onSnapshot(
+        query(ref, orderBy('updatedAt', 'desc'), limit(100)),
+        (snapshot) => {
+          if (!active) return;
+          const onlineMonsters = snapshot.docs
+            .map((doc) => doc.data()?.monster as RanchMonster | undefined)
+            .filter((m): m is RanchMonster => Boolean(m && typeof m.id === 'string'));
+          if (onlineMonsters.length > 0) {
+            const dismissedSet = new Set(dismissedIdsRef.current);
+            setMonsters((prev) =>
+              mergeOnlineRanchMonsters(prev, onlineMonsters, dismissedSet)
+            );
+          }
+        },
+        () => {
+          // 接続エラーや未設定時は既存の牧場データを維持する
+        }
+      );
+      return () => {
+        active = false;
+        stop();
+      };
+    } catch {
+      return;
+    }
+  }, [hydrated, firebaseEnabled, isLoggedIn, profile.uid]);
 
   const loginWithCredentials = (
     nickname: string,
@@ -697,8 +779,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else demoUpdateNickname(name);
     });
 
-  const updateAvatar = (emoji: string, colorId: string) => {
-    setProfile((prev) => ({ ...prev, avatarEmoji: emoji, avatarColor: colorId }));
+  const updateAvatar = (
+    emoji: string,
+    colorId: string,
+    imageDataUrl?: string | null
+  ) => {
+    setProfile((prev) => ({
+      ...prev,
+      avatarEmoji: emoji,
+      avatarColor: colorId,
+      ...(imageDataUrl !== undefined
+        ? { avatarImage: imageDataUrl ?? undefined }
+        : {}),
+    }));
   };
 
   const addUnitPoints = (delta: number) => {
@@ -791,6 +884,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const toggleMonsterFavorite = (monsterId: string) => {
+    setMonsters((prev) =>
+      prev.map((m) =>
+        m.id === monsterId ? { ...m, favorite: !m.favorite } : m
+      )
+    );
+  };
+
+  const deleteMonster = (monsterId: string) => {
+    setMonsters((prev) => prev.filter((m) => m.id !== monsterId));
+    setDismissedMonsterIds((prev) =>
+      prev.includes(monsterId) ? prev : [...prev, monsterId]
+    );
+  };
+
   const recordBattleOutcome = (params: {
     room: RaidRoom;
     victory: boolean;
@@ -823,7 +931,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
 
     setMonsters((prev) => {
-      const existing = prev.find((m) => m.lectureTitle === room.lectureTitle);
+      // 同じ講義でもボスの種類が違えば別の仲間として足す（図鑑に新しい種類を記録するため）
+      const existing = prev.find(
+        (m) => m.lectureTitle === room.lectureTitle && m.style === room.boss.style
+      );
       if (existing) {
         return prev.map((m) =>
           m.id === existing.id
@@ -900,6 +1011,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const spendUnitPoints = (cost: number): boolean => {
+    if (cost <= 0 || profile.unitPoints < cost) return false;
+    setProfile((prev) => ({
+      ...prev,
+      unitPoints: Math.max(0, prev.unitPoints - cost),
+    }));
+    return true;
+  };
+
+  const feedMonster = (
+    monsterId: string,
+    boostLevel = 1
+  ): { nextBox: number; reachedMax: boolean } => {
+    const target = monsters.find((m) => m.id === monsterId);
+    const prevBox = target?.leitnerBox ?? 1;
+    const nextBox = Math.min(5, prevBox + Math.max(1, boostLevel));
+    const reachedMax = prevBox < 5 && nextBox >= 5;
+
+    setMonsters((prev) =>
+      prev.map((m) =>
+        m.id === monsterId
+          ? {
+              ...m,
+              state: 'happy',
+              daysNeglected: 0,
+              leitnerBox: Math.min(5, m.leitnerBox + Math.max(1, boostLevel)),
+            }
+          : m
+      )
+    );
+
+    return { nextBox, reachedMax };
+  };
+
   const toggleSound = () => setSoundEnabled((prev) => !prev);
 
   return (
@@ -916,6 +1061,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         hydrated,
         isLoggedIn,
         authMode,
+        loginMethod: firebaseEnabled
+          ? firebaseLoginMethod
+          : authMode === 'account'
+            ? 'nickname'
+            : null,
         profile,
         loginWithCredentials,
         loginAsGuest,
@@ -924,6 +1074,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updateNickname,
         updateAvatar,
         addUnitPoints,
+        spendUnitPoints,
         helperItems,
         buyHelperItem,
         consumeHelperItem,
@@ -933,8 +1084,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         appendRoomQuestions,
         monsters,
         updateMonsterState,
+        toggleMonsterFavorite,
+        deleteMonster,
         recordBattleOutcome,
         reviewMonsterSuccess,
+        feedMonster,
         soundEnabled,
         toggleSound,
       }}

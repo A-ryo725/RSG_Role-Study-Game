@@ -7,6 +7,8 @@ import {
   extractMaterialFromBuffer,
   extractSlideParagraphs,
   isHiddenSlide,
+  isLikelyGarbledText,
+  PPTX_MIME_TYPE,
   resolveSlideOrder,
 } from './extractMaterials.ts';
 
@@ -95,3 +97,79 @@ test('上限を超えたら資料ごとに文字数に比例して削り、後�
   const countB = (partB.match(/B/g) || []).length;
   assert.ok(countA > countB * 2.5 && countA < countB * 3.5, `${countA} / ${countB}`);
 });
+
+test('isLikelyGarbledText：正常な日本語・英語・コード・数式は文字化けと判定しない', () => {
+  assert.equal(
+    isLikelyGarbledText('[p.1] アルゴリズムとデータ構造 / 計算量 O(n log n) のソート手法を比較する。'),
+    false
+  );
+  assert.equal(
+    isLikelyGarbledText(
+      '[p.1] TCP/IP Protocol Suite / Three-way handshake: SYN -> SYN-ACK -> ACK (RFC 793).'
+    ),
+    false
+  );
+  assert.equal(
+    isLikelyGarbledText(
+      '[p.2] function sum(arr) { return arr.reduce((a, b) => a + b, 0); } // α + β ≤ γ, 100° ± 5%'
+    ),
+    false
+  );
+});
+
+test('isLikelyGarbledText：置換文字・私用領域・CID表記・文字種異常・記号過多を文字化けと判定する', () => {
+  assert.equal(
+    isLikelyGarbledText('これは講義資料の本文ですが\uFFFD\uFFFD\uFFFDが混入しています。'),
+    true
+  );
+  assert.equal(
+    isLikelyGarbledText('スライド本文の一部が\uE001\uE002\uE003\uE004に化けています。'),
+    true
+  );
+  assert.equal(
+    isLikelyGarbledText('(cid:12)(cid:34)(cid:56) データベース設計の基礎'),
+    true
+  );
+  assert.equal(
+    isLikelyGarbledText('Ã©Â£Ã¤Â¸Â­Ã¦Â–Â‡Ã¥Â­Â—Ã¥ÂŒÂ–Ã£ÂÂ‘Ã£ÂƒÂ†Ã£Â‚Â¹Ã£ÂƒÂˆÃ£ÂƒÂ‡Ã£ÂƒÂ¼Ã£Â‚Â¿'),
+    true
+  );
+  assert.equal(
+    isLikelyGarbledText('!@#$%^&*()_+-=[]{}|;:\'",.<>?/~`!@#$%^&*()_+-=[]{}|;:\'",.<>?/'),
+    true
+  );
+});
+
+test('isLikelyGarbledText：かなを含まない無意味な漢字の羅列（フォントの文字対応破損）を文字化けと判定する', () => {
+  // 実際に ex5.pdf から抽出された文字化けテキスト（漢字としては有効だが意味をなさない）
+  const garbled =
+    '[p.1] 冠準凨傔凂亘凱冬决况凂凜 / 曺攑吋緌遙甸奎殛 / 坩戻喻厶半傢鞸婰偿奋嗹偩娓夜偩妁籗偩噔毘傣 / 嫌哳嚚瑮哳殁衉哳悟 卯嫺棨 卯曽卯犖\n' +
+    '[p.2] 凓凩冷况媉嘿具鞠哊傢免冖免冖关凓凩冷况吒娻埴傣半匹弆 半匹弆 / 化 匸化化 匵化 / 凓凩冷况典冞涸凬况哭吒兕婧峪羫屰免哠具兰侲吆';
+  assert.equal(isLikelyGarbledText(garbled), true);
+});
+
+test('isLikelyGarbledText：漢字の多い見出し中心のスライドでも、かなが含まれていれば文字化けと判定しない', () => {
+  const text =
+    '[p.1] 情報処理概論 第5回 / 動的計画法と貪欲法 / 計算量解析\n' +
+    '[p.2] 最短経路問題 / ダイクストラ法の計算量は O(E log V) である / 優先度付き待ち行列を用いる\n' +
+    '[p.3] 部分和問題 / 表を埋めることで重複計算を避ける / 演習問題を解いてみよう';
+  assert.equal(isLikelyGarbledText(text), false);
+});
+
+test('PPTXで文字化けが検出されたときは needsVision=false・garbledDetected=true を返す', async () => {
+  const garbledBody = 'Ã©Â£Ã¤Â¸Â­Ã¦Â–Â‡Ã¥Â­Â—Ã¥ÂŒÂ–Ã£ÂÂ‘Ã£ÂƒÂ†Ã£Â‚Â¹Ã£ÂƒÂˆ'.repeat(4);
+  const zip = zipSync({
+    'ppt/presentation.xml': strToU8(presentationXml(['rId2'])),
+    'ppt/_rels/presentation.xml.rels': strToU8(relsXml({ rId2: 'slides/slide1.xml' })),
+    'ppt/slides/slide1.xml': strToU8(slideXml([`<a:r><a:t>${garbledBody}</a:t></a:r>`])),
+  });
+  const result = await extractMaterialFromBuffer({
+    fileName: 'garbled.pptx',
+    mimeType: PPTX_MIME_TYPE,
+    buffer: Buffer.from(zip),
+  });
+  assert.equal(result.garbledDetected, true);
+  assert.equal(result.needsVision, false);
+  assert.equal(result.extractedText, '');
+});
+

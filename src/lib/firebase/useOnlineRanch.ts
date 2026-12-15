@@ -36,6 +36,6 @@ export function useRanchOverview() {
   return { online: monsters, notice };
 }
 
-export function ranchHref(source: 'solo' | 'online', id: string) {
-  return `/ranch?source=${source}&monster=${encodeURIComponent(id)}`;
+export function ranchHref(id: string) {
+  return `/ranch?monster=${encodeURIComponent(id)}`;
 }

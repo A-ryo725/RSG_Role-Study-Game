@@ -1,182 +1,116 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import {
-  Volume2,
-  VolumeX,
-  Swords,
-  Sparkles,
-  Home,
-  LogOut,
-  BookOpen,
-} from 'lucide-react';
+import { BookOpen, ChevronLeft } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
 import { playSfx } from '@/lib/sound';
+import { getLeaveWarning, setLeaveDialogOpen, useNavGuard } from '@/lib/leaveGuard';
 
+/**
+ * 上部フル幅ナビゲーションは撤去し、ホーム以外（サブ画面）では
+ * 左上に小さな「ホームへ戻る」ボタン 1 個だけを浮かべて表示する。
+ */
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const {
-    profile,
-    authMode,
-    firebaseEnabled,
-    authBusy,
-    logout,
-    monsters,
-    soundEnabled,
-    toggleSound,
-  } = useAppStore();
+  const { soundEnabled } = useAppStore();
+  // バトル途中など、離れる前に確認が必要なときの警告文（null なら確認なし）
+  const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
+  // オンラインのクイズ中などはボタン自体を出さない
+  const { navHidden } = useNavGuard();
 
-  const alertCount = monsters.filter(
-    (m) => m.state === 'rampage' || m.state === 'gone'
-  ).length;
+  // 確認画面を出している間は、バトル画面側でタイマーを止める
+  useEffect(() => {
+    setLeaveDialogOpen(confirmMessage !== null);
+    return () => setLeaveDialogOpen(false);
+  }, [confirmMessage]);
 
-  const navItems = [
-    { href: '/', label: 'ホーム', icon: Home, match: (p: string) => p === '/' },
-    {
-      href: '/raid',
-      label: 'レイド出撃',
-      icon: Swords,
-      match: (p: string) => p.startsWith('/raid') || p.startsWith('/room') || p.startsWith('/lobby'),
-    },
-    {
-      href: '/ranch',
-      label: 'ボス牧場',
-      icon: Sparkles,
-      badge: alertCount > 0 ? alertCount : undefined,
-      match: (p: string) => p.startsWith('/ranch'),
-    },
-    {
-      href: '/dex',
-      label: 'ボス図鑑',
-      icon: BookOpen,
-      match: (p: string) => p.startsWith('/dex'),
-    },
-  ];
+  if (pathname === '/' || navHidden) {
+    return null;
+  }
+
+  const isRanch = pathname.startsWith('/ranch');
 
   return (
-    <header className="rpg-wood-bar sticky top-0 z-40 text-amber-50">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2">
+    <div
+      data-navbar="true"
+      className={`pointer-events-none fixed left-3 z-40 flex items-center gap-2 pl:left-1.5 ${
+        // 牧場では上部の切替バーを無くしたので、少し下げて空や看板と間を取る
+        isRanch ? 'top-5 pl:top-3' : 'top-3 pl:top-1.5'
+      }`}
+    >
+      <Link
+        href="/"
+        onClick={(e) => {
+          playSfx('click', soundEnabled);
+          const warning = getLeaveWarning();
+          if (warning) {
+            e.preventDefault();
+            setConfirmMessage(warning);
+          }
+        }}
+        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border-2 border-[#f0c96d] bg-[#3a2211]/95 px-3 py-1.5 text-xs font-black text-amber-100 pl:gap-1 pl:px-2 pl:py-1 pl:text-[11px] backdrop-blur-sm transition-colors hover:bg-[#4e2f18]"
+        aria-label="ホームへ戻る"
+      >
+        <ChevronLeft className="h-4 w-4 text-amber-300" />
+        <span>ホーム</span>
+      </Link>
+
+      {isRanch && (
         <Link
-          href="/"
+          href="/dex"
           onClick={() => playSfx('click', soundEnabled)}
-          className="group flex items-center gap-2.5"
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border-2 border-[#f0c96d] bg-[#3a2211]/95 px-3 py-1.5 text-xs font-black text-amber-100 pl:gap-1 pl:px-2 pl:py-1 pl:text-[11px] backdrop-blur-sm transition-colors hover:bg-[#4e2f18]"
+          aria-label="ボス図鑑を開く"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#f0c96d] bg-gradient-to-b from-amber-300 to-amber-500 text-lg font-black text-[#2d1807] shadow-[0_2px_0_#1c0f05] transition-transform group-hover:-translate-y-0.5">
-            🐉
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-base font-black tracking-tight text-amber-50 drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
-                RSG Role-Study-Game
-              </span>
-            </div>
-            <p className="hidden md:block text-[10px] font-bold text-amber-200/80">
-              講義PDFからボス召喚 × 協力レイドバトル
-            </p>
-          </div>
+          <BookOpen className="h-3.5 w-3.5 text-amber-300" />
+          <span>ボス図鑑</span>
         </Link>
+      )}
 
-        <nav className="flex flex-wrap items-center gap-2">
-          {navItems.map((item) => {
-            const active = item.match(pathname);
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => playSfx('click', soundEnabled)}
-                className={`relative flex items-center gap-1.5 rounded-xl border-2 px-3.5 py-1.5 text-xs font-black transition-all ${
-                  active
-                    ? 'border-[#fff2c2] bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d1807] shadow-[0_3px_0_#1c0f05] -translate-y-0.5'
-                    : 'border-[#9e7738] bg-[#4b2d16]/85 text-amber-100 hover:bg-[#5f391d]'
-                }`}
+      {confirmMessage && (
+        <div
+          className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="leave-confirm-title"
+          // ダイアログ表示中のキー入力がバトル画面（回答・次へ）に届かないようにする
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <div className="w-full max-w-sm rounded-2xl border-[3px] border-[#4a2c14] bg-[#F6E6CC] p-5 text-[#2d1807]">
+            <h2 id="leave-confirm-title" className="text-base font-black">
+              バトルを途中でやめますか？
+            </h2>
+            <p className="mt-2 text-sm font-bold leading-relaxed">{confirmMessage}</p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => {
+                  playSfx('click', soundEnabled);
+                  setConfirmMessage(null);
+                }}
+                className="rounded-xl border-2 border-[#4a2c14] bg-white px-3 py-2.5 text-sm font-black hover:bg-amber-50"
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{item.label}</span>
-                {item.badge !== undefined && (
-                  <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full border border-[#2d1807] bg-rose-500 px-1 text-[10px] font-black text-white">
-                    {item.badge}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="flex items-center gap-2">
-          <span
-            className={`hidden md:inline-block rounded-lg border-2 px-2.5 py-1 text-[11px] font-black ${
-              authMode === 'account'
-                ? 'border-[#f0c96d] bg-[#2a5c36] text-amber-100'
-                : 'border-[#9e7738] bg-[#3a2414] text-amber-200/90'
-            }`}
-            title={
-              authMode === 'account'
-                ? '認証済み。牧場データはこのブラウザ内に保存'
-                : 'ゲスト利用中（ログアウトでリセット）'
-            }
-          >
-            {authMode === 'account'
-              ? firebaseEnabled
-                ? '✓ 認証済み'
-                : '💾 デモ保存'
-              : '👤 ゲスト'}
-          </span>
-
-          <Link
-            href="/?modal=shop"
-            onClick={() => playSfx('click', soundEnabled)}
-            title="単位Pt 交換所を開く"
-            className="hidden sm:flex items-center gap-1.5 rounded-full border-2 border-[#f0c96d] bg-[#1e1209]/90 px-3 py-1 text-xs font-black text-amber-300 shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)] transition-all hover:-translate-y-0.5 hover:brightness-110"
-          >
-            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[10px] text-[#2d1807]">
-              G
-            </span>
-            <span>{profile.unitPoints.toLocaleString()} 単位Pt</span>
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => {
-              toggleSound();
-              playSfx('click', !soundEnabled);
-            }}
-            className={`flex items-center gap-1 rounded-xl border-2 px-2.5 py-1.5 text-xs font-black transition-colors ${
-              soundEnabled
-                ? 'border-[#f0c96d] bg-[#315b75] text-amber-50'
-                : 'border-[#7c5c2d] bg-[#332012] text-amber-200/70'
-            }`}
-            title="効果音の切り替え"
-          >
-            {soundEnabled ? (
-              <Volume2 className="h-3.5 w-3.5" />
-            ) : (
-              <VolumeX className="h-3.5 w-3.5" />
-            )}
-            <span className="hidden lg:inline">
-              {soundEnabled ? '音ON' : '音OFF'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            disabled={authBusy}
-            onClick={async () => {
-              playSfx('click', soundEnabled);
-              const result = await logout();
-              if (result.ok) router.push('/');
-            }}
-            className="flex items-center gap-1 rounded-xl border-2 border-[#f0c96d] bg-gradient-to-b from-[#b4302b] to-[#7c1919] px-2.5 py-1.5 text-xs font-black text-amber-50 hover:brightness-110"
-            title="ログアウトしてログイン画面に戻る"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">ログアウト</span>
-          </button>
+                続ける
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playSfx('click', soundEnabled);
+                  setConfirmMessage(null);
+                  router.push('/');
+                }}
+                className="rounded-xl border-2 border-[#4a2c14] bg-[#a62b2b] px-3 py-2.5 text-sm font-black text-amber-50 hover:bg-[#8f1d1d]"
+              >
+                やめてホームへ
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
-    </header>
+      )}
+    </div>
   );
 }

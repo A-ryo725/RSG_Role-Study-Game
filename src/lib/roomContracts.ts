@@ -1,8 +1,19 @@
 export const ROOM_CAPACITY = 4;
+/**
+ * オンラインバトル開始時に、1問目の回答開始と締切を遅らせる長さ。
+ * 集合画面でレイド開始演出（1.5秒）を流し、バトル画面へ移って接続するまでの時間を含める。
+ */
+export const BATTLE_INTRO_MS = 3000;
+/**
+ * 雑魚からボスへ移る問題で、回答開始と締切を遅らせる長さ。
+ * ボス出現演出（NEXT FLOOR › BOSS と同時に WARNING。FloorTransitionOverlay の BOSS_WARNING_DELAY_MS + BOSS_WARNING_DURATION_MS）と同じ。
+ */
+export const BOSS_INTRO_MS = 2000;
 export const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
 export type RoomStatus = 'waiting' | 'answering' | 'result' | 'finished';
 export type GameAction = 'prepare-demo' | 'start' | 'answer' | 'advance' | 'ready';
-export type RoomAction = 'create' | 'join' | GameAction;
+/** rematch：終了したルームと同じ問題・設定で新しい集合ルームを作る（2人目以降は同じ新ルームに入る） */
+export type RoomAction = 'create' | 'join' | 'rematch' | GameAction;
 
 export interface OnlineBattle {
   difficulty: 'easy' | 'normal' | 'hard';
@@ -24,6 +35,9 @@ export interface LobbyRoom {
   quizReady: boolean;
   questionCount: number;
   currentTurn: number;
+  difficulty?: 'easy' | 'normal' | 'hard';
+  format?: '4choice' | 'ox';
+  timeLimitSec?: number;
   battle?: OnlineBattle | null;
   generationComplete?: boolean;
 }

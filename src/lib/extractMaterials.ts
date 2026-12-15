@@ -9,6 +9,26 @@ const MAX_PPTX_SLIDES = 300;
 const MAX_SINGLE_SLIDE_XML_BYTES = 2 * 1024 * 1024; // 1スライド XML 上限 2MB
 const MAX_TOTAL_PPTX_UNZIPPED_BYTES = 10 * 1024 * 1024; // 展開後テキストXML合計上限 10MB
 
+// 文字化け検知のしきい値
+const GARBLED_MIN_CHARS_FOR_RATIO = 30;
+const GARBLED_SUSPICIOUS_MIN_COUNT = 2;
+const GARBLED_SUSPICIOUS_RATIO_THRESHOLD = 0.03; // 置換文字・私用領域・制御文字が3%以上
+const GARBLED_CID_MIN_COUNT = 3; // (cid:123) 形式が3回以上
+const GARBLED_UNUSUAL_CHAR_RATIO_THRESHOLD = 0.2; // 通常の日本語・英数・一般記号以外が20%以上
+const GARBLED_ASCII_SYMBOL_RATIO_THRESHOLD = 0.45; // 日本語がほぼなくASCII記号が45%以上
+const GARBLED_ASCII_SYMBOL_MIN_CHARS = 40;
+const GARBLED_JAPANESE_GUARD_RATIO = 0.1;
+// 漢字だけが無意味に並ぶ文字化け（フォントの文字対応が壊れたPDF）の検知。
+// 日本語の文章なら、かな（助詞・送り仮名・カタカナ語）が必ずある程度含まれる
+const GARBLED_KANJI_SOUP_MIN_JAPANESE = 50;
+const GARBLED_KANJI_SOUP_KANA_RATIO_THRESHOLD = 0.05; // 日本語文字のうち、かなが5%未満
+
+export const PPTX_MIME_TYPE =
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation' as const;
+
+export const PPTX_GARBLED_ERROR_MESSAGE =
+  'PowerPointファイル内で文字化けが検出されました。PowerPointからPDFまたはPNG画像に書き出してからアップロードしてください。';
+
 export type SupportedMimeType =
   | 'application/pdf'
   | 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
@@ -22,6 +42,7 @@ export interface ExtractedMaterialResult {
   extractedChars: number;
   pageCount: number;
   needsVision: boolean;
+  garbledDetected?: boolean;
 }
 
 export function resolveSupportedMimeType(fileName: string): SupportedMimeType | null {
@@ -257,7 +278,148 @@ async function extractPdfText(buffer: Buffer): Promise<{
   };
 }
 
-/** 1ファイル分の軽量テキストをローカル抽出する（PNG やスキャンPDFは needsVision=true を返す） */
+function isSuspiciousCodePoint(cp: number): boolean {
+  return (
+    cp === 0xfffd || // Replacement Character ()
+    (cp >= 0xe000 && cp <= 0xf8ff) || // BMP 私用領域 (PUA)
+    (cp >= 0xf0000 && cp <= 0x10ffff) || // 補助私用領域
+    cp <= 0x001f || // C0 制御文字
+    (cp >= 0x007f && cp <= 0x009f) // DEL / C1 制御文字
+  );
+}
+
+function isJapaneseCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x3040 && cp <= 0x309f) || // ひらがな
+    (cp >= 0x30a0 && cp <= 0x30ff) || // カタカナ
+    (cp >= 0x4e00 && cp <= 0x9fff) || // CJK統合漢字
+    (cp >= 0x3400 && cp <= 0x4dbf) // CJK拡張A
+  );
+}
+
+function isKanaCodePoint(cp: number): boolean {
+  return (cp >= 0x3040 && cp <= 0x30ff) || (cp >= 0x31f0 && cp <= 0x31ff);
+}
+
+function isAsciiAlnumCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x30 && cp <= 0x39) ||
+    (cp >= 0x41 && cp <= 0x5a) ||
+    (cp >= 0x61 && cp <= 0x7a)
+  );
+}
+
+function isAsciiSymbolCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x21 && cp <= 0x2f) ||
+    (cp >= 0x3a && cp <= 0x40) ||
+    (cp >= 0x5b && cp <= 0x60) ||
+    (cp >= 0x7b && cp <= 0x7e)
+  );
+}
+
+function isCommonExtraCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x3000 && cp <= 0x303f) || // CJK句読点・記号
+    (cp >= 0xff01 && cp <= 0xff60) || // 全角英数・全角記号
+    (cp >= 0x2000 && cp <= 0x27bf) || // 一般句読点・矢印・数学記号・装飾記号
+    (cp >= 0x0370 && cp <= 0x03ff) || // ギリシャ文字（数式用）
+    (cp >= 0x00b0 && cp <= 0x00b7) || // ° ± ² ³ µ · など
+    cp === 0x00d7 || // ×
+    cp === 0x00f7 || // ÷
+    (cp >= 0x2460 && cp <= 0x24ff) || // 丸数字
+    (cp >= 0x31f0 && cp <= 0x31ff) || // 小書きカタカナ
+    (cp >= 0x1f300 && cp <= 0x1faff) // 絵文字
+  );
+}
+
+/**
+ * 抽出したテキストがフォント文字コード破損（ToUnicode CMap 欠損など）により
+ * 文字化けしている可能性が高いかを判定する。
+ */
+export function isLikelyGarbledText(text: string): boolean {
+  if (!text) return false;
+
+  const cidMatches = text.match(/\(cid:\d+\)/gi);
+  if ((cidMatches?.length ?? 0) >= GARBLED_CID_MIN_COUNT) {
+    return true;
+  }
+
+  const cleaned = text
+    .replace(/\[p\.\d+\]/g, ' ')
+    .replace(/\s+\/\s+/g, ' ')
+    .replace(/\s+/g, '');
+
+  let total = 0;
+  let suspiciousCount = 0;
+  let unusualCount = 0;
+  let japaneseCount = 0;
+  let kanaCount = 0;
+  let asciiSymbolCount = 0;
+
+  for (const ch of cleaned) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined) continue;
+    total += 1;
+
+    if (isSuspiciousCodePoint(cp)) {
+      suspiciousCount += 1;
+      unusualCount += 1;
+      continue;
+    }
+    if (isJapaneseCodePoint(cp)) {
+      japaneseCount += 1;
+      if (isKanaCodePoint(cp)) kanaCount += 1;
+      continue;
+    }
+    if (isAsciiAlnumCodePoint(cp)) {
+      continue;
+    }
+    if (isAsciiSymbolCodePoint(cp)) {
+      asciiSymbolCount += 1;
+      continue;
+    }
+    if (isCommonExtraCodePoint(cp)) {
+      continue;
+    }
+    unusualCount += 1;
+  }
+
+  if (total === 0) return false;
+
+  if (
+    suspiciousCount >= GARBLED_SUSPICIOUS_MIN_COUNT &&
+    suspiciousCount / total >= GARBLED_SUSPICIOUS_RATIO_THRESHOLD
+  ) {
+    return true;
+  }
+
+  if (
+    total >= GARBLED_MIN_CHARS_FOR_RATIO &&
+    unusualCount / total >= GARBLED_UNUSUAL_CHAR_RATIO_THRESHOLD
+  ) {
+    return true;
+  }
+
+  if (
+    japaneseCount >= GARBLED_KANJI_SOUP_MIN_JAPANESE &&
+    kanaCount / japaneseCount < GARBLED_KANJI_SOUP_KANA_RATIO_THRESHOLD
+  ) {
+    return true;
+  }
+
+  if (
+    total >= GARBLED_ASCII_SYMBOL_MIN_CHARS &&
+    japaneseCount / total < GARBLED_JAPANESE_GUARD_RATIO &&
+    asciiSymbolCount / total >= GARBLED_ASCII_SYMBOL_RATIO_THRESHOLD
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/** 1ファイル分の軽量テキストをローカル抽出する（PNG・スキャンPDF・文字化けPDFは needsVision=true を返す） */
 export async function extractMaterialFromBuffer(params: {
   fileName: string;
   mimeType: SupportedMimeType;
@@ -296,7 +458,39 @@ export async function extractMaterialFromBuffer(params: {
       };
     }
 
-    const formatted = `=== 資料: ${fileName} (${result.pageCount}ページ) ===\n${result.pageBlocks.join('\n')}`;
+    const joinedBlocks = result.pageBlocks.join('\n');
+    if (isLikelyGarbledText(joinedBlocks)) {
+      if (mimeType === 'application/pdf') {
+        console.warn(
+          `[extractMaterialFromBuffer] PDFの文字化けを検知したため視覚解析へフォールバック (${fileName})`
+        );
+        return {
+          fileName,
+          mimeType,
+          originalBytes,
+          extractedText: '',
+          extractedChars: 0,
+          pageCount: result.pageCount,
+          needsVision: true,
+          garbledDetected: true,
+        };
+      }
+      console.warn(
+        `[extractMaterialFromBuffer] PPTXの文字化けを検知 (${fileName})`
+      );
+      return {
+        fileName,
+        mimeType,
+        originalBytes,
+        extractedText: '',
+        extractedChars: 0,
+        pageCount: result.pageCount,
+        needsVision: false,
+        garbledDetected: true,
+      };
+    }
+
+    const formatted = `=== 資料: ${fileName} (${result.pageCount}ページ) ===\n${joinedBlocks}`;
     return {
       fileName,
       mimeType,
