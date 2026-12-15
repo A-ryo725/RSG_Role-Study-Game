@@ -1395,6 +1395,15 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           onDone={() => setVictoryTitleStartAt(null)}
         />
       )}
+      {/* レイド開始：メンバーが上下交互に集まり、敵ステージとクイズ欄にまたがる画面中央に RAID START */}
+      {raidIntroKey !== null && (
+        <RaidStartOverlay
+          key={raidIntroKey}
+          members={players}
+          topPx={navHeight}
+          onDone={() => setRaidIntroKey(null)}
+        />
+      )}
       {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、ボス撃破の発光開始で止める） */}
       <BattleBgm
         enabled={soundEnabled && !(enemy.kind === 'boss' && (motion === 'defeat' || enemy.hp <= 0))}
@@ -1608,15 +1617,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             <div className="pointer-events-none absolute inset-x-0 top-1/2 z-30 -translate-y-1/2 border-y-4 border-slate-900 bg-amber-300/95 py-4 text-center text-2xl font-black text-slate-900 shadow-arcade sm:py-6 sm:text-4xl lg:text-5xl">
               {cutInText}
             </div>
-          )}
-
-          {/* レイド開始：メンバーが上下交互に集まり、中央に RAID START */}
-          {raidIntroKey !== null && (
-            <RaidStartOverlay
-              key={raidIntroKey}
-              members={players}
-              onDone={() => setRaidIntroKey(null)}
-            />
           )}
 
           {/* 階層移動演出（NEXT FLOOR › B2F / BOSS） */}
