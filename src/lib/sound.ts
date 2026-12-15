@@ -45,6 +45,36 @@ function playTone(
   osc.stop(now + duration + 0.02);
 }
 
+function playSweepTone(
+  startFreq: number,
+  endFreq: number,
+  duration: number,
+  type: OscillatorType = 'sine',
+  gainValue = 0.12,
+  delay = 0
+) {
+  const volume = getAudioVolumes().sfx / 100;
+  if (volume <= 0) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const now = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(startFreq, now);
+  osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(gainValue * volume, now + Math.min(0.015, duration * 0.2));
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
 // 音声ファイルで鳴らす効果音。Ogg を再生できない古い Safari 向けに AAC（m4a）も用意している
 // gain は効果音の大きさ 100 のときの音量（合成音とつり合う大きさ）
 const SAMPLES = {
@@ -133,7 +163,11 @@ export function playSfx(
     | 'bossCrumble'
     | 'stamp'
     | 'heal'
-    | 'click',
+    | 'click'
+    | 'bossWarning'
+    | 'ranchPop'
+    | 'floorSlide'
+    | 'bossDoor',
   enabled = true
 ) {
   if (!enabled) return;
@@ -186,6 +220,31 @@ export function playSfx(
         playTone(587.33, 0.1, 'sine', 0.11, 0);
         playTone(739.99, 0.1, 'sine', 0.11, 0.09);
         playTone(880, 0.22, 'sine', 0.12, 0.18);
+        break;
+      case 'bossWarning':
+        // ボス出現 WARNING 帯に合わせた警報サイレン音（3連）
+        for (let i = 0; i < 3; i++) {
+          const offset = i * 0.42;
+          playSweepTone(330, 620, 0.28, 'sawtooth', 0.085, offset);
+          playSweepTone(220, 440, 0.28, 'triangle', 0.09, offset);
+        }
+        break;
+      case 'ranchPop':
+        // 牧場キャラをクリックしたときの可愛い3連バブル音（ポコポコポコ）
+        playSweepTone(320, 520, 0.065, 'sine', 0.13, 0);
+        playSweepTone(420, 660, 0.065, 'sine', 0.13, 0.075);
+        playSweepTone(520, 840, 0.085, 'sine', 0.13, 0.15);
+        break;
+      case 'floorSlide':
+        // 雑魚→雑魚の階層移動：軽快な2段スライド音
+        playSweepTone(280, 620, 0.14, 'triangle', 0.1, 0);
+        playSweepTone(480, 780, 0.12, 'sine', 0.08, 0.08);
+        break;
+      case 'bossDoor':
+        // ボス扉：閉まる重厚音 → 重く開く低音
+        playSweepTone(130, 52, 0.18, 'triangle', 0.18, 0.05);
+        playSweepTone(72, 118, 0.42, 'sawtooth', 0.075, 0.34);
+        playSweepTone(95, 58, 0.42, 'triangle', 0.12, 0.34);
         break;
     }
   } catch {

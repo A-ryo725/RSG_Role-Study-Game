@@ -18,6 +18,13 @@ import { playSfx, preloadBattleSfx } from '@/lib/sound';
 import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
 import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CRUMBLE_AT_MS } from '@/components/three/defeatTiming';
 import { AnimatedEarnedPoints } from './AnimatedEarnedPoints';
+import {
+  BOSS_DOOR_DURATION_MS,
+  BOSS_DOOR_WARNING_DELAY_MS,
+  FloorTransitionOverlay,
+  type FloorTransitionState,
+  MOB_SLIDE_DURATION_MS,
+} from './FloorTransitionOverlay';
 import { PlayerCard } from './PlayerCard';
 import { DelayedHpBar } from './DelayedHpBar';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
@@ -49,6 +56,11 @@ export function OnlineBattleRoom({ roomId }: { roomId: string }) {
   return <OnlineBattleView key={`${roomId}:${profile.uid}`} room={room} battle={room.battle} members={members} uid={profile.uid} selfAvatarImage={resolveAvatarImage(profile.avatarImage) ?? undefined} />;
 }
 
+const WARNING_SHOW_MS = 1600;
+const WARNING_FADE_MS = 500;
+const WARNING_MARQUEE_LOOP_MS = 3300;
+const WARNING_MARQUEE_REPEAT = 6;
+
 function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   room: LobbyRoom; battle: OnlineBattle; members: LobbyMember[]; uid: string; selfAvatarImage?: string;
 }) {
@@ -57,13 +69,68 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   const [mode, setMode] = useState<'3d' | 'ui'>('3d');
   const [showResult, setShowResult] = useState(false);
   const [size, setSize] = useState({ width: 760, height: 440, isSm: true });
+  const [bossWarningKey, setBossWarningKey] = useState<number | null>(null);
+  const [bossWarningFading, setBossWarningFading] = useState(false);
+  const [floorTransition, setFloorTransition] = useState<FloorTransitionState | null>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+  const warningTimersRef = useRef<number[]>([]);
   const updateTurn = useCallback((turn: PublicTurn | null, ownChoice: number | null) => setView({ turn, ownChoice }), []);
   const turn = view.turn?.index === room.currentTurn ? view.turn : null;
   const revealed = turn?.status === 'result';
   const settling = revealed || room.status === 'result' || room.status === 'finished';
   // 結果表示中は、その問で戦った敵を残す。次の敵はサーバーの次問開始で表示する。
   const enemy = settling && turn?.battleAtStart ? turn.battleAtStart.enemy : battle.enemy;
+  const prevEnemyRef = useRef<{ kind: 'mob' | 'boss'; floor: number }>({
+    kind: enemy.kind,
+    floor: enemy.floor,
+  });
+  useEffect(() => {
+    const prev = prevEnemyRef.current;
+    prevEnemyRef.current = { kind: enemy.kind, floor: enemy.floor };
+    if (prev.kind === 'mob' && enemy.kind === 'mob' && enemy.floor > prev.floor) {
+      playSfx('floorSlide', soundEnabledRef.current);
+      setFloorTransition({
+        key: room.currentTurn,
+        kind: 'mob-slide',
+        floorLabel: `B${enemy.floor}F`,
+      });
+      warningTimersRef.current.forEach((id) => window.clearTimeout(id));
+      warningTimersRef.current = [
+        window.setTimeout(() => setFloorTransition(null), MOB_SLIDE_DURATION_MS),
+      ];
+    } else if (prev.kind === 'mob' && enemy.kind === 'boss') {
+      playSfx('bossDoor', soundEnabledRef.current);
+      setFloorTransition({
+        key: room.currentTurn,
+        kind: 'boss-door',
+        floorLabel: 'BOSS FLOOR',
+      });
+      warningTimersRef.current.forEach((id) => window.clearTimeout(id));
+      warningTimersRef.current = [
+        window.setTimeout(() => setFloorTransition(null), BOSS_DOOR_DURATION_MS),
+        window.setTimeout(() => {
+          playSfx('bossWarning', soundEnabledRef.current);
+          setBossWarningKey(room.currentTurn);
+          setBossWarningFading(false);
+        }, BOSS_DOOR_WARNING_DELAY_MS),
+        window.setTimeout(
+          () => setBossWarningFading(true),
+          BOSS_DOOR_WARNING_DELAY_MS + WARNING_SHOW_MS
+        ),
+        window.setTimeout(
+          () => setBossWarningKey(null),
+          BOSS_DOOR_WARNING_DELAY_MS + WARNING_SHOW_MS + WARNING_FADE_MS
+        ),
+      ];
+    }
+  }, [enemy.kind, enemy.floor, room.currentTurn]);
+  useEffect(() => {
+    return () => {
+      warningTimersRef.current.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
   const sameEnemy = enemy.kind === battle.enemy.kind && enemy.floor === battle.enemy.floor;
   const hp = sameEnemy ? battle.enemy.hp : 0;
   let motion: BattleMotion = 'idle';
@@ -183,7 +250,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
           {member.nickname} · 正解 {battle.players[member.uid]?.correctCount ?? 0}問 · 最大コンボ {battle.players[member.uid]?.maxCombo ?? 0}
         </li>)}</ul>
         <Link href={back} className="rpg-btn-gold inline-block px-5 py-3">レイド準備へ</Link>
-        {battle.outcome === 'victory' && <Link href="/ranch?source=online" className="rpg-btn-gold ml-3 inline-block px-5 py-3">仲間を牧場で見る</Link>}
+        {battle.outcome === 'victory' && <Link href="/ranch" className="rpg-btn-gold ml-3 inline-block px-5 py-3">仲間を牧場で見る</Link>}
       </section>
     </main>;
   }
@@ -217,6 +284,30 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
           {players.map((player, index) => <PlayerCard key={player.id} player={player} cards={layout.cards} side={index % 2 ? 'right' : 'left'} row={Math.floor(index / 2)}
             phase={revealed ? room.status === 'finished' ? 'finalReveal' : 'reveal' : 'answering'} isRevealed={revealed}
             isCorrect={turn?.result?.answers.find(row => row.uid === player.id)?.correct ?? false} isReady={turn?.readyUids?.includes(player.id) ?? false} />)}
+          <FloorTransitionOverlay transition={floorTransition} />
+          {bossWarningKey !== null && (
+            <div
+              key={bossWarningKey}
+              className={`pointer-events-none absolute inset-x-0 top-1/2 z-30 -translate-y-1/2 overflow-hidden border-y-4 border-slate-900 bg-red-600/95 py-4 shadow-arcade sm:py-6 transition-opacity ease-out ${
+                bossWarningFading ? 'opacity-0' : 'opacity-100'
+              }`}
+              style={{ transitionDuration: `${WARNING_FADE_MS}ms` }}
+              role="alert"
+              aria-label="WARNING"
+            >
+              <div
+                className="animate-warning-marquee flex w-max whitespace-nowrap text-3xl font-black italic tracking-wider text-black [-webkit-text-stroke:3px_#fff] [paint-order:stroke_fill] sm:text-5xl lg:text-6xl"
+                style={{ animationDuration: `${WARNING_MARQUEE_LOOP_MS}ms` }}
+                aria-hidden="true"
+              >
+                {Array.from({ length: WARNING_MARQUEE_REPEAT * 2 }, (_, i) => (
+                  <span key={i} className="px-4 sm:px-6">
+                    ！WARNING！
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
         <div className="rpg-wood-panel space-y-2 p-4 text-amber-50">
           <p className="font-bold">味方HP {battle.teamHp} / 1000</p>

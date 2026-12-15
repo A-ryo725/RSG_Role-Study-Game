@@ -247,6 +247,68 @@ body {
   animation-iteration-count: infinite;
 }
 
+/* 雑魚→雑魚の階層移動：軽快な横スライドワイプ＋NEXT FLOORプレート */
+@keyframes floorSlideSweep {
+  0% { transform: translateX(105%); opacity: 0.9; }
+  45% { transform: translateX(0%); opacity: 1; }
+  100% { transform: translateX(-105%); opacity: 0; }
+}
+.animate-floor-slide-sweep {
+  animation-name: floorSlideSweep;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes floorBadgeGlide {
+  0% { transform: translate(75%, -50%) scale(0.92); opacity: 0; }
+  22% { transform: translate(0%, -50%) scale(1.03); opacity: 1; }
+  68% { transform: translate(0%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(-75%, -50%) scale(0.92); opacity: 0; }
+}
+.animate-floor-badge-glide {
+  animation-name: floorBadgeGlide;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+}
+
+/* ボス戦突入：重厚な両開きボス扉（素早く閉じて→中央紋章発光→左右に開く） */
+@keyframes bossDoorLeft {
+  0% { transform: translateX(-100%); }
+  18% { transform: translateX(0%); }
+  46% { transform: translateX(0%); }
+  100% { transform: translateX(-105%); }
+}
+.animate-boss-door-left {
+  animation-name: bossDoorLeft;
+  animation-timing-function: cubic-bezier(0.32, 0.08, 0.24, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes bossDoorRight {
+  0% { transform: translateX(100%); }
+  18% { transform: translateX(0%); }
+  46% { transform: translateX(0%); }
+  100% { transform: translateX(105%); }
+}
+.animate-boss-door-right {
+  animation-name: bossDoorRight;
+  animation-timing-function: cubic-bezier(0.32, 0.08, 0.24, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes bossDoorCrest {
+  0% { transform: translate(-50%, -50%) scale(0.75); opacity: 0; }
+  20% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; }
+  46% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  75% { transform: translate(-50%, -50%) scale(1.22); opacity: 0; }
+  100% { transform: translate(-50%, -50%) scale(1.28); opacity: 0; }
+}
+.animate-boss-door-crest {
+  animation-name: bossDoorCrest;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
 /* ホーム画面の背景：同じ画像2枚の帯を、画像1枚分（帯の半分）右から左へ流して繰り返す */
 @keyframes panoramaScroll {
   0% { transform: translate3d(0, 0, 0); }

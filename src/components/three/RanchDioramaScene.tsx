@@ -111,19 +111,43 @@ function ChibiSpritePlane({
 const RAMPAGE_TINT = new THREE.Color('#ff9a9a');
 const _chibiWorldPos = new THREE.Vector3();
 
-// ゆるキャラの 3D モデル（public/models/chibi_*.glb）。カメラの方へ体を向ける
-function ChibiModel3D({ style, state }: { style: BossStyle; state: RanchMotion }) {
+function lerpAngle(current: number, target: number, alpha: number): number {
+  const twoPi = Math.PI * 2;
+  const diff = ((((target - current + Math.PI) % twoPi) + twoPi) % twoPi) - Math.PI;
+  return current + diff * alpha;
+}
+
+// ゆるキャラの 3D モデル（public/models/chibi_*.glb）。歩行中は進行方向、クリック時や待機時はカメラの方を向く
+function ChibiModel3D({
+  style,
+  state,
+  facingYawRef,
+}: {
+  style: BossStyle;
+  state: RanchMotion;
+  facingYawRef: React.MutableRefObject<number | null>;
+}) {
   const groupRef = useRef<THREE.Group>(null);
+  const hasInitializedYawRef = useRef(false);
   const appliedStateRef = useRef<RanchMotion | null>(null);
   const appliedChildRef = useRef<THREE.Object3D | null>(null);
   const spec = CHIBI_MODELS[style];
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera }, delta) => {
     const g = groupRef.current;
     if (!g) return;
-    // 横回転だけでカメラの方を向く（モデルの顔は +Z）
+    // 横回転だけで進行方向またはカメラの方を向く（モデルの顔は +Z）
     const world = g.getWorldPosition(_chibiWorldPos);
-    g.rotation.y = Math.atan2(camera.position.x - world.x, camera.position.z - world.z);
+    const targetYaw =
+      facingYawRef.current !== null
+        ? facingYawRef.current
+        : Math.atan2(camera.position.x - world.x, camera.position.z - world.z);
+    if (!hasInitializedYawRef.current) {
+      g.rotation.y = targetYaw;
+      hasInitializedYawRef.current = true;
+    } else {
+      g.rotation.y = lerpAngle(g.rotation.y, targetYaw, Math.min(1, delta * 9));
+    }
 
     // 状態に合わせた色・透明度（モデルの読み込み完了時・状態変化時だけ適用し、毎フレームの traverse を避ける）
     const firstChild = g.children[0] ?? null;
@@ -452,11 +476,25 @@ function RanchMonsterActor({
 
   // ドラッグ移動後の新しいホーム基準位置（離した場所からお散歩再開）
   const anchorRef = useRef<[number, number, number]>([...basePosition]);
-  const walkOriginTimeRef = useRef<number | null>(null);
+  const facingYawRef = useRef<number | null>(null);
+  const walkStateRef = useRef<{
+    mode: 'walk' | 'pause';
+    targetX: number;
+    targetZ: number;
+    pauseTimer: number;
+    stepPhase: number;
+  }>({
+    mode: 'pause',
+    targetX: basePosition[0],
+    targetZ: basePosition[2],
+    pauseTimer: 0.4 + index * 0.35,
+    stepPhase: index * 1.1,
+  });
+  const clickReactRef = useRef(0);
+  const lookAtCameraTimerRef = useRef(0);
   const isHoveredRef = useRef(false);
   const isDraggingRef = useRef(false);
   const landingBounceRef = useRef(0);
-  const clockElapsedRef = useRef(0);
   const cleanupDragRef = useRef<(() => void) | null>(null);
 
   // レイキャスト用の一時オブジェクト（毎フレーム生成を避ける）
@@ -554,9 +592,14 @@ function RanchMonsterActor({
         if (didDrag) {
           isDraggingRef.current = false;
           landingBounceRef.current = 1.0;
-          walkOriginTimeRef.current = clockElapsedRef.current;
+          walkStateRef.current.mode = 'pause';
+          walkStateRef.current.pauseTimer = 0.8;
         } else {
-          // 短いクリックは従来どおりキャラ選択＆重要ワード吹き出し切替
+          // 短いクリックはキャラが立ち止まってこちらを向き、ピョンと反応してメッセージ切替
+          clickReactRef.current = 1.0;
+          lookAtCameraTimerRef.current = 3.2;
+          walkStateRef.current.mode = 'pause';
+          walkStateRef.current.pauseTimer = 3.2;
           onSelect();
         }
       };
@@ -601,16 +644,17 @@ function RanchMonsterActor({
     if (!actor || !lift || !g) return;
 
     const elapsed = clockState.clock.elapsedTime;
-    clockElapsedRef.current = elapsed;
     const t = elapsed + index * 1.4;
     const [ax, , az] = anchorRef.current;
 
     if (isDraggingRef.current) {
       // ドラッグ中：マウス位置へ滑らかに追従しつつ空中に持ち上げ＆バタバタ揺れ
+      facingYawRef.current = null;
       actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 22));
       actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 22));
       lift.position.y = THREE.MathUtils.lerp(lift.position.y, 1.08, Math.min(1, delta * 16));
       g.position.x = Math.sin(elapsed * 24) * 0.04;
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, Math.min(1, delta * 14));
       g.rotation.z = Math.sin(elapsed * 20) * 0.22;
       g.scale.x = THREE.MathUtils.lerp(g.scale.x, 0.94, Math.min(1, delta * 14));
       g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1.09, Math.min(1, delta * 14));
@@ -622,6 +666,7 @@ function RanchMonsterActor({
       }
     } else if (landingBounceRef.current > 0) {
       // 離した直後：地面にポヨンと着地するバウンス演出
+      facingYawRef.current = null;
       landingBounceRef.current = Math.max(0, landingBounceRef.current - delta * 2.5);
       const p = 1 - landingBounceRef.current; // 0 -> 1
       actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 16));
@@ -645,6 +690,7 @@ function RanchMonsterActor({
       }
       lift.position.y = bounceY;
       g.position.x = 0;
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, Math.min(1, delta * 14));
       g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, 0, Math.min(1, delta * 14));
       g.scale.set(sx, sy, 1);
 
@@ -654,50 +700,107 @@ function RanchMonsterActor({
         );
       }
     } else {
-      // 通常モーション（離した新しい基準位置からお散歩・喜び・暴走・脱走を継続）
-      g.scale.x = THREE.MathUtils.lerp(g.scale.x, 1, Math.min(1, delta * 12));
-      g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1, Math.min(1, delta * 12));
+      // 通常モーション：地面をトコトコ歩く・立ち止まる・クリック反応
+      lookAtCameraTimerRef.current = Math.max(0, lookAtCameraTimerRef.current - delta);
+
+      let clickHopY = 0;
+      let clickSquash = 0;
+      if (clickReactRef.current > 0) {
+        clickReactRef.current = Math.max(0, clickReactRef.current - delta * 3.0);
+        const phase = 1 - clickReactRef.current; // 0 -> 1
+        clickHopY = Math.sin(phase * Math.PI) * 0.24;
+        clickSquash = Math.sin(phase * Math.PI * 2) * 0.08 * (1 - phase);
+      }
+
       if (shadowRef.current) {
         shadowRef.current.scale.setScalar(
           THREE.MathUtils.lerp(shadowRef.current.scale.x, 1, Math.min(1, delta * 12))
         );
       }
 
-      if (monster.state === 'walk') {
-        const walkT =
-          walkOriginTimeRef.current !== null
-            ? elapsed - walkOriginTimeRef.current
-            : t;
-        const dx = Math.sin(walkT * 0.48) * 0.72;
-        const dz =
-          walkOriginTimeRef.current !== null
-            ? (Math.cos(walkT * 0.39) - 1) * 0.52
-            : Math.cos(walkT * 0.39) * 0.56;
-        const [wx, wz] = clampToPasture(ax + dx, az + dz);
-        actor.position.x = THREE.MathUtils.lerp(actor.position.x, wx, Math.min(1, delta * 8));
-        actor.position.z = THREE.MathUtils.lerp(actor.position.z, wz, Math.min(1, delta * 8));
-        lift.position.y = Math.abs(Math.sin(t * 3.6)) * 0.14;
-        g.position.x = 0;
-        g.rotation.z = Math.sin(t * 3.6) * 0.05;
-      } else if (monster.state === 'happy') {
-        actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 6));
-        actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 6));
-        lift.position.y = Math.abs(Math.sin(t * 4.8)) * 0.72;
-        g.position.x = 0;
-        g.rotation.z = Math.sin(t * 4.8) * 0.08;
+      if (monster.state === 'walk' || monster.state === 'happy') {
+        const ws = walkStateRef.current;
+        if (ws.mode === 'pause') {
+          ws.pauseTimer -= delta;
+          if (lookAtCameraTimerRef.current > 0) {
+            facingYawRef.current = null;
+          }
+          lift.position.y = THREE.MathUtils.lerp(lift.position.y, clickHopY, Math.min(1, delta * 16));
+          g.position.x = 0;
+          g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, Math.min(1, delta * 12));
+          g.rotation.z = THREE.MathUtils.lerp(
+            g.rotation.z,
+            lookAtCameraTimerRef.current > 0 ? 0 : Math.sin(t * 1.4) * 0.025,
+            Math.min(1, delta * 10)
+          );
+          g.scale.x = THREE.MathUtils.lerp(g.scale.x, 1 - clickSquash, Math.min(1, delta * 14));
+          g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1 + clickSquash, Math.min(1, delta * 14));
+
+          if (ws.pauseTimer <= 0) {
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 0.9 + Math.random() * 1.5;
+            const [tx, tz] = clampToPasture(
+              ax + Math.cos(angle) * radius,
+              az + Math.sin(angle) * radius
+            );
+            ws.targetX = tx;
+            ws.targetZ = tz;
+            ws.mode = 'walk';
+          }
+        } else {
+          const dx = ws.targetX - actor.position.x;
+          const dz = ws.targetZ - actor.position.z;
+          const dist = Math.hypot(dx, dz);
+
+          if (dist <= 0.12) {
+            ws.mode = 'pause';
+            ws.pauseTimer = 1.2 + Math.random() * 1.8;
+          } else {
+            const speed = isHappy ? 1.05 : 0.78;
+            const step = Math.min(dist, speed * delta);
+            const [nx, nz] = clampToPasture(
+              actor.position.x + (dx / dist) * step,
+              actor.position.z + (dz / dist) * step
+            );
+            actor.position.x = nx;
+            actor.position.z = nz;
+            facingYawRef.current = Math.atan2(dx, dz);
+
+            ws.stepPhase += delta * (isHappy ? 11 : 8.5);
+            const stepWave = Math.sin(ws.stepPhase);
+            const stepAbs = Math.abs(stepWave);
+            lift.position.y = stepAbs * (isHappy ? 0.08 : 0.055) + clickHopY;
+            g.position.x = 0;
+            g.rotation.z = stepWave * 0.075;
+            g.rotation.x = stepAbs * 0.04;
+            g.scale.set(
+              1 + (stepAbs - 0.5) * 0.04 - clickSquash,
+              1 - (stepAbs - 0.5) * 0.04 + clickSquash,
+              1
+            );
+          }
+        }
       } else if (monster.state === 'rampage') {
+        facingYawRef.current = null;
         actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 8));
         actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 8));
         g.position.x = Math.sin(t * 38) * 0.07;
-        lift.position.y = Math.abs(Math.sin(t * 14)) * 0.16;
+        lift.position.y = Math.abs(Math.sin(t * 14)) * 0.09 + clickHopY;
+        g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, Math.min(1, delta * 10));
         g.rotation.z = Math.sin(t * 30) * 0.09;
+        g.scale.x = THREE.MathUtils.lerp(g.scale.x, 1 - clickSquash, Math.min(1, delta * 14));
+        g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1 + clickSquash, Math.min(1, delta * 14));
       } else {
         // gone
+        facingYawRef.current = null;
         actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 6));
         actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 6));
-        lift.position.y = 0.22 + Math.sin(t * 2.0) * 0.1;
+        lift.position.y = 0.06 + Math.sin(t * 2.0) * 0.04 + clickHopY;
         g.position.x = 0;
+        g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, Math.min(1, delta * 10));
         g.rotation.z = 0;
+        g.scale.x = THREE.MathUtils.lerp(g.scale.x, 1 - clickSquash, Math.min(1, delta * 14));
+        g.scale.y = THREE.MathUtils.lerp(g.scale.y, 1 + clickSquash, Math.min(1, delta * 14));
       }
     }
 
@@ -750,7 +853,11 @@ function RanchMonsterActor({
         >
           <group scale={RANCH_CHIBI_SCALE}>
             <Suspense fallback={null}>
-              <ChibiModel3D style={monster.style} state={monster.state} />
+              <ChibiModel3D
+                style={monster.style}
+                state={monster.state}
+                facingYawRef={facingYawRef}
+              />
             </Suspense>
 
             {/* 喜び：3D黄金星 */}

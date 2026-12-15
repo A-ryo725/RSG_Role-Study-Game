@@ -119,4 +119,5 @@ export interface RanchMonster {
   weakQuestions: ReviewItem[];
   leitnerBox: number;
   ranchWords?: RanchWordItem[];
+  favorite?: boolean;
 }
