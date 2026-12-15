@@ -477,7 +477,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
         <div className="pointer-events-none absolute inset-0 bg-slate-950/65" />
 
         <div className="relative z-10 mx-auto w-full max-w-6xl">
-          <div className="rpg-wood-panel overflow-hidden text-amber-50" style={{ background: '#EEDAAE' }}>
+          <div className="rpg-wood-panel overflow-hidden text-amber-50 !shadow-[inset_0_1px_0_rgba(255,240,198,0.42)]" style={{ background: '#EEDAAE' }}>
             <div className={`border-b-[3px] border-[#d4a64a] px-5 py-3 ${victory ? 'bg-gradient-to-r from-[#8f1d1d] via-[#b4302b] to-[#8f1d1d] text-amber-50' : 'bg-slate-900 text-rose-100'}`}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>

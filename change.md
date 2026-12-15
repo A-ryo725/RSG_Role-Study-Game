@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 2026-12-15 リザルト画面の外枠の影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/components/battle/OnlineBattleRoom.tsx` / `src/app/room/[roomId]/page.tsx`
+### 変更内容
+- リザルト画面（ソロ・オンライン）の外枠の下に出ていた濃い影を削除（上端の光沢は残す。ほかの木枠パネルは変更なし）
+
 ## 2026-12-15 オンラインのリザルトのチーム成績を横1列・3行表示に変更（newbattle ブランチ）
 ### 変更したファイル
 - `src/components/battle/OnlineBattleRoom.tsx`
