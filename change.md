@@ -1,5 +1,13 @@
 # 変更履歴
 
+## 2026-12-15 2Dモード用のキャラ画像（透過PNG）を追加（newbattle ブランチ）
+
+### 変更したファイル
+- `public/sprites/`（新規フォルダ）：雑魚6体・ボス4体・ゆるキャラ4体の透過PNG（1024×1024）を追加。ファイル名は `public/models/` の .glb と同じ名前にそろえた
+  - ボス：`boss_slime.png` / `boss_golem.png` / `boss_ghost.png` / `boss_dragon.png`
+  - ゆるキャラ：`chibi_slime.png` / `chibi_golem.png` / `chibi_ghost.png` / `chibi_dragon.png`
+  - 雑魚：`mob_goblin.png` / `mob_skeleton.png` / `mob_mushroom.png` / `mob_slime_green.png` / `mob_slime_purple.png` / `mob_slime_red.png`
+- コードからの参照はまだ無い（2Dモード側で `/sprites/<名前>.png` を読む想定）
 ## 2026-12-15 quiz-battle-rules.md に雑魚の3Dモデルの説明を追記（newbattle ブランチ）
 
 ### 変更したファイル
