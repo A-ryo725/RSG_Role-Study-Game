@@ -789,7 +789,7 @@ function HomePageContent() {
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#b88b3d] bg-gradient-to-r from-amber-100 to-amber-200 px-2.5 py-0.5 text-[10px] font-black text-[#7c2d12] shadow-sm">
                   <Flame className="h-3 w-3 text-rose-600" />
-                  連続防衛 {profile.streakDays}日達成中！
+                  連続レイド {profile.streakDays}日達成中！
                 </span>
               </div>
 
