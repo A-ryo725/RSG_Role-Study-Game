@@ -818,7 +818,7 @@ function RanchPageContent() {
   const affectionLevel = Math.max(1, Math.min(5, selectedMonster.leitnerBox));
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-b from-sky-400 via-sky-200 to-emerald-100 lg:h-screen lg:overflow-hidden">
+    <div className="flat-ui relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-b from-sky-400 via-sky-200 to-emerald-100 lg:h-screen lg:overflow-hidden">
       {/* CSS装飾：青空にふんわり浮かぶ白い雲 */}
       <div
         aria-hidden="true"
@@ -1380,7 +1380,7 @@ function RanchPageContent() {
       {/* ======================================================= */}
       {/* HUD 3：右下 ステータス＆コマンドHUD（飼育カルテ・お世話） */}
       {/* ======================================================= */}
-      <aside className="relative z-20 mx-auto w-[312px] pb-3 sm:w-[326px] lg:pointer-events-auto lg:absolute lg:bottom-3 lg:right-3 lg:mx-0 lg:w-[312px] xl:w-[326px] lg:p-0">
+      <aside className="relative z-20 mx-auto w-[340px] max-w-[calc(100vw-1rem)] pb-3 sm:w-[360px] lg:pointer-events-auto lg:absolute lg:bottom-3 lg:right-3 lg:mx-0 lg:w-[350px] xl:w-[370px] lg:p-0">
         <div className="rpg-hud-wood p-2">
           <BrassRivets />
           <div className="rpg-hud-parchment space-y-2 p-3">

@@ -132,7 +132,7 @@ export default function BossDexPage() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden px-4 pb-4 pt-14">
+    <div className="flat-ui relative min-h-screen overflow-hidden px-4 pb-4 pt-14">
       <Image
         src="/images/bg-home-fantasy.jpg"
         alt=""

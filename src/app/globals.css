@@ -1092,3 +1092,9 @@ body:has([data-hide-navbar='true']) [data-navbar='true'] {
 .scrollbar-hidden::-webkit-scrollbar {
   display: none;
 }
+
+/* 影なしの画面（ボス図鑑・牧場）：中の枠・カード・ボタンの影（box-shadow）をすべて消す。文字の影は残す */
+.flat-ui,
+.flat-ui * {
+  box-shadow: none !important;
+}
