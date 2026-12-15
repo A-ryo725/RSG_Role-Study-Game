@@ -151,11 +151,10 @@ export function OnlineRoomPanel({
   ].filter((part): part is string => Boolean(part));
 
   // 開始後（管理画面以外）は進行パネルを出さず、バトル画面への移動を待つだけにする（黒い画面は出さない）
-  if (room.status !== 'waiting' && hasBattle && !manageMode) {
-    return <div role="status" aria-label="バトル画面へ移動しています" />;
-  }
+  // 開始後（管理画面以外）は、バトル画面へ移るまで集合画面をそのまま出しておく（白い画面を挟まない）
+  const departing = room.status !== 'waiting' && hasBattle && !manageMode;
 
-  if (room.status !== 'waiting') {
+  if (room.status !== 'waiting' && !departing) {
     return (
       <div className="space-y-3">
         <RoomTurnPanel key={`${room.roomId}:${profile.uid}`} room={room} members={members} uid={profile.uid} />
@@ -400,17 +399,17 @@ export function OnlineRoomPanel({
 
               <button
                 type="button"
-                disabled={actionBusy || !room.quizReady}
+                disabled={actionBusy || departing || !room.quizReady}
                 onClick={() => void runLobbyAction('start', {})}
-                className="rpg-btn-gold inline-flex items-center gap-1.5 px-6 py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-50"
+                className="rpg-btn-gold inline-flex items-center gap-1.5 px-6 py-2 text-sm font-black !shadow-none !transform-none disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Play className="h-4 w-4" />
-                全員で開始
+                {departing ? '出撃中…' : '全員で開始'}
               </button>
             </>
           ) : (
             <p className="text-sm font-bold text-[#5c3a21]">
-              ホストが準備・開始するのを待っています。
+              {departing ? '出撃します…' : 'ホストが準備・開始するのを待っています。'}
             </p>
           )}
         </div>
