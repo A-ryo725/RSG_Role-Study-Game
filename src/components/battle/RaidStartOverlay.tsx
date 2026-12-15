@@ -18,8 +18,8 @@ const GO_AFTER_LAST_S = 0.45;
 const HOLD_S = 0.85;
 /** フェードアウトの長さ（秒） */
 const OUT_S = 0.3;
-/** カードが入ってくる距離（px）。上下どちらから来るかはメンバーごとに交互 */
-const ENTER_DISTANCE_PX = 220;
+/** カードが入ってくる距離（画面の高さに対する割合）。上下どちらから来るかはメンバーごとに交互 */
+const ENTER_DISTANCE_RATIO = 0.6;
 /** RAID START が出た瞬間にカードが跳ねる高さ（px） */
 const HOP_PX = 8;
 /** バネの硬さ・減衰（少しだけ行き過ぎて止まる） */
@@ -46,9 +46,12 @@ const goTime = (n: number) => ENTER_START_S + Math.max(0, n - 1) * ENTER_STEP_S 
 
 export function RaidStartOverlay({
   members,
+  topPx = 0,
   onDone,
 }: {
   members: PlayerState[];
+  /** 画面上端からの余白（ナビバーの高さ）。この下のバトル画面全体（敵ステージ＋クイズ欄）に重ねる */
+  topPx?: number;
   onDone?: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -66,6 +69,7 @@ export function RaidStartOverlay({
     const go = goTime(count);
     const end = go + HOLD_S + OUT_S;
     const startAt = performance.now();
+    const distance = window.innerHeight * ENTER_DISTANCE_RATIO;
     let raf = 0;
     let done = false;
 
@@ -80,7 +84,7 @@ export function RaidStartOverlay({
         const card = cardRefs.current[i];
         if (card) {
           card.style.opacity = t < t0 ? '0' : '1';
-          card.style.transform = `translateY(${(1 - v) * dir * ENTER_DISTANCE_PX + hop}px)`;
+          card.style.transform = `translateY(${(1 - v) * dir * distance + hop}px)`;
         }
         const ready = readyRefs.current[i];
         if (ready) ready.style.opacity = String(seg(t, t0 + 0.3, t0 + 0.45));
@@ -117,11 +121,12 @@ export function RaidStartOverlay({
   return (
     <div
       ref={rootRef}
-      className="pointer-events-auto absolute inset-0 z-30 overflow-hidden bg-[radial-gradient(ellipse_at_center,rgba(15,8,3,0.55)_0%,rgba(15,8,3,0.85)_75%)]"
+      style={{ top: topPx }}
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-50 overflow-hidden bg-[radial-gradient(ellipse_at_center,rgba(15,8,3,0.55)_0%,rgba(15,8,3,0.85)_75%)]"
       aria-hidden="true"
     >
       {/* メンバーのカード（RAID START の上に並べる） */}
-      <div className="absolute inset-x-0 bottom-[calc(50%+30px)] flex justify-center gap-2 sm:bottom-[calc(50%+40px)] sm:gap-4">
+      <div className="absolute inset-x-0 bottom-[calc(50%+30px)] flex justify-center gap-2 sm:bottom-[calc(50%+48px)] sm:gap-5">
         {members.map((p, i) => {
           const isBareCrest = !p.avatarImage && (p.avatarEmoji === 'crest' || !p.avatarEmoji);
           return (
