@@ -1147,10 +1147,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               </div>
             </div>
 
-            {/* 左：正答数・獲得Pt・牧場加入を均等な高さで縦に並べる／右：重要ポイント3選を横に置く */}
+            {/* 左：正答数・獲得Pt・牧場加入を1つの枠にまとめ、均等な高さで縦に並べて罫線で区切る／右：重要ポイント3選を横に置く */}
             <div className="grid gap-3.5 p-3.5 sm:p-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-              <div className="grid grid-rows-3 gap-2.5">
-                <div className="flex flex-col justify-center rounded-none border-2 border-[#a88240] bg-[#241409] p-3.5">
+              <div className="grid grid-rows-3 divide-y-2 divide-[#a88240]/60 border-2 border-[#a88240] bg-[#241409]">
+                <div className="flex flex-col justify-center p-3.5">
                   <div className="text-xs font-bold text-amber-200/80">
                     あなたの正答数
                   </div>
@@ -1161,7 +1161,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     最大コンボ {maxCombo}
                   </div>
                 </div>
-                <div className="flex flex-col justify-center rounded-none border-2 border-[#a88240] bg-[#241409] p-3.5">
+                <div className="flex flex-col justify-center p-3.5">
                   <div className="text-xs font-bold text-amber-200/80">
                     獲得 単位Pt
                   </div>
@@ -1175,7 +1175,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     ※EXP・レベルは、オンライン対戦でステージクリアすると獲得できます
                   </p>
                 </div>
-                <div className="flex items-center gap-3 rounded-none border-2 border-[#a88240] bg-[#241409] p-3">
+                <div className="flex items-center gap-3 p-3">
                   <Image
                     src={resultAssets.chibi}
                     alt="報酬キャラ"
