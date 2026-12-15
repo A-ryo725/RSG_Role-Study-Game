@@ -360,7 +360,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [motion, setMotion] = useState<BattleMotion>('idle');
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('3d');
   const [purifiedUi, setPurifiedUi] = useState(false);
-  const [cutInText, setCutInText] = useState<string | null>(null);
   // レイド開始演出（メンバー集合 → RAID START）の再生キー。null で非表示。再生中はタイマー・回答を止める
   const [raidIntroKey, setRaidIntroKey] = useState<number | null>(0);
   const raidIntro = raidIntroKey !== null;
@@ -737,7 +736,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       if (bossDefeated) {
         advanceRef.current = null;
         setBossDefeatPending(true);
-        setCutInText('LEVEL COMPLETE!');
         playSfx('defeat', soundEnabled);
         // ボスが崩壊する瞬間に崩壊効果音を鳴らす（3D は DEFEAT_CRUMBLE_AT_MS 後）
         const crumbleTimer = setTimeout(
@@ -747,7 +745,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         timersRef.current.push(crumbleTimer);
         const t = setTimeout(
           () => {
-            setCutInText(null);
             setBossDefeatPending(false);
             revealStartRef.current = Date.now();
             setPhase('finalReveal');
@@ -1611,13 +1608,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               </button>
             </div>
           </div>
-
-          {/* カットインバナー */}
-          {cutInText && (
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 z-30 -translate-y-1/2 border-y-4 border-slate-900 bg-amber-300/95 py-4 text-center text-2xl font-black text-slate-900 shadow-arcade sm:py-6 sm:text-4xl lg:text-5xl">
-              {cutInText}
-            </div>
-          )}
 
           {/* 階層移動演出（NEXT FLOOR › B2F / BOSS） */}
           <FloorTransitionOverlay transition={floorTransition} />

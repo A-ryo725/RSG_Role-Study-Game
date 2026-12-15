@@ -1,5 +1,15 @@
 # 変更履歴
 
+## 2026-12-15 ボス撃破時の LEVEL COMPLETE! の帯を削除し、オンラインにも勝利タイトル演出を追加（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`：ボス撃破時に出していた「LEVEL COMPLETE!」のカットイン帯（`cutInText`）を表示ごと削除（他では未使用）
+- `src/components/battle/OnlineBattleRoom.tsx`：勝利時に「リザルトへ」を押すと `VictoryTitleOverlay` を全画面に重ね、1.25秒後にリザルト画面へ切り替え。演出はリザルト画面の上でフェードアウト。敗北時はこれまでどおりすぐリザルト。演出中の二重押しは無視
+
+### 確認したこと
+- `npm run build` 成功（型エラーなし）
+- `npm test`：pass 129 / fail 0
+
 ## 2026-12-15 オンライン対戦にもレイド開始演出を付け、演出を1.5秒にした（newbattle ブランチ）
 
 ### 変更したファイル
