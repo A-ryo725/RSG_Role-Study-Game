@@ -38,7 +38,7 @@ export function OnlineShopSection() {
     } finally { running.current = false; setBusy(false); }
   }
   return <section aria-label="オンラインPt交換所" className="mt-6 space-y-3 border-t-2 border-[#c5a467] pt-4">
-    <h3 className="text-lg font-black">オンラインPt交換所 · {wallet ? `${wallet.points}Pt` : '読込中'}</h3>
+    <h3 className="text-lg font-black">オンライン用Pt：{wallet ? `${wallet.points}Pt` : '読込中'}</h3>
     <p className="text-xs font-bold">オンラインレイドで獲得したPtを使えます。ここで交換した道具はオンラインバトル用です。</p>
     {(message || error) && <p role="status" className="rounded-lg bg-amber-100 p-3 text-sm">{message || error}</p>}
     {retryItem && <button className="rpg-btn-gold p-2 text-sm" disabled={busy} onClick={() => void buy(retryItem)}>「{ONLINE_ITEMS[retryItem].name}」の交換を再確認</button>}

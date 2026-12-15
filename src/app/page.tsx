@@ -1122,7 +1122,7 @@ function HomePageContent() {
               <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-3">
                 <div>
                   <h2 className="text-xl font-black text-[#2d1807]">
-                    単位Pt 交換所 ── ソロ用: {profile.unitPoints.toLocaleString()} Pt
+                    単位Pt交換所
                   </h2>
                 </div>
                 <button
@@ -1140,7 +1140,10 @@ function HomePageContent() {
                 </div>
               )}
 
-              <p className="mt-3 text-xs font-bold">ソロ用のPt・道具はこのブラウザに保存されます。</p>
+              <p className="mt-3 text-lg font-black text-[#2d1807]">
+                ソロ用Pt：{profile.unitPoints.toLocaleString()}Pt
+              </p>
+              <p className="mt-1 text-xs font-bold">ソロ用のPt・道具はこのブラウザに保存されます。</p>
               <div className="mt-4 grid gap-3 sm:grid-cols-3">
                 {helperItems.map((item) => {
                   const canAfford = profile.unitPoints >= item.cost;
