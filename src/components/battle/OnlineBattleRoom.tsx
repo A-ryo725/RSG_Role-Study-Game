@@ -536,13 +536,15 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
                     </div>
                   </>}
                   <h2 className={`text-base font-black text-[#2d1807] ${reviewList.length > 0 ? 'mt-3.5' : ''}`}>チーム成績</h2>
-                  <ul className="mt-2 grid gap-2 sm:grid-cols-2" aria-label="チーム成績">
+                  {/* 最大4人を横1列に並べ、名前・正解数・最大コンボの3行で出す */}
+                  <ul className="mt-2 grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(1, members.length)}, minmax(0, 1fr))` }} aria-label="チーム成績">
                     {members.map((member) => (
-                      <li key={member.uid} className={`rounded-xl border-2 px-3.5 py-2 text-sm font-black ${member.uid === uid ? 'border-[#d4a64a] bg-[#fbf1d8] text-[#2d1807]' : 'border-[#7c4d21] bg-[#fffaf0] text-[#2d1807]'}`}>
-                        {member.nickname}{member.uid === uid ? '（自分）' : ''}
-                        <span className="mt-0.5 block text-xs font-bold text-[#5c3a21]">
-                          正解 {battle.players[member.uid]?.correctCount ?? 0}問 · 最大コンボ {battle.players[member.uid]?.maxCombo ?? 0}
+                      <li key={member.uid} className={`min-w-0 rounded-xl border-2 px-2.5 py-2 text-[#2d1807] sm:px-3.5 ${member.uid === uid ? 'border-[#d4a64a] bg-[#fbf1d8]' : 'border-[#7c4d21] bg-[#fffaf0]'}`}>
+                        <span className="block truncate text-sm font-black" title={member.nickname}>
+                          {member.nickname}{member.uid === uid ? '（自分）' : ''}
                         </span>
+                        <span className="mt-0.5 block text-xs font-bold text-[#5c3a21]">正解数：{battle.players[member.uid]?.correctCount ?? 0}問</span>
+                        <span className="block text-xs font-bold text-[#5c3a21]">最大コンボ：{battle.players[member.uid]?.maxCombo ?? 0}</span>
                       </li>
                     ))}
                   </ul>
