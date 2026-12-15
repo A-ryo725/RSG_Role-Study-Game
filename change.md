@@ -8,6 +8,7 @@
   - ゆるキャラ：`chibi_slime.png` / `chibi_golem.png` / `chibi_ghost.png` / `chibi_dragon.png`
   - 雑魚：`mob_goblin.png` / `mob_skeleton.png` / `mob_mushroom.png` / `mob_slime_green.png` / `mob_slime_purple.png` / `mob_slime_red.png`
 - コードからの参照はまだ無い（2Dモード側で `/sprites/<名前>.png` を読む想定）
+
 ## 2026-12-15 quiz-battle-rules.md に雑魚の3Dモデルの説明を追記（newbattle ブランチ）
 
 ### 変更したファイル
