@@ -10,6 +10,7 @@
 - `npm run build` 成功（型エラーなし）
 - `npm test`：pass 115 / fail 2（失敗2件は変更前から同じ。audioSettings・extractMaterials）
 - 描画関数だけを取り出して Playwright で 1280×720 に表示（t=0.3秒・1.3秒）。字間が広い状態 → 中央にまとまり下線・光の粒が出ることを確認
+
 ## 2026-12-15 階層移動を1秒にし、ボス前は扉をやめて NEXT FLOOR › BOSS → WARNING（3秒）＋警報サイレンにした（newbattle ブランチ）
 
 ### 変更したファイル
