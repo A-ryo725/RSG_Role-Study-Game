@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -10,13 +11,14 @@ import type { LobbyMember, LobbyRoom, OnlineBattle, PublicTurn } from '@/lib/roo
 import type { BattleMotion, PlayerState } from '@/types';
 import { buildRaidRosterFromSeed } from '@/data/mockData';
 import { resolveMobForFloor } from '@/lib/battle/enemyRoster';
-import { getBossAssetUrls } from '@/lib/bossAssets';
+import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { resolveAvatarImage } from '@/lib/avatar';
 import { COMBO_BONUS_PER, computeAccuracy, computeRank } from '@/lib/battle/result';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
 import { playSfx, preloadBattleSfx } from '@/lib/sound';
 import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
-import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CRUMBLE_AT_MS } from '@/components/three/defeatTiming';
+import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS, DEFEAT_CRUMBLE_AT_MS } from '@/components/three/defeatTiming';
+import { pickMobModel } from '@/components/three/bossModels';
 import { AnimatedEarnedPoints } from './AnimatedEarnedPoints';
 import {
   BOSS_DOOR_DURATION_MS,
@@ -26,6 +28,7 @@ import {
   MOB_SLIDE_DURATION_MS,
 } from './FloorTransitionOverlay';
 import { PlayerCard } from './PlayerCard';
+import { Mob2DImage } from './Mob2DImage';
 import { DelayedHpBar } from './DelayedHpBar';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
 
@@ -56,10 +59,7 @@ export function OnlineBattleRoom({ roomId }: { roomId: string }) {
   return <OnlineBattleView key={`${roomId}:${profile.uid}`} room={room} battle={room.battle} members={members} uid={profile.uid} selfAvatarImage={resolveAvatarImage(profile.avatarImage) ?? undefined} />;
 }
 
-const WARNING_SHOW_MS = 1600;
-const WARNING_FADE_MS = 500;
-const WARNING_MARQUEE_LOOP_MS = 3300;
-const WARNING_MARQUEE_REPEAT = 6;
+const WARNING_TOTAL_MS = 2800;
 
 function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   room: LobbyRoom; battle: OnlineBattle; members: LobbyMember[]; uid: string; selfAvatarImage?: string;
@@ -70,7 +70,6 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   const [showResult, setShowResult] = useState(false);
   const [size, setSize] = useState({ width: 760, height: 440, isSm: true });
   const [bossWarningKey, setBossWarningKey] = useState<number | null>(null);
-  const [bossWarningFading, setBossWarningFading] = useState(false);
   const [floorTransition, setFloorTransition] = useState<FloorTransitionState | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const soundEnabledRef = useRef(soundEnabled);
@@ -113,15 +112,10 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
         window.setTimeout(() => {
           playSfx('bossWarning', soundEnabledRef.current);
           setBossWarningKey(room.currentTurn);
-          setBossWarningFading(false);
         }, BOSS_DOOR_WARNING_DELAY_MS),
         window.setTimeout(
-          () => setBossWarningFading(true),
-          BOSS_DOOR_WARNING_DELAY_MS + WARNING_SHOW_MS
-        ),
-        window.setTimeout(
           () => setBossWarningKey(null),
-          BOSS_DOOR_WARNING_DELAY_MS + WARNING_SHOW_MS + WARNING_FADE_MS
+          BOSS_DOOR_WARNING_DELAY_MS + WARNING_TOTAL_MS
         ),
       ];
     }
@@ -192,11 +186,22 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
     accentColor: boss.accentColor,
   });
   const assets = getBossAssetUrls(boss.style);
-  const currentMobAssets = getBossAssetUrls(currentMob.style);
-  const label = enemy.kind === 'mob' ? `B${enemy.floor}F ${currentMob.name}` : boss.name;
+  // 雑魚はソロと同じく、6体のモデルから階ごとに選ぶ（同じルームなら全員同じ敵が見える。3D・2Dとも同じ敵）
+  const mobModel = pickMobModel(room.roomId, enemy.floor);
+  // ボス撃破後、ゆるキャラが出る時刻から名前と体力バーを消す（ソロと同じ）
+  const [chibiTurn, setChibiTurn] = useState<number | null>(null);
+  useEffect(() => {
+    if (bossDefeatTurn === null) return;
+    const timer = window.setTimeout(() => setChibiTurn(bossDefeatTurn), mode === '3d' ? DEFEAT_CHIBI_AT_MS : DEFEAT_CHIBI_2D_AT_MS);
+    return () => window.clearTimeout(timer);
+  }, [bossDefeatTurn, mode]);
+  const showChibi = enemy.kind === 'boss' && bossDefeatTurn !== null && chibiTurn === bossDefeatTurn;
+  const label = showChibi ? '' : enemy.kind === 'mob' ? `B${enemy.floor}F ${mobModel.name}` : boss.name;
+  const hideEnemyHud = showChibi || (enemy.kind === 'mob' && motion === 'defeat');
+  const enemyHudClass = hideEnemyHud ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200' : 'transition-[opacity,visibility] duration-300';
   const layout = computeEnemyStageLayout({ stageWidth: size.width, stageHeight: size.height,
     hud: { sideWidth: 112, bottom: 40 }, nameEm: estimateTextEm(label), isSm: size.isSm,
-    mode, kind: enemy.kind, bossStyle: boss.style, showChibi: false });
+    mode, kind: enemy.kind, bossStyle: boss.style, showChibi });
   const back = `/raid#room=${room.roomId}&manage=1`;
 
   useEffect(() => {
@@ -266,48 +271,59 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
       <section className="space-y-3 lg:col-span-7" aria-label="オンラインバトルステージ">
         <div ref={stage} className="relative h-[52vh] min-h-[360px] overflow-hidden rounded-2xl border-2 border-[#a88240] bg-[#121423]" style={{ minHeight: Math.max(360, layout.minStageHeight) }}>
           {mode === '3d' ? <SceneFallback onFallback={() => setMode('ui')}>
-            <BattleDungeonScene stage={enemy.kind} enemyKey={`${enemy.kind}-${enemy.floor}`} bossStyle={boss.style} bossColor={boss.color} accentColor={boss.accentColor} mobColor={currentMob.color} mobAccentColor={currentMob.accentColor} motion={motion} />
+            <BattleDungeonScene stage={enemy.kind} enemyKey={`${enemy.kind}-${enemy.floor}`} bossStyle={boss.style} bossColor={boss.color} accentColor={boss.accentColor} mobColor={currentMob.color} mobAccentColor={currentMob.accentColor} mobModel={mobModel} motion={motion} />
           </SceneFallback> : <>
-            <Image src={assets.bgDungeon} alt="" fill sizes="(min-width: 1024px) 60vw, 100vw" className="object-cover opacity-60" />
-            {layout.image && <div className="absolute inset-x-0 flex justify-center" style={{ top: layout.image.top, height: layout.image.height }}>
-              <Image src={enemy.kind === 'mob' ? currentMobAssets.boss : assets.boss} alt={label} width={280} height={280} className="h-full w-auto object-contain" />
+            {/* 3D表示と同じ床と壁だけの背景（柱・小物なし） */}
+            <Image src={enemy.kind === 'mob' ? assets.bg2dMob : assets.bg2dBoss} alt="" fill sizes="(min-width: 1024px) 60vw, 100vw" className="object-cover" />
+            {layout.image && <div className={`absolute inset-x-0 flex justify-center transition-all duration-500 ${enemy.kind === 'mob' && motion === 'defeat' ? 'scale-75 opacity-0' : ''}`} style={{ top: layout.image.top, height: layout.image.height }}>
+              {enemy.kind === 'mob'
+                ? <Mob2DImage src={mobModel.image2d} alt={mobModel.name} />
+                : <Image src={showChibi ? assets.sprite2dChibi : assets.sprite2dBoss} alt={showChibi ? BOSS_THEMES[boss.style].chibiName : boss.name} width={280} height={280} className="h-full w-auto object-contain" />}
             </div>}
           </>}
           <div className="absolute inset-x-2 top-2 flex justify-between gap-2 text-xs font-black text-amber-50">
             <span className="rounded-lg bg-[#2c1a0d]/95 p-2">{enemy.kind === 'mob' ? `B${enemy.floor}F` : 'BOSS'}</span>
             <button type="button" className="rounded-lg bg-[#2c1a0d]/95 p-2" onClick={() => setMode(mode === '3d' ? 'ui' : '3d')}>{mode === '3d' ? '2D表示へ' : '3D表示へ'}</button>
           </div>
-          <p className={`pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center font-black text-amber-100 ${enemy.kind === 'mob' && motion === 'defeat' ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200' : 'transition-[opacity,visibility] duration-300'}`} style={{ top: layout.name.top, height: layout.name.height, maxWidth: layout.name.maxWidth, fontSize: layout.name.fontSize }}>{label}</p>
+          <p className={`pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-center font-black text-amber-100 ${enemyHudClass}`} style={{ top: layout.name.top, height: layout.name.height, maxWidth: layout.name.maxWidth, fontSize: layout.name.fontSize }}>{label}</p>
           <DelayedHpBar key={`${enemy.kind}-${enemy.floor}`} value={hp} max={enemy.maxHp} fillClassName="bg-gradient-to-r from-rose-600 to-orange-400"
-            className={`absolute left-1/2 -translate-x-1/2 rounded-full border-2 border-slate-950 ${enemy.kind === 'mob' && motion === 'defeat' ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200' : 'transition-[opacity,visibility] duration-300'}`} ariaLabel={`敵の体力 ${hp}/${enemy.maxHp}`}
+            className={`absolute left-1/2 -translate-x-1/2 rounded-full border-2 border-slate-950 ${enemyHudClass}`} ariaLabel={`敵の体力 ${hp}/${enemy.maxHp}`}
             style={{ top: layout.bar.top, height: layout.bar.height, width: layout.bar.width }} />
           {players.map((player, index) => <PlayerCard key={player.id} player={player} cards={layout.cards} side={index % 2 ? 'right' : 'left'} row={Math.floor(index / 2)}
             phase={revealed ? room.status === 'finished' ? 'finalReveal' : 'reveal' : 'answering'} isRevealed={revealed}
             isCorrect={turn?.result?.answers.find(row => row.uid === player.id)?.correct ?? false} isReady={turn?.readyUids?.includes(player.id) ?? false} />)}
           <FloorTransitionOverlay transition={floorTransition} />
-          {bossWarningKey !== null && (
-            <div
-              key={bossWarningKey}
-              className={`pointer-events-none absolute inset-x-0 top-1/2 z-30 -translate-y-1/2 overflow-hidden border-y-4 border-slate-900 bg-red-600/95 py-4 shadow-arcade sm:py-6 transition-opacity ease-out ${
-                bossWarningFading ? 'opacity-0' : 'opacity-100'
-              }`}
-              style={{ transitionDuration: `${WARNING_FADE_MS}ms` }}
-              role="alert"
-              aria-label="WARNING"
-            >
+          {bossWarningKey !== null &&
+            createPortal(
               <div
-                className="animate-warning-marquee flex w-max whitespace-nowrap text-3xl font-black italic tracking-wider text-black [-webkit-text-stroke:3px_#fff] [paint-order:stroke_fill] sm:text-5xl lg:text-6xl"
-                style={{ animationDuration: `${WARNING_MARQUEE_LOOP_MS}ms` }}
-                aria-hidden="true"
+                key={bossWarningKey}
+                className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
+                role="alert"
+                aria-label="WARNING BOSS APPROACHING"
               >
-                {Array.from({ length: WARNING_MARQUEE_REPEAT * 2 }, (_, i) => (
-                  <span key={i} className="px-4 sm:px-6">
-                    ！WARNING！
+                <div className="boss-warn-tint absolute inset-0 bg-[#ff725e]/10" />
+                <div className="boss-warn-band-top absolute inset-x-0 bottom-[calc(50%+52px)] sm:bottom-[calc(50%+70px)] lg:bottom-[calc(50%+86px)]">
+                  <div className="boss-warn-stripes h-8 sm:h-10" />
+                  <div className="mt-1.5 h-0.5 bg-[#ff725e]" />
+                </div>
+                <div className="boss-warn-band-bottom absolute inset-x-0 top-[calc(50%+52px)] sm:top-[calc(50%+70px)] lg:top-[calc(50%+86px)]">
+                  <div className="mb-1.5 h-0.5 bg-[#ff725e]" />
+                  <div className="boss-warn-stripes h-8 sm:h-10" />
+                </div>
+                <div
+                  className="boss-warn-text absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 sm:gap-2"
+                  aria-hidden="true"
+                >
+                  <span className="text-5xl font-black tracking-wider text-[#ff725e] [-webkit-text-stroke:3px_#0d1320] [paint-order:stroke_fill] sm:text-7xl lg:text-8xl">
+                    WARNING
                   </span>
-                ))}
-              </div>
-            </div>
-          )}
+                  <span className="font-mono text-sm font-bold tracking-[0.3em] text-white [-webkit-text-stroke:3px_#0d1320] [paint-order:stroke_fill] sm:text-lg lg:text-xl">
+                    BOSS APPROACHING
+                  </span>
+                </div>
+              </div>,
+              document.body
+            )}
         </div>
         <div className="rpg-wood-panel space-y-2 p-4 text-amber-50">
           <p className="font-bold">味方HP {battle.teamHp} / 1000</p>

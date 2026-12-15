@@ -18,6 +18,10 @@ const GARBLED_UNUSUAL_CHAR_RATIO_THRESHOLD = 0.2; // 通常の日本語・英数
 const GARBLED_ASCII_SYMBOL_RATIO_THRESHOLD = 0.45; // 日本語がほぼなくASCII記号が45%以上
 const GARBLED_ASCII_SYMBOL_MIN_CHARS = 40;
 const GARBLED_JAPANESE_GUARD_RATIO = 0.1;
+// 漢字だけが無意味に並ぶ文字化け（フォントの文字対応が壊れたPDF）の検知。
+// 日本語の文章なら、かな（助詞・送り仮名・カタカナ語）が必ずある程度含まれる
+const GARBLED_KANJI_SOUP_MIN_JAPANESE = 50;
+const GARBLED_KANJI_SOUP_KANA_RATIO_THRESHOLD = 0.05; // 日本語文字のうち、かなが5%未満
 
 export const PPTX_MIME_TYPE =
   'application/vnd.openxmlformats-officedocument.presentationml.presentation' as const;
@@ -293,6 +297,10 @@ function isJapaneseCodePoint(cp: number): boolean {
   );
 }
 
+function isKanaCodePoint(cp: number): boolean {
+  return (cp >= 0x3040 && cp <= 0x30ff) || (cp >= 0x31f0 && cp <= 0x31ff);
+}
+
 function isAsciiAlnumCodePoint(cp: number): boolean {
   return (
     (cp >= 0x30 && cp <= 0x39) ||
@@ -346,6 +354,7 @@ export function isLikelyGarbledText(text: string): boolean {
   let suspiciousCount = 0;
   let unusualCount = 0;
   let japaneseCount = 0;
+  let kanaCount = 0;
   let asciiSymbolCount = 0;
 
   for (const ch of cleaned) {
@@ -360,6 +369,7 @@ export function isLikelyGarbledText(text: string): boolean {
     }
     if (isJapaneseCodePoint(cp)) {
       japaneseCount += 1;
+      if (isKanaCodePoint(cp)) kanaCount += 1;
       continue;
     }
     if (isAsciiAlnumCodePoint(cp)) {
@@ -387,6 +397,13 @@ export function isLikelyGarbledText(text: string): boolean {
   if (
     total >= GARBLED_MIN_CHARS_FOR_RATIO &&
     unusualCount / total >= GARBLED_UNUSUAL_CHAR_RATIO_THRESHOLD
+  ) {
+    return true;
+  }
+
+  if (
+    japaneseCount >= GARBLED_KANJI_SOUP_MIN_JAPANESE &&
+    kanaCount / japaneseCount < GARBLED_KANJI_SOUP_KANA_RATIO_THRESHOLD
   ) {
     return true;
   }

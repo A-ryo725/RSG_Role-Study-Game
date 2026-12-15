@@ -112,6 +112,7 @@ interface AppContextValue {
   /** プレイヤーアイコン（背景色 id・カスタム画像）を変更する */
   updateAvatar: (emoji: string, colorId: string, imageDataUrl?: string | null) => void;
   addUnitPoints: (delta: number) => void;
+  spendUnitPoints: (cost: number) => boolean;
   helperItems: HelperItem[];
   buyHelperItem: (itemId: string) => boolean;
   consumeHelperItem: (itemId: string) => boolean;
@@ -140,6 +141,10 @@ interface AppContextValue {
     wrongQuestions: QuizQuestion[];
   }) => void;
   reviewMonsterSuccess: (monsterId: string, earnedPt?: number) => void;
+  feedMonster: (
+    monsterId: string,
+    boostLevel?: number
+  ) => { nextBox: number; reachedMax: boolean };
   soundEnabled: boolean;
   toggleSound: () => void;
 }
@@ -1003,6 +1008,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const spendUnitPoints = (cost: number): boolean => {
+    if (cost <= 0 || profile.unitPoints < cost) return false;
+    setProfile((prev) => ({
+      ...prev,
+      unitPoints: Math.max(0, prev.unitPoints - cost),
+    }));
+    return true;
+  };
+
+  const feedMonster = (
+    monsterId: string,
+    boostLevel = 1
+  ): { nextBox: number; reachedMax: boolean } => {
+    const target = monsters.find((m) => m.id === monsterId);
+    const prevBox = target?.leitnerBox ?? 1;
+    const nextBox = Math.min(5, prevBox + Math.max(1, boostLevel));
+    const reachedMax = prevBox < 5 && nextBox >= 5;
+
+    setMonsters((prev) =>
+      prev.map((m) =>
+        m.id === monsterId
+          ? {
+              ...m,
+              state: 'happy',
+              daysNeglected: 0,
+              leitnerBox: Math.min(5, m.leitnerBox + Math.max(1, boostLevel)),
+            }
+          : m
+      )
+    );
+
+    return { nextBox, reachedMax };
+  };
+
   const toggleSound = () => setSoundEnabled((prev) => !prev);
 
   return (
@@ -1032,6 +1071,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updateNickname,
         updateAvatar,
         addUnitPoints,
+        spendUnitPoints,
         helperItems,
         buyHelperItem,
         consumeHelperItem,
@@ -1045,6 +1085,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         deleteMonster,
         recordBattleOutcome,
         reviewMonsterSuccess,
+        feedMonster,
         soundEnabled,
         toggleSound,
       }}

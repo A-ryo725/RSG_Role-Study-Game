@@ -140,6 +140,22 @@ test('isLikelyGarbledText：置換文字・私用領域・CID表記・文字種�
   );
 });
 
+test('isLikelyGarbledText：かなを含まない無意味な漢字の羅列（フォントの文字対応破損）を文字化けと判定する', () => {
+  // 実際に ex5.pdf から抽出された文字化けテキスト（漢字としては有効だが意味をなさない）
+  const garbled =
+    '[p.1] 冠準凨傔凂亘凱冬决况凂凜 / 曺攑吋緌遙甸奎殛 / 坩戻喻厶半傢鞸婰偿奋嗹偩娓夜偩妁籗偩噔毘傣 / 嫌哳嚚瑮哳殁衉哳悟 卯嫺棨 卯曽卯犖\n' +
+    '[p.2] 凓凩冷况媉嘿具鞠哊傢免冖免冖关凓凩冷况吒娻埴傣半匹弆 半匹弆 / 化 匸化化 匵化 / 凓凩冷况典冞涸凬况哭吒兕婧峪羫屰免哠具兰侲吆';
+  assert.equal(isLikelyGarbledText(garbled), true);
+});
+
+test('isLikelyGarbledText：漢字の多い見出し中心のスライドでも、かなが含まれていれば文字化けと判定しない', () => {
+  const text =
+    '[p.1] 情報処理概論 第5回 / 動的計画法と貪欲法 / 計算量解析\n' +
+    '[p.2] 最短経路問題 / ダイクストラ法の計算量は O(E log V) である / 優先度付き待ち行列を用いる\n' +
+    '[p.3] 部分和問題 / 表を埋めることで重複計算を避ける / 演習問題を解いてみよう';
+  assert.equal(isLikelyGarbledText(text), false);
+});
+
 test('PPTXで文字化けが検出されたときは needsVision=false・garbledDetected=true を返す', async () => {
   const garbledBody = 'Ã©Â£Ã¤Â¸Â­Ã¦Â–Â‡Ã¥Â­Â—Ã¥ÂŒÂ–Ã£ÂÂ‘Ã£ÂƒÂ†Ã£Â‚Â¹Ã£ÂƒÂˆ'.repeat(4);
   const zip = zipSync({

@@ -210,7 +210,7 @@ export default function RaidCreatePage() {
       Date.now() - lastCreatedRoom.createdAtMs < ROOM_LIFETIME_MS - 60_000
   );
   const isBusy = isExtracting || isSummarizing || isGenerating;
-  // グループ作成・1人で出撃を押したあと（作成中・作成後）は、難易度・制限時間を変えられない
+  // グループ作成・1人で出撃を押したあと（作成中・作成後）は、資料・難易度・詳細設定を変えられない
   const settingsLocked = isGenerating || !!activeRoom;
   const lockedClass = settingsLocked ? 'cursor-not-allowed opacity-60' : '';
   const lockedTitle = settingsLocked ? '作成中・作成後は変更できません' : undefined;
@@ -328,6 +328,7 @@ export default function RaidCreatePage() {
   };
 
   const handleRemoveMaterial = (id: string) => {
+    if (settingsLocked) return;
     const nextList = attachedMaterials.filter((m) => m.id !== id);
     setAttachedMaterials(nextList);
     if (!summarizedInfo) {
@@ -342,6 +343,7 @@ export default function RaidCreatePage() {
 
   const handleClearAllMaterials = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (settingsLocked) return;
     setAttachedMaterials([]);
     setMaterialText('');
     setDetectedLectureTitle('');
@@ -738,8 +740,10 @@ export default function RaidCreatePage() {
                       {attachedMaterials.length > 0 && (
                         <button
                           type="button"
+                          disabled={settingsLocked}
+                          title={lockedTitle}
                           onClick={handleClearAllMaterials}
-                          className="text-[11px] font-black text-rose-700 underline hover:text-rose-900"
+                          className={`text-[11px] font-black text-rose-700 underline hover:text-rose-900 ${lockedClass}`}
                         >
                           すべてクリア
                         </button>
@@ -748,16 +752,19 @@ export default function RaidCreatePage() {
                     <div
                       onDragOver={(e) => {
                         e.preventDefault();
-                        setDragging(true);
+                        if (!settingsLocked) setDragging(true);
                       }}
                       onDragLeave={() => setDragging(false)}
                       onDrop={(e) => {
                         e.preventDefault();
                         setDragging(false);
+                        if (settingsLocked) return;
                         void handleFilesSelected(e.dataTransfer.files);
                       }}
-                      onClick={() => !isBusy && fileInputRef.current?.click()}
-                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border-2 border-dashed px-3.5 py-2 transition-colors ${
+                      onClick={() => !isBusy && !settingsLocked && fileInputRef.current?.click()}
+                      aria-disabled={settingsLocked}
+                      title={lockedTitle}
+                      className={`flex items-center ${settingsLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} justify-between gap-3 rounded-xl border-2 border-dashed px-3.5 py-2 transition-colors ${
                         dragging
                           ? 'border-rose-600 bg-rose-50'
                           : attachedMaterials.length > 0 || materialText.trim()
@@ -795,11 +802,13 @@ export default function RaidCreatePage() {
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#7c5c2d] bg-[#fff6df] px-3 py-1.5">
                         <button
                           type="button"
+                          disabled={settingsLocked}
+                          title={lockedTitle}
                           onClick={() => {
                             playSfx('click', soundEnabled);
                             setMaterialsModalOpen(true);
                           }}
-                          className="flex min-w-0 flex-1 items-center gap-2 text-left transition-opacity hover:opacity-80"
+                          className={`flex min-w-0 flex-1 items-center gap-2 text-left transition-opacity hover:opacity-80 ${lockedClass}`}
                         >
                           <FileText className="h-4 w-4 shrink-0 text-emerald-700" />
                           <span className="truncate text-xs font-black text-[#2d1807]">
@@ -875,11 +884,13 @@ export default function RaidCreatePage() {
                     <button
                       type="button"
                       aria-expanded={showAdvancedSettings}
+                      disabled={settingsLocked}
+                      title={lockedTitle}
                       onClick={() => {
                         setShowAdvancedSettings((prev) => !prev);
                         playSfx('click', soundEnabled);
                       }}
-                      className="flex w-full items-center justify-between gap-2 text-[11px] font-black text-[#3a210d]"
+                      className={`flex w-full items-center justify-between gap-2 text-[11px] font-black text-[#3a210d] ${lockedClass}`}
                     >
                       <span>
                         3. 詳細設定（現在：{format === '4choice' ? '4択' : '〇×'} ／ {timeLimitSec}秒）
@@ -916,11 +927,13 @@ export default function RaidCreatePage() {
                                 key={item.id}
                                 type="button"
                                 aria-pressed={format === item.id}
+                                disabled={settingsLocked}
+                                title={lockedTitle}
                                 onClick={() => {
                                   setFormat(item.id);
                                   playSfx('click', soundEnabled);
                                 }}
-                                className={`rounded-xl border-2 py-1.5 text-xs font-black ${
+                                className={`rounded-xl border-2 py-1.5 text-xs font-black ${lockedClass} ${
                                   format === item.id
                                     ? 'border-[#3a210d] bg-sky-300 text-[#1e293b] shadow-[0_2px_0_#3a210d]'
                                     : 'border-[#8f6a3b] bg-[#fffaf0] text-[#4a2c14]'

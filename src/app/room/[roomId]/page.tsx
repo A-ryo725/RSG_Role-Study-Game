@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -81,6 +82,7 @@ import {
   DEFEAT_CRUMBLE_AT_MS,
 } from '@/components/three/defeatTiming';
 import { pickMobModel } from '@/components/three/bossModels';
+import { Mob2DImage } from '@/components/battle/Mob2DImage';
 import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
 import { resolveAvatar, resolveAvatarImage } from '@/lib/avatar';
 
@@ -120,12 +122,8 @@ const NPC_READY_STEP_MS = 600;
 const NPC_READY_JITTER_MS = 1200;
 // ダメージ表示を消すまでの時間
 const DAMAGE_POPUP_MS = 1700;
-// ボス出現の WARNING 帯：はっきり見せる時間と、そのあとフェードで消える時間
-const WARNING_SHOW_MS = 1600;
-const WARNING_FADE_MS = 500;
-// ボス出現の WARNING 帯：文字が右から左へ1周流れる時間（長いほどゆっくり）と、1周分に並べる文字の数
-const WARNING_MARQUEE_LOOP_MS = 3300;
-const WARNING_MARQUEE_REPEAT = 6;
+// ボス出現の WARNING 演出の長さ（globals.css の .boss-warn-* の animation-duration と合わせる）
+const WARNING_TOTAL_MS = 2800;
 // ボス撃破から最後の問題の解説を出すまでの時間
 // 3D表示はボクセル崩壊→ゆるキャラ登場の演出（約3.5秒）を見せるため長めに待つ
 const DEFEAT_TO_RESULT_MS = 1900;
@@ -358,9 +356,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('3d');
   const [purifiedUi, setPurifiedUi] = useState(false);
   const [cutInText, setCutInText] = useState<string | null>('レイドバトル開始！');
-  // ボス出現時の赤い WARNING 帯（値は再生のたびに変わるキー。null で非表示）
+  // ボス出現時の WARNING 演出（値は再生のたびに変わるキー。null で非表示）
   const [bossWarningKey, setBossWarningKey] = useState<number | null>(null);
-  const [bossWarningFading, setBossWarningFading] = useState(false);
   // 階層移動演出（雑魚→雑魚はスライド、雑魚→ボスはボス扉）
   const [floorTransition, setFloorTransition] = useState<FloorTransitionState | null>(null);
   // 攻撃が当たった（白い斬撃）・味方の被ダメージ（中央に赤い -N）・回復（緑の +N）
@@ -779,7 +776,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         if (mobDefeated) {
           setEnemy(nextEnemy);
           if (nextEnemy.kind === 'boss') {
-            // ボス階は両開きボス扉のあとに WARNING バナー＋警告音を出す
+            // ボス階は両開きボス扉のあとに WARNING 演出＋警告音を出す
             playSfx('bossDoor', soundEnabled);
             setFloorTransition({
               key: nextTurn,
@@ -791,15 +788,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
               setTimeout(() => {
                 playSfx('bossWarning', soundEnabled);
                 setBossWarningKey(nextTurn);
-                setBossWarningFading(false);
               }, BOSS_DOOR_WARNING_DELAY_MS),
               setTimeout(
-                () => setBossWarningFading(true),
-                BOSS_DOOR_WARNING_DELAY_MS + WARNING_SHOW_MS
-              ),
-              setTimeout(
                 () => setBossWarningKey(null),
-                BOSS_DOOR_WARNING_DELAY_MS + WARNING_SHOW_MS + WARNING_FADE_MS
+                BOSS_DOOR_WARNING_DELAY_MS + WARNING_TOTAL_MS
               )
             );
           } else {
@@ -1241,8 +1233,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     color: room.boss.color,
     accentColor: room.boss.accentColor,
   });
-  const currentMobAssets = getBossAssetUrls(currentMob.style);
-  const currentMobTheme = BOSS_THEMES[currentMob.style];
   // ゆるキャラはボス撃破のときだけ（雑魚撃破では出さない）
   const showChibi = motion === 'defeat' && purifiedUi && enemy.kind === 'boss';
   const mobFading = motion === 'defeat' && enemy.kind === 'mob';
@@ -1251,16 +1241,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const enemyHudHideClass = hideEnemyHud
     ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200'
     : 'transition-[opacity,visibility] duration-300';
-  // 雑魚は階ごとに出る 3D モデルの名前を出す（2D 表示は雑魚もボスの絵なので名前を出さない）
+  // 雑魚は階ごとに出るモデルの名前を出す（3D・2Dとも同じ敵。2Dはモデルと同じ見た目の絵を出す）
   const mobModel = pickMobModel(room.roomId, enemy.floor);
   // ボス撃破後のゆるキャラには名前を出さない
-  const enemyLabel = showChibi
-    ? ''
-    : enemy.kind === 'mob'
-    ? renderMode === '3d'
-      ? mobModel.name
-      : ''
-    : room.boss.name;
+  const enemyLabel = showChibi ? '' : enemy.kind === 'mob' ? mobModel.name : room.boss.name;
   // 敵の名前（すぐ上）・体力バー（すぐ下）・斬撃（中心）・2Dの画像の位置。ステージの高さを測れてから出す
   const stageLayout = stageSize
     ? computeEnemyStageLayout({
@@ -1444,8 +1428,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             />
           ) : (
             <>
+              {/* 3D表示と同じ床と壁だけの背景（柱・小物なし） */}
               <Image
-                src={assets.bgDungeon}
+                src={enemy.kind === 'mob' ? assets.bg2dMob : assets.bg2dBoss}
                 alt=""
                 fill
                 priority
@@ -1453,7 +1438,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 quality={78}
                 className="pointer-events-none select-none object-cover"
               />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/45 via-transparent to-slate-950/70" />
 
               {/* 中央モンスター表示（名前とバーの間に入る大きさ・位置は stageLayout で決める） */}
               {stageLayout?.image && (
@@ -1474,28 +1458,19 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                         : 'animate-float-slow'
                     }`}
                   >
-                    <Image
-                      src={
-                        showChibi
-                          ? assets.chibi
-                          : enemy.kind === 'mob'
-                          ? currentMobAssets.boss
-                          : assets.boss
-                      }
-                      alt={
-                        showChibi
-                          ? theme.chibiName
-                          : enemy.kind === 'mob'
-                          ? currentMob.name
-                          : room.boss.name
-                      }
-                      width={240}
-                      height={240}
-                      priority
-                      className={`h-full w-auto object-contain ${
-                        enemy.kind === 'mob' ? currentMobTheme.glowShadow : theme.glowShadow
-                      }`}
-                    />
+                    {/* 雑魚・ボス・ゆるキャラとも3D表示と同じ見た目の絵（public/sprites）。雑魚は pickMobModel で選ぶ */}
+                    {enemy.kind === 'mob' && !showChibi ? (
+                      <Mob2DImage src={mobModel.image2d} alt={mobModel.name} />
+                    ) : (
+                      <Image
+                        src={showChibi ? assets.sprite2dChibi : assets.sprite2dBoss}
+                        alt={showChibi ? theme.chibiName : room.boss.name}
+                        width={240}
+                        height={240}
+                        priority
+                        className={`h-full w-auto object-contain ${theme.glowShadow}`}
+                      />
+                    )}
                   </div>
                 </div>
               )}
@@ -1611,29 +1586,44 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           {/* 階層移動演出（雑魚→雑魚スライド / 雑魚→ボス扉） */}
           <FloorTransitionOverlay transition={floorTransition} />
 
-          {/* ボス出現：赤い帯の上を「！WARNING！」の太文字が右から左へ流れる */}
-          {bossWarningKey !== null && (
+          {/* ボス出現：上下のしま模様の帯が反対方向から入って画面全体を囲み、中央に WARNING を出す。
+              バトル枠の外まで出すため body 直下に描く（端末を縦にしたときの案内 z-[60] よりは下） */}
+          {bossWarningKey !== null &&
+            createPortal(
             <div
               key={bossWarningKey}
-              className={`pointer-events-none absolute inset-x-0 top-1/2 z-30 -translate-y-1/2 overflow-hidden border-y-4 border-slate-900 bg-red-600/95 py-4 shadow-arcade sm:py-6 transition-opacity ease-out ${
-                bossWarningFading ? 'opacity-0' : 'opacity-100'
-              }`}
-              style={{ transitionDuration: `${WARNING_FADE_MS}ms` }}
+              className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
               role="alert"
-              aria-label="WARNING"
+              aria-label="WARNING BOSS APPROACHING"
             >
+              {/* 画面全体をうすく赤くする */}
+              <div className="boss-warn-tint absolute inset-0 bg-[#ff725e]/10" />
+              {/* 上下の帯は画面の中心から測って置き、中央の文字との間を約16〜20pxにする
+                  （文字のかたまりの高さの半分：36／54／66px ＋ すき間） */}
+              {/* 上の帯（左から入って右へ抜ける） */}
+              <div className="boss-warn-band-top absolute inset-x-0 bottom-[calc(50%+52px)] sm:bottom-[calc(50%+70px)] lg:bottom-[calc(50%+86px)]">
+                <div className="boss-warn-stripes h-8 sm:h-10" />
+                <div className="mt-1.5 h-0.5 bg-[#ff725e]" />
+              </div>
+              {/* 下の帯（右から入って左へ抜ける） */}
+              <div className="boss-warn-band-bottom absolute inset-x-0 top-[calc(50%+52px)] sm:top-[calc(50%+70px)] lg:top-[calc(50%+86px)]">
+                <div className="mb-1.5 h-0.5 bg-[#ff725e]" />
+                <div className="boss-warn-stripes h-8 sm:h-10" />
+              </div>
+              {/* 中央の文字（中心から左右へ開く） */}
               <div
-                className="animate-warning-marquee flex w-max whitespace-nowrap text-3xl font-black italic tracking-wider text-black [-webkit-text-stroke:3px_#fff] [paint-order:stroke_fill] sm:text-5xl lg:text-6xl"
-                style={{ animationDuration: `${WARNING_MARQUEE_LOOP_MS}ms` }}
+                className="boss-warn-text absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 sm:gap-2"
                 aria-hidden="true"
               >
-                {Array.from({ length: WARNING_MARQUEE_REPEAT * 2 }, (_, i) => (
-                  <span key={i} className="px-4 sm:px-6">
-                    ！WARNING！
-                  </span>
-                ))}
+                <span className="text-5xl font-black tracking-wider text-[#ff725e] [-webkit-text-stroke:3px_#0d1320] [paint-order:stroke_fill] sm:text-7xl lg:text-8xl">
+                  WARNING
+                </span>
+                <span className="font-mono text-sm font-bold tracking-[0.3em] text-white [-webkit-text-stroke:3px_#0d1320] [paint-order:stroke_fill] sm:text-lg lg:text-xl">
+                  BOSS APPROACHING
+                </span>
               </div>
-            </div>
+            </div>,
+            document.body
           )}
 
           {/* チームが受けたダメージ（背景なし・赤文字の数値だけ） */}

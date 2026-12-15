@@ -249,15 +249,17 @@ test('3D: horizontal extent grows with the stage height (vertical FOV is fixed)'
 test('2D: the visible picture fits between the cards', () => {
   // 画像の絵の横幅（enemyStageLayout.ts の IMAGE_PADDING と同じ値）
   const widthRatio: Record<string, { boss: number; chibi: number }> = {
-    dragon: { boss: 0.9, chibi: 0.55 },
-    golem: { boss: 0.81, chibi: 0.59 },
-    slime: { boss: 0.875, chibi: 0.67 },
-    ghost: { boss: 0.79, chibi: 0.59 },
+    dragon: { boss: 0.951, chibi: 0.549 },
+    golem: { boss: 0.789, chibi: 0.591 },
+    slime: { boss: 0.823, chibi: 0.629 },
+    ghost: { boss: 0.83, chibi: 0.588 },
   };
   for (const { c, l } of tallEnough()) {
     if (c.mode !== 'ui' || !l.image) continue;
     const scale = c.showChibi ? 1.1 : 1;
-    const visibleW = l.image.height * widthRatio[c.bossStyle][c.showChibi ? 'chibi' : 'boss'] * scale;
+    // 雑魚は雑魚の画像の横幅（enemyStageLayout.ts の MOB_IMAGE_PADDING と同じ値）
+    const ratio = c.kind === 'mob' && !c.showChibi ? 0.668 : widthRatio[c.bossStyle][c.showChibi ? 'chibi' : 'boss'];
+    const visibleW = l.image.height * ratio * scale;
     const inner = l.cards.inset + l.cards.width;
     assert.ok(visibleW <= c.stageWidth - 2 * inner + 1e-6, JSON.stringify(c));
   }

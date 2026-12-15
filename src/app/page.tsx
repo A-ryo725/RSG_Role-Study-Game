@@ -6,9 +6,13 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
+  BookOpen,
   CalendarDays,
   Check,
+  Clock,
+  Crown,
   Flame,
+  Hourglass,
   Plus,
   RotateCcw,
   Save,
@@ -45,6 +49,16 @@ import {
   preloadRanchAssets,
   preloadRanchSceneModule,
 } from '@/components/three/ranchPreload';
+import {
+  EMPTY_FOOD_INVENTORY,
+  RANCH_FOODS,
+  RANCH_FOOD_STORAGE_KEY,
+  RANCH_FOOD_UPDATED_EVENT,
+  RanchFoodDef,
+  RanchFoodInventory,
+  addRanchFood,
+  loadRanchFoodInventory,
+} from '@/lib/ranchFood';
 import { RanchMonster } from '@/types';
 
 interface ExamSchedule {
@@ -99,6 +113,41 @@ function createDefaultExams(today: Date): ExamSchedule[] {
   ];
 }
 
+function normalizeSubjectCore(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/(期末試験|中間試験|確認テスト|小テスト|実技試験|試験|テスト)/g, '')
+    .replace(/[\s　:：・\-―_()（）【】]/g, '')
+    .trim();
+}
+
+function findMatchingUpcomingExam(
+  monster: RanchMonster,
+  exams: ExamSchedule[],
+  today: Date
+): { exam: ExamSchedule; daysLeft: number } | null {
+  const lectureNorm = normalizeSubjectCore(monster.lectureTitle || '');
+  const nameNorm = normalizeSubjectCore(monster.name || '');
+
+  const matched = exams
+    .map((exam) => ({ exam, daysLeft: getDaysUntil(exam.date, today) }))
+    .filter(({ exam, daysLeft }) => {
+      if (daysLeft < 0) return false;
+      const examNorm = normalizeSubjectCore(exam.subject);
+      if (!examNorm) return false;
+      const hitLecture =
+        lectureNorm.length > 0 &&
+        (lectureNorm.includes(examNorm) || examNorm.includes(lectureNorm));
+      const hitName =
+        nameNorm.length >= 2 &&
+        (nameNorm.includes(examNorm) || examNorm.includes(nameNorm));
+      return hitLecture || hitName;
+    })
+    .sort((a, b) => a.daysLeft - b.daysLeft);
+
+  return matched[0] ?? null;
+}
+
 function calcRetention(monster: RanchMonster): {
   percent: number;
   stars: string;
@@ -144,6 +193,7 @@ function HomePageContent() {
     logout,
     helperItems,
     buyHelperItem,
+    spendUnitPoints,
     monsters,
     soundEnabled,
     toggleSound,
@@ -158,6 +208,23 @@ function HomePageContent() {
     () => (modalParam === 'shop' ? 'shop' : null)
   );
   const [purchaseToast, setPurchaseToast] = useState<string | null>(null);
+  const [foodInventory, setFoodInventory] = useState<RanchFoodInventory>(() => ({
+    ...EMPTY_FOOD_INVENTORY,
+  }));
+
+  useEffect(() => {
+    const syncFood = () => setFoodInventory(loadRanchFoodInventory());
+    syncFood();
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === RANCH_FOOD_STORAGE_KEY) syncFood();
+    };
+    window.addEventListener(RANCH_FOOD_UPDATED_EVENT, syncFood);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(RANCH_FOOD_UPDATED_EVENT, syncFood);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   // 試験日程（profile.uid ごとに localStorage 永続化）
   const [exams, setExams] = useState<ExamSchedule[]>(() => createDefaultExams(today));
@@ -325,6 +392,21 @@ function HomePageContent() {
     }
   };
 
+  const handleBuyFood = (food: RanchFoodDef) => {
+    const ok = spendUnitPoints(food.cost);
+    if (ok) {
+      const next = addRanchFood(food.id, 1);
+      setFoodInventory(next);
+      playSfx('heal', soundEnabled);
+      setPurchaseToast(
+        `${food.emoji}「${food.name}」を購入しました！（所持 ${next[food.id]}個）牧場であげてみよう！`
+      );
+    } else {
+      playSfx('wrong', soundEnabled);
+      setPurchaseToast('単位Ptが足りません！レイドや復習で稼ごう！');
+    }
+  };
+
   const handleAddExam = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newExamSubject.trim().slice(0, 32);
@@ -444,8 +526,8 @@ function HomePageContent() {
             </button>
           </div>
 
-          {/* 垂れ幕風戦績ステータス */}
-          <div className="flex flex-wrap gap-2">
+          {/* 垂れ幕風戦績ステータス ＋ 所持単位Pt */}
+          <div className="flex flex-wrap items-center gap-2">
             <div className="rpg-ribbon-crimson rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-amber-50">
               <Flame className="mr-1 inline h-3.5 w-3.5 text-amber-300" />
               連続防衛 <span className="text-xs text-amber-300">{profile.streakDays}</span> 日
@@ -454,6 +536,19 @@ function HomePageContent() {
               <Trophy className="mr-1 inline h-3.5 w-3.5 text-amber-300" />
               討伐ボス <span className="text-xs text-amber-300">{profile.totalVictories}</span> 体
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                playSfx('click', soundEnabled);
+                setActiveModal('shop');
+              }}
+              title="単位Pt 交換所を開く"
+              className="rpg-btn-gold inline-flex items-center gap-1 rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-[#2d1807]"
+            >
+              <span aria-hidden="true">💰</span>
+              <span>{profile.unitPoints.toLocaleString()}</span>
+              <span className="text-[10px]">単位Pt</span>
+            </button>
           </div>
         </div>
 
@@ -461,22 +556,34 @@ function HomePageContent() {
         <div className="flex flex-col items-end gap-2">
           {hasAlert ? (
             <Link
-              href={`/ranch?monster=${(rampageMonsters[0] || goneMonsters[0]).id}`}
+              href={`/ranch?monster=${(goneMonsters[0] || rampageMonsters[0]).id}`}
               onPointerEnter={handlePreloadRanch}
               onFocus={handlePreloadRanch}
               onTouchStart={handlePreloadRanch}
               onClick={() => playSfx('click', soundEnabled)}
-              className="rpg-ribbon-crimson flex max-w-md items-center gap-3 rounded-xl px-4 py-2 text-white transition-transform hover:-translate-y-0.5"
+              className="rpg-emergency-bar flex max-w-md items-center gap-3 px-4 py-2 text-white"
             >
-              <AlertTriangle className="h-5 w-5 shrink-0 animate-pulse text-amber-300" />
+              <AlertTriangle className="h-5 w-5 shrink-0 animate-pulse text-amber-200 drop-shadow" />
               <div className="text-left">
-                <div className="text-[11px] font-black text-amber-300">
-                  緊急クエスト：牧場モンスター異変！
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black text-amber-200">
+                  <span>🚨 緊急クエスト：牧場で異変発生！</span>
+                  {rampageMonsters.length > 0 && (
+                    <span className="rounded bg-amber-300 px-1.5 py-0 text-[10px] text-[#3b0807]">
+                      🔥 暴走 {rampageMonsters.length}体
+                    </span>
+                  )}
+                  {goneMonsters.length > 0 && (
+                    <span className="rounded bg-white px-1.5 py-0 text-[10px] text-rose-800">
+                      ✉️ 脱走 {goneMonsters.length}体
+                    </span>
+                  )}
                 </div>
-                <div className="text-xs font-black">
-                  {rampageMonsters.length > 0 && `暴走 ${rampageMonsters.length}体 `}
-                  {goneMonsters.length > 0 && `脱走 ${goneMonsters.length}体 `}
-                  ── 3問復習で鎮静化しよう →
+                <div className="mt-0.5 text-xs font-black text-[#fff9ec]">
+                  {goneMonsters.length > 0 && rampageMonsters.length > 0
+                    ? `『${goneMonsters[0].name}』脱走＆『${rampageMonsters[0].name}』暴走中 ── 牧場へ急行しよう →`
+                    : goneMonsters.length > 0
+                    ? `『${goneMonsters[0].name}』が脱走！置き手紙から奪還バトルへ →`
+                    : `『${rampageMonsters[0].name}』が怒って暴走中！3問復習で鎮静化しよう →`}
                 </div>
               </div>
             </Link>
@@ -485,99 +592,146 @@ function HomePageContent() {
       </div>
 
       {/* ========================================= */}
-      {/* 中央エリア：ギルド学習作戦ボード（試験カウントダウン＆学習カレンダー） */}
+      {/* 中央エリア：ギルド学習作戦ボード（イラストUI素材統合） */}
       {/* ========================================= */}
-      <div className="relative z-10 mx-auto my-auto flex w-full max-w-5xl flex-col items-center justify-center px-4 py-2">
-        <div className="guild-board-frame relative w-full p-3.5 pt-6 sm:p-[18px] sm:pt-7">
-          {/* 上部中央リボン見出し */}
-          <div className="absolute -top-4 left-1/2 z-20 w-max max-w-[94%] -translate-x-1/2">
-            <div className="rpg-ribbon-crimson rounded-full px-3.5 py-1 text-center text-[11px] font-black tracking-wide text-amber-100 sm:px-5 sm:text-sm">
+      <div className="relative z-10 mx-auto my-auto flex w-full max-w-[1040px] flex-col items-center justify-center overflow-visible px-3 pb-1 pt-7">
+        <div className="relative w-full overflow-visible drop-shadow-[0_12px_20px_rgba(12,18,32,0.58)] md:aspect-[996/415]">
+          {/* PC背景：木枠＋赤いリボン＋左右パネル一体イラスト */}
+          <Image
+            src="/images/ui/guild-board-bg.png"
+            alt=""
+            fill
+            priority
+            sizes="(max-width: 1040px) 100vw, 1040px"
+            className="pointer-events-none hidden select-none object-fill md:block"
+            draggable={false}
+          />
+
+          {/* 最上部中央：開いた本エンブレム（book-crest.png） */}
+          <div className="pointer-events-none absolute -top-9 left-1/2 z-30 hidden -translate-x-1/2 md:block">
+            <Image
+              src="/images/ui/book-crest.png"
+              alt=""
+              width={80}
+              height={68}
+              className="h-16 w-20 object-contain drop-shadow-[0_3px_5px_rgba(20,10,4,0.75)]"
+              draggable={false}
+            />
+          </div>
+
+          {/* 最上部赤いリボン中央タイトル（PC：イラストのリボン帯にピタリ配置） */}
+          <div className="pointer-events-none absolute inset-x-[23%] top-[3.2%] z-20 hidden h-[11.5%] items-center justify-center md:flex">
+            <h2 className="truncate text-center text-xs font-black tracking-wide text-[#fff8df] [text-shadow:0_2px_0_#4a0b0b,0_0_8px_rgba(0,0,0,0.6)] lg:text-sm">
+              ギルド学習作戦ボード ── 試験カウントダウン＆学習カレンダー
+            </h2>
+          </div>
+
+          {/* モバイル用ヘッダーリボン */}
+          <div className="mb-2 flex flex-col items-center md:hidden">
+            <Image
+              src="/images/ui/book-crest.png"
+              alt=""
+              width={44}
+              height={44}
+              className="-mb-2 z-10 h-10 w-10 object-contain drop-shadow"
+            />
+            <div className="guild-ribbon-banner px-4 py-1 text-center text-xs font-black text-[#fff8df]">
               ギルド学習作戦ボード ── 試験カウントダウン＆学習カレンダー
             </div>
           </div>
 
-          {/* 羊皮紙パネル：左右2カラム構成 */}
-          <div className="rpg-parchment grid grid-cols-1 gap-3 p-3.5 md:grid-cols-12 sm:p-4">
-            {/* 左カラム（md:col-span-5）：直近の期末試験カウントダウン＆日程登録 */}
-            <div className="flex flex-col justify-between gap-2.5 md:col-span-5 md:border-r-2 md:border-[#c5a467] md:pr-3.5">
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#8f1d1d]">
-                    直近の試験カウントダウン
-                  </span>
-                  <span className="rounded-md border border-[#7c4d21] bg-amber-100 px-2 py-0.5 text-[10px] font-black text-[#5c3a21]">
-                    登録 {exams.length} 件
-                  </span>
-                </div>
+          {/* ボード内部レイアウト（PC時はイラストの各パネル枠にぴったり重ねる） */}
+          <div className="guild-quest-board relative z-10 grid grid-cols-1 gap-3 p-3.5 md:h-full md:grid-cols-12 md:gap-0 md:border-0 md:bg-none md:p-0 md:shadow-none">
+            {/* ========================================================= */}
+            {/* 左パネル（約 4.8%〜41.8%）：直近の試験カウントダウン       */}
+            {/* ========================================================= */}
+            <div className="guild-dark-inset flex flex-col justify-between gap-2 p-3 md:absolute md:bottom-[9.5%] md:left-[5.2%] md:top-[19.5%] md:w-[36.2%] md:gap-1.5 md:border-0 md:bg-none md:p-2 md:shadow-none">
+              {/* 上部見出し：直近の試験カウントダウン ＋ 登録件数 */}
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="text-[11px] font-black tracking-wide text-amber-100 drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
+                  直近の試験カウントダウン
+                </span>
+                <span className="rounded border border-[#d7a84c] bg-[#fbf0d6] px-2 py-0.5 text-[10px] font-black text-[#4a2c14] shadow-[0_1px_0_#1e0f05]">
+                  登録 {exams.length} 件
+                </span>
+              </div>
 
-                {/* 最直近のメイン試験カード */}
+              {/* 中段：メイン試験カード（PC時はイラストの左羊皮紙枠にフィット） */}
+              <div className="rpg-hud-parchment flex flex-1 flex-col items-center justify-center px-3 py-2 text-center md:border-0 md:bg-none md:px-3 md:py-1.5 md:shadow-none">
                 {primaryExam ? (
                   (() => {
                     const daysLeft = getDaysUntil(primaryExam.date, today);
-                    const isUrgent = daysLeft >= 0 && daysLeft <= 7;
                     return (
-                      <div
-                        className={`rounded-xl border-2 p-3 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] ${
-                          isUrgent
-                            ? 'border-rose-700 bg-gradient-to-b from-rose-50 to-amber-50'
-                            : 'border-[#7c4d21] bg-[#fffaf0]'
-                        }`}
-                      >
-                        <div className="truncate text-xs font-black text-[#4a2c14]">
-                          {primaryExam.subject} まで
-                        </div>
-                        <div className="mt-1 flex items-baseline justify-center gap-1">
-                          {daysLeft > 0 ? (
-                            <>
-                              <span className="text-xs font-black text-[#694322]">あと</span>
-                              <span
-                                className={`text-3xl font-black tracking-tight sm:text-4xl ${
-                                  isUrgent ? 'text-rose-700' : 'text-[#8f1d1d]'
-                                }`}
-                              >
-                                {daysLeft}
+                      <div className="-mt-3 flex items-center justify-center gap-3.5">
+                        <Image
+                          src="/images/ui/hourglass.png"
+                          alt="砂時計"
+                          width={96}
+                          height={112}
+                          className="animate-float-slow -mt-2 h-24 w-20 shrink-0 object-contain drop-shadow-[0_3px_5px_rgba(74,44,20,0.45)] lg:h-28 lg:w-24"
+                        />
+                        <div className="min-w-0 text-center">
+                          <div className="truncate text-xs font-black text-[#3a200b] lg:text-[15px]">
+                            {primaryExam.subject} まで
+                          </div>
+                          <div className="mt-0.5 flex items-baseline justify-center gap-1">
+                            {daysLeft > 0 ? (
+                              <>
+                                <span className="text-sm font-black text-[#7c2d12]">
+                                  あと
+                                </span>
+                                <span className="guild-countdown-num text-4xl font-black leading-none tracking-tight lg:text-[2.75rem]">
+                                  {daysLeft}
+                                </span>
+                                <span className="text-base font-black text-[#991b1b]">
+                                  日！
+                                </span>
+                              </>
+                            ) : daysLeft === 0 ? (
+                              <span className="inline-flex items-center gap-1 text-lg font-black text-rose-700">
+                                <Flame className="h-5 w-5 text-rose-600" />
+                                本日 試験当日！
                               </span>
-                              <span className="text-sm font-black text-[#8f1d1d]">日！</span>
-                            </>
-                          ) : daysLeft === 0 ? (
-                            <span className="inline-flex items-center gap-1.5 text-2xl font-black text-rose-700">
-                              <Flame className="h-6 w-6 text-rose-600" />
-                              本日 試験当日！
-                            </span>
-                          ) : (
-                            <span className="text-lg font-black text-slate-600">
-                              {Math.abs(daysLeft)} 日前に終了
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-1 inline-block rounded-full border border-[#c5a467] bg-white/90 px-2.5 py-0.5 text-[10px] font-black text-[#5c3a21]">
-                          試験日：{formatDisplayDate(primaryExam.date)}
+                            ) : (
+                              <span className="text-sm font-black text-slate-600">
+                                {Math.abs(daysLeft)} 日前に終了
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 inline-flex items-center gap-1 rounded-full border border-[#b88b3d] bg-[#e6cf9c]/90 px-2.5 py-0.5 text-[9px] font-black text-[#3a200b] lg:text-[10px]">
+                            <span className="text-[#8c5a1b]">◆</span>
+                            <span>試験日：{formatDisplayDate(primaryExam.date)}</span>
+                            <span className="text-[#8c5a1b]">◆</span>
+                          </div>
                         </div>
                       </div>
                     );
                   })()
                 ) : (
-                  <div className="rounded-xl border-2 border-dashed border-[#8c6b3f] bg-[#fffaf0]/80 p-4 text-center text-xs font-bold text-[#694322]">
+                  <div className="text-xs font-bold text-[#694322]">
                     試験日程がまだ登録されていません。
                     <br />
                     下のボタンから追加しよう！
                   </div>
                 )}
+              </div>
 
-                {/* 2番目以降の試験リスト */}
+              {/* 下段：2件目以降の試験行 ＋ 試験日程登録・編集ボタン */}
+              <div className="space-y-1.5 pt-1">
                 {secondaryExams.length > 0 && (
-                  <div className="space-y-1.5">
-                    {secondaryExams.slice(0, 2).map((exam) => {
+                  <div className="space-y-1">
+                    {secondaryExams.slice(0, 1).map((exam) => {
                       const dLeft = getDaysUntil(exam.date, today);
                       return (
                         <div
                           key={exam.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-[#8c6b3f] bg-[#fffaf0]/90 px-2.5 py-1.5 text-[11px]"
+                          className="flex items-center justify-between gap-2 rounded-lg border-2 border-[#a88248] bg-gradient-to-b from-[#fffaf0] to-[#f1dfb5] px-2.5 py-1 text-[11px] shadow-[0_2px_0_#1e0f05]"
                         >
                           <span className="min-w-0 truncate font-black text-[#2d1807]">
                             {exam.subject}
                           </span>
-                          <span className="shrink-0 rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-black text-[#5c3a21]">
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#9a3412]/50 bg-gradient-to-b from-[#f59e0b] to-[#d97706] px-2 py-0.5 text-[10px] font-black text-white shadow-[0_1px_0_#7c2d12]">
+                            <Clock className="h-3 w-3" />
                             {dLeft > 0
                               ? `あと ${dLeft} 日！`
                               : dLeft === 0
@@ -587,164 +741,282 @@ function HomePageContent() {
                         </div>
                       );
                     })}
-                    {secondaryExams.length > 2 && (
-                      <div className="text-right text-[10px] font-bold text-[#694322]">
-                        他 {secondaryExams.length - 2} 件の試験予定
+                    {secondaryExams.length > 1 && (
+                      <div className="text-right text-[9px] font-bold text-amber-200/85">
+                        他 {secondaryExams.length - 1} 件の試験予定
                       </div>
                     )}
                   </div>
                 )}
-              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  playSfx('click', soundEnabled);
-                  setActiveModal('exams');
-                }}
-                className="rpg-btn-gold flex w-full items-center justify-center gap-1.5 py-2 text-xs font-black"
-              >
-                試験日程を登録・編集
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSfx('click', soundEnabled);
+                    setActiveModal('exams');
+                  }}
+                  className="rpg-cmd-btn rpg-cmd-gold flex w-full items-center justify-center gap-1.5 py-1.5 text-xs font-black"
+                >
+                  <span aria-hidden="true" className="text-[10px] text-[#7c4d21]">
+                    ◆
+                  </span>
+                  <Settings className="h-3.5 w-3.5 text-[#5c3314]" />
+                  <span>試験日程を登録・編集</span>
+                  <span aria-hidden="true" className="text-[10px] text-[#7c4d21]">
+                    ◆
+                  </span>
+                </button>
+              </div>
             </div>
 
-            {/* 右カラム（md:col-span-7）：週間学習カレンダー＆科目別・記憶定着度 */}
-            <div className="flex flex-col justify-between gap-3 md:col-span-7">
-              {/* 週間学習カレンダー */}
-              <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-2.5">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="text-xs font-black text-[#2d1807]">
-                    週間学習カレンダー（直近7日間）
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-7 gap-1.5">
-                  {weeklyDays.map((day) => (
-                    <div
-                      key={day.key}
-                      className={`flex flex-col items-center rounded-lg border-2 py-1 text-center transition-all ${
-                        day.isToday
-                          ? 'border-[#8f1d1d] bg-gradient-to-b from-amber-200 to-amber-300 shadow-[0_2px_0_#4a2c14]'
-                          : day.achieved
-                          ? 'border-[#b37517] bg-amber-100/90'
-                          : 'border-[#c5a467] bg-[#f5ecd7]/80 opacity-75'
-                      }`}
-                    >
-                      <span className="text-[9px] font-black text-[#5c3a21]">
-                        {day.weekday}
-                      </span>
-                      <span className="text-[10px] font-black text-[#2d1807]">
-                        {day.monthDay}
-                      </span>
-                      <span
-                        className={`mt-0.5 flex h-6 w-6 items-center justify-center rounded-full text-xs ${
-                          day.achieved
-                            ? 'border border-[#b37517] bg-gradient-to-b from-yellow-200 to-amber-400 text-[#4a2c14] shadow-[0_0_8px_rgba(245,158,11,0.7)]'
-                            : 'border border-dashed border-[#a88240] bg-white/60 text-[10px] text-[#a88240]'
-                        }`}
-                        title={day.achieved ? '学習達成！' : '未記録'}
-                      >
-                        {day.isToday ? (
-                          <Star className="h-3.5 w-3.5 fill-amber-700 text-amber-800" />
-                        ) : day.achieved ? (
-                          <Check className="h-3.5 w-3.5 stroke-[3] text-[#4a2c14]" />
-                        ) : (
-                          '・'
-                        )}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+            {/* ========================================================= */}
+            {/* 右上パネル（イラストの上段羊皮紙枠）：週間学習カレンダー   */}
+            {/* ========================================================= */}
+            <div className="rpg-hud-parchment flex flex-col justify-between px-3 py-2 md:absolute md:left-[43.6%] md:right-[5.2%] md:top-[20.8%] md:h-[29.2%] md:border-0 md:bg-none md:px-3.5 md:py-1.5 md:shadow-none">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-black text-[#3a200b] lg:text-xs">
+                  週間学習カレンダー（直近7日間）
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#b88b3d] bg-gradient-to-r from-amber-100 to-amber-200 px-2.5 py-0.5 text-[10px] font-black text-[#7c2d12] shadow-sm">
+                  <Flame className="h-3 w-3 text-rose-600" />
+                  連続防衛 {profile.streakDays}日達成中！
+                </span>
               </div>
 
-              {/* 科目別・記憶定着度（弱点克服率） */}
-              <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-2.5">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-xs font-black text-[#2d1807]">
-                    科目別・記憶定着度
-                  </span>
-                  {monsters.length > 0 && (
-                    <span className="text-[10px] font-bold text-[#694322]">
-                      クリックで牧場復習へ →
-                    </span>
-                  )}
-                </div>
-
-                {monsters.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#c5a467] bg-white/80 px-3 py-4 text-center">
-                    <p className="text-xs font-black text-[#3a210d]">
-                      まだ討伐・浄化した科目モンスターがいません
-                    </p>
-                    <p className="text-[11px] font-bold text-[#694322]">
-                      講義資料（PDF / PPTX / PNG）から単位ボスを倒すと、科目ごとの記憶定着度がここに記録されます！
-                    </p>
-                    <Link
-                      href="/raid"
-                      onClick={handleGoRaid}
-                      className="rpg-btn-crimson inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-black"
+              <div className="mt-1 grid flex-1 grid-cols-7 items-center gap-1 lg:gap-1.5">
+                {weeklyDays.map((day) => {
+                  const isSat = day.weekday === '土';
+                  const isSun = day.weekday === '日';
+                  return (
+                    <div
+                      key={day.key}
+                      className={`relative mx-auto flex aspect-[420/512] h-[78px] flex-col items-center justify-center text-center lg:h-[86px] ${
+                        day.isToday
+                          ? 'scale-[1.06] drop-shadow-[0_0_10px_rgba(250,204,21,0.75)]'
+                          : 'drop-shadow-[0_2px_2px_rgba(74,44,20,0.35)]'
+                      }`}
                     >
-                      <Swords className="h-3.5 w-3.5 text-amber-200" />
-                      最初のレイドへ出撃する
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="max-h-[152px] space-y-1.5 overflow-y-auto pr-0.5">
-                    {monsters.map((m) => {
-                      const { percent, stars, barClass } = calcRetention(m);
-                      return (
-                        <Link
-                          key={m.id}
-                          href={`/ranch?monster=${m.id}`}
-                          onPointerEnter={handlePreloadRanch}
-                          onFocus={handlePreloadRanch}
-                          onTouchStart={handlePreloadRanch}
-                          onClick={() => playSfx('click', soundEnabled)}
-                          className="group block rounded-lg border border-[#c5a467] bg-white/85 px-2.5 py-1.5 transition-colors hover:border-[#8f1d1d] hover:bg-amber-50"
+                      {/* 盾プレート背景画像（shield-today.png は王冠付き） */}
+                      <Image
+                        src={
+                          day.isToday
+                            ? '/images/ui/shield-today.png'
+                            : '/images/ui/shield-normal.png'
+                        }
+                        alt=""
+                        fill
+                        sizes="72px"
+                        className="pointer-events-none select-none object-contain"
+                        draggable={false}
+                      />
+
+                      {/* 盾の中身：曜日・日付・黄金星スタンプ */}
+                      <div
+                        className={`relative z-10 flex flex-col items-center ${
+                          day.isToday ? 'pt-2.5' : 'pt-0.5'
+                        }`}
+                      >
+                        {day.isToday && (
+                          <span className="text-[7px] font-black leading-none tracking-wider text-[#8f1d1d]">
+                            TODAY
+                          </span>
+                        )}
+                        <span
+                          className={`text-[9px] font-black leading-tight ${
+                            isSat
+                              ? 'text-blue-700'
+                              : isSun
+                              ? 'text-rose-700'
+                              : 'text-[#4a2c14]'
+                          }`}
                         >
-                          <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <Image
-                                src={getBossAssetUrls(m.style).chibi}
-                                alt={m.name}
-                                width={20}
-                                height={20}
-                                className={`h-5 w-5 shrink-0 object-contain ${
-                                  m.state === 'gone' ? 'opacity-45 grayscale' : ''
-                                }`}
-                              />
-                              <span className="truncate font-black text-[#2d1807]">
-                                {m.lectureTitle || m.name}
-                              </span>
-                              {m.state === 'rampage' && (
-                                <span className="shrink-0 rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-black text-white">
-                                  暴走
-                                </span>
-                              )}
-                              {m.state === 'gone' && (
-                                <span className="shrink-0 rounded bg-slate-600 px-1.5 py-0.5 text-[9px] font-black text-white">
-                                  脱走
-                                </span>
-                              )}
-                            </div>
-                            <span className="shrink-0 font-mono text-[11px] font-black text-[#5c3a21]">
-                              {percent}%{' '}
-                              <span className="tracking-tight text-amber-600">
-                                [{stars}]
-                              </span>
+                          {day.weekday}
+                        </span>
+                        <span className="text-[9px] font-black leading-tight text-[#2d1807] lg:text-[10px]">
+                          {day.monthDay}
+                        </span>
+
+                        {/* 完了日：ぷっくり黄金の星スタンプ（star-seal.png） */}
+                        <div className="mt-0.5 flex h-6 w-6 items-center justify-center lg:h-7 lg:w-7">
+                          {day.achieved ? (
+                            <Image
+                              src="/images/ui/star-seal.png"
+                              alt="学習達成スタンプ"
+                              width={28}
+                              height={28}
+                              className="h-6 w-6 object-contain drop-shadow-[0_1px_2px_rgba(74,44,20,0.45)] lg:h-7 lg:w-7"
+                            />
+                          ) : (
+                            <span className="flex h-5 w-5 items-center justify-center rounded-full border border-dashed border-[#b49052] bg-[#fffaf0]/60 text-[9px] text-[#b49052]">
+                              ・
                             </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* ========================================================= */}
+            {/* 右下パネル（イラストの下段羊皮紙枠）：科目別・記憶定着度   */}
+            {/* ========================================================= */}
+            <div className="rpg-hud-parchment flex flex-col overflow-hidden px-3 py-2 md:absolute md:bottom-[10.8%] md:left-[43.6%] md:right-[5.2%] md:top-[52.8%] md:border-0 md:bg-none md:px-3.5 md:py-2 md:shadow-none">
+              <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-[#c5a467]/80 pb-1">
+                <span className="text-[11px] font-black text-[#3a200b] lg:text-xs">
+                  科目別・記憶定着度
+                </span>
+                {monsters.length > 0 && (
+                  <span className="text-[10px] font-black text-[#694322]">
+                    クリックで牧場復習へ →
+                  </span>
+                )}
+              </div>
+
+              {monsters.length === 0 ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-1.5 text-center">
+                  <p className="text-xs font-black text-[#3a210d]">
+                    まだ討伐・浄化した科目モンスターがいません
+                  </p>
+                  <Link
+                    href="/raid"
+                    onClick={handleGoRaid}
+                    className="rpg-btn-crimson inline-flex items-center gap-1.5 px-4 py-1 text-xs font-black"
+                  >
+                    <Swords className="h-3.5 w-3.5 text-amber-200" />
+                    最初のレイドへ出撃する
+                  </Link>
+                </div>
+              ) : (
+                <div className="flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+                  {monsters.map((m) => {
+                    const { percent, stars } = calcRetention(m);
+                    const isRampage = m.state === 'rampage';
+                    const isGone = m.state === 'gone';
+                    const matchedExam = findMatchingUpcomingExam(m, exams, today);
+                    const isExamUrgent =
+                      matchedExam !== null &&
+                      matchedExam.daysLeft <= 7 &&
+                      percent < 80;
+                    const isDangerBar = isRampage || isGone || isExamUrgent;
+                    const meterGradient = isGone
+                      ? 'from-slate-600 via-slate-400 to-slate-300'
+                      : isDangerBar
+                      ? 'from-rose-700 via-red-500 to-amber-400'
+                      : 'from-emerald-700 via-emerald-500 to-lime-300';
+
+                    return (
+                      <Link
+                        key={m.id}
+                        href={`/ranch?monster=${m.id}`}
+                        onPointerEnter={handlePreloadRanch}
+                        onFocus={handlePreloadRanch}
+                        onTouchStart={handlePreloadRanch}
+                        onClick={() => playSfx('click', soundEnabled)}
+                        className={`group flex items-center gap-2 rounded-xl border-2 px-2.5 py-1 shadow-[0_2px_0_rgba(74,44,20,0.2)] transition-all hover:-translate-y-0.5 ${
+                          isRampage
+                            ? 'border-rose-500 bg-gradient-to-r from-rose-50/95 to-amber-50/95 hover:border-rose-700'
+                            : isGone
+                            ? 'border-dashed border-slate-500 bg-slate-100/95 hover:border-rose-600'
+                            : isExamUrgent
+                            ? 'border-orange-500 bg-gradient-to-r from-orange-50/95 to-amber-50/95 hover:border-rose-600'
+                            : 'border-[#b89254] bg-gradient-to-b from-[#fffdf6] to-[#f4e4bf] hover:border-[#8f1d1d]'
+                        }`}
+                      >
+                        {/* 左：ちびキャラ画像＋小さなキャラ名 */}
+                        <div className="flex w-10 shrink-0 flex-col items-center">
+                          {isGone ? (
+                            <span
+                              aria-label="置き手紙"
+                              className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-rose-500 bg-amber-50 text-sm shadow-sm"
+                            >
+                              ✉️
+                            </span>
+                          ) : (
+                            <Image
+                              src={getBossAssetUrls(m.style).chibi}
+                              alt={m.name}
+                              width={30}
+                              height={30}
+                              className={`h-7 w-7 object-contain drop-shadow-[0_1px_1px_rgba(45,24,7,0.3)] ${
+                                isRampage
+                                  ? 'animate-ranch-rampage drop-shadow-[0_0_5px_rgba(225,29,72,0.85)]'
+                                  : ''
+                              }`}
+                            />
+                          )}
+                          <span className="mt-0.5 w-full truncate text-center text-[8px] font-black leading-none text-[#5c3a21]">
+                            {m.name}
+                          </span>
+                        </div>
+
+                        {/* 中央：科目名・警告バッジ ＋ 光沢プログレスバー */}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                            <span className="truncate font-black text-[#2d1807]">
+                              {m.lectureTitle || m.name}
+                            </span>
+                            {isRampage && (
+                              <span className="shrink-0 animate-pulse rounded-full border border-amber-200 bg-rose-600 px-1.5 py-0 text-[9px] font-black text-white shadow-sm">
+                                🔥 暴走中
+                              </span>
+                            )}
+                            {isGone && (
+                              <span className="shrink-0 rounded-full border border-rose-300 bg-slate-700 px-1.5 py-0 text-[9px] font-black text-amber-100 shadow-sm">
+                                ✉️ 脱走中
+                              </span>
+                            )}
+                            {isExamUrgent && matchedExam && (
+                              <span className="shrink-0 rounded-full border border-amber-200 bg-gradient-to-r from-rose-600 to-orange-500 px-1.5 py-0 text-[9px] font-black text-white shadow-sm">
+                                {matchedExam.daysLeft === 0
+                                  ? '🚨 本日試験'
+                                  : `⚠️ あと${matchedExam.daysLeft}日`}
+                              </span>
+                            )}
                           </div>
-                          <div className="mt-1 h-2 w-full overflow-hidden rounded-full border border-[#7c4d21]/60 bg-[#e6ce99]">
+
+                          <div className="guild-meter-shell mt-1 w-full">
                             <div
-                              className={`h-full rounded-full bg-gradient-to-r transition-all duration-300 ${barClass}`}
+                              className={`guild-meter-fill bg-gradient-to-r ${meterGradient}`}
                               style={{ width: `${percent}%` }}
                             />
                           </div>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                        </div>
+
+                        {/* 右：定着率％＆★評価 ＋ 小さなアクションボタン */}
+                        <div className="flex shrink-0 flex-col items-end gap-0.5">
+                          <span className="font-mono text-[10px] font-black leading-none text-[#4a2c14]">
+                            <span
+                              className={
+                                isDangerBar ? 'text-rose-700' : 'text-emerald-800'
+                              }
+                            >
+                              {percent}%
+                            </span>{' '}
+                            <span className="tracking-tight text-amber-600">
+                              [{stars}]
+                            </span>
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 text-[9px] font-black lg:text-[10px] ${
+                              isRampage || isGone
+                                ? 'guild-mini-btn-crimson'
+                                : 'guild-mini-btn-bronze'
+                            }`}
+                          >
+                            {isRampage
+                              ? '鎮静化 🔥'
+                              : isGone
+                              ? '奪還へ ✉️'
+                              : '牧場復習へ ⚔️'}
+                          </span>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -788,12 +1060,12 @@ function HomePageContent() {
 
         </div>
 
-        {/* 中央：レイド出撃（大きめ） */}
+        {/* 中央：レイド出撃（主役メインボタン：斜め光沢シマー＆発光演出） */}
         <Link
           href="/raid"
           onClick={handleGoRaid}
           aria-label="レイド出撃"
-          className="group relative order-last col-span-2 block w-[280px] justify-self-center drop-shadow-[0_5px_8px_rgba(0,0,0,0.5)] transition-transform hover:-translate-y-0.5 sm:order-none sm:col-span-1 sm:w-[360px]"
+          className="rpg-raid-cta group relative order-last col-span-2 block w-[280px] justify-self-center hover:-translate-y-0.5 active:translate-y-0.5 sm:order-none sm:col-span-1 sm:w-[360px]"
         >
           {/* 門の絵の木枠（public/images/raid-gate-button.webp） */}
           <Image
@@ -802,11 +1074,13 @@ function HomePageContent() {
             width={1518}
             height={398}
             priority
-            className="h-auto w-full select-none transition-[filter] group-hover:brightness-110"
+            className="h-auto w-full select-none"
             draggable={false}
           />
+          {/* 定期的に斜めに走る光沢シマー層 */}
+          <span aria-hidden="true" className="rpg-raid-cta-shimmer" />
           {/* 文字はボタンの横の真ん中にそろえる（枠の内側・縦 10%〜90%） */}
-          <span className="absolute inset-x-0 inset-y-[10%] flex items-center justify-center text-2xl font-black tracking-wider text-[#ffe7a3] [text-shadow:0_2px_0_#2a1206,0_0_10px_rgba(0,0,0,0.75)] sm:text-[1.75rem]">
+          <span className="absolute inset-x-0 inset-y-[10%] flex items-center justify-center text-2xl font-black tracking-wider text-[#ffe7a3] [text-shadow:0_2px_0_#2a1206,0_0_12px_rgba(251,191,36,0.45),0_0_10px_rgba(0,0,0,0.75)] sm:text-[1.75rem]">
             レイド出撃
           </span>
         </Link>
@@ -868,43 +1142,113 @@ function HomePageContent() {
 
               <p className="mt-3 text-xs font-bold">ソロ用のPt・道具はこのブラウザに保存されます。</p>
               <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                {helperItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-col justify-between rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3.5"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        {HELPER_ITEM_IMAGES[item.id] ? (
-                          <Image
-                            src={HELPER_ITEM_IMAGES[item.id]}
-                            alt=""
-                            width={48}
-                            height={48}
-                            className="h-12 w-12 object-contain drop-shadow-[0_2px_2px_rgb(0_0_0/25%)]"
-                          />
-                        ) : (
-                          <Sparkles className="h-8 w-8 text-amber-600" />
-                        )}
-                        <span className="rounded border border-[#7c4d21] bg-amber-100 px-2 py-0.5 text-[11px] font-black">
-                          所持 {item.owned}
-                        </span>
-                      </div>
-                      <h3 className="mt-2 text-sm font-black">{helperItemText(item).name}</h3>
-                      <p className="mt-1 text-[11px] font-bold text-[#694322]">
-                        {helperItemText(item).description}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleBuy(item.id, helperItemText(item).name)}
-                      className="rpg-btn-gold mt-3 w-full py-2 text-xs font-black"
+                {helperItems.map((item) => {
+                  const canAfford = profile.unitPoints >= item.cost;
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-col justify-between rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3.5"
                     >
-                      {item.cost} Pt で交換
-                    </button>
-                  </div>
-                ))}
+                      <div>
+                        <div className="flex items-center justify-between">
+                          {HELPER_ITEM_IMAGES[item.id] ? (
+                            <Image
+                              src={HELPER_ITEM_IMAGES[item.id]}
+                              alt=""
+                              width={48}
+                              height={48}
+                              className="h-12 w-12 object-contain drop-shadow-[0_2px_2px_rgb(0_0_0/25%)]"
+                            />
+                          ) : (
+                            <Sparkles className="h-8 w-8 text-amber-600" />
+                          )}
+                          <span className="rounded border border-[#7c4d21] bg-amber-100 px-2 py-0.5 text-[11px] font-black">
+                            所持 {item.owned}
+                          </span>
+                        </div>
+                        <h3 className="mt-2 text-sm font-black">{helperItemText(item).name}</h3>
+                        <p className="mt-1 text-[11px] font-bold text-[#694322]">
+                          {helperItemText(item).description}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => handleBuy(item.id, helperItemText(item).name)}
+                        className={`mt-3 w-full py-2 text-xs font-black ${
+                          canAfford
+                            ? 'rpg-btn-gold'
+                            : 'cursor-not-allowed rounded-xl border-2 border-slate-400 bg-slate-200 text-slate-500 opacity-75'
+                        }`}
+                      >
+                        {canAfford
+                          ? `${item.cost} Pt で交換`
+                          : `${item.cost} Pt（不足）`}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
+
+              {/* 🍎 牧場のえさ（育成アイテム）セクション */}
+              <div className="mt-5 border-t-2 border-[#c5a467] pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-[#2d1807]">
+                    🍎 牧場のえさ（育成アイテム）
+                  </h3>
+                  <span className="rounded-full border border-[#a88240] bg-amber-100 px-2.5 py-0.5 text-[10px] font-black text-[#5c3a21]">
+                    牧場でモンスターにあげてなつき度UP！
+                  </span>
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  {RANCH_FOODS.map((food) => {
+                    const owned = foodInventory[food.id] ?? 0;
+                    const canAfford = profile.unitPoints >= food.cost;
+                    return (
+                      <div
+                        key={food.id}
+                        className="flex flex-col justify-between rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] p-3.5"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <Image
+                              src={food.image}
+                              alt={food.name}
+                              width={56}
+                              height={56}
+                              className="h-14 w-14 object-contain drop-shadow-[0_2px_3px_rgb(0_0_0/25%)]"
+                            />
+                            <span className="rounded border border-[#7c4d21] bg-amber-100 px-2 py-0.5 text-[11px] font-black text-[#2d1807]">
+                              所持 {owned}
+                            </span>
+                          </div>
+                          <h4 className="mt-2 text-sm font-black text-[#2d1807]">
+                            {food.name}
+                          </h4>
+                          <p className="mt-1 text-[11px] font-bold leading-snug text-[#694322]">
+                            {food.description}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!canAfford}
+                          onClick={() => handleBuyFood(food)}
+                          className={`mt-3 w-full py-2 text-xs font-black ${
+                            canAfford
+                              ? 'rpg-btn-gold'
+                              : 'cursor-not-allowed rounded-xl border-2 border-slate-400 bg-slate-200 text-slate-500 opacity-75'
+                          }`}
+                        >
+                          {canAfford
+                            ? `${food.cost} 単位Pt で購入`
+                            : `${food.cost} Pt（不足）`}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               {firebaseEnabled && <OnlineShopSection />}
             </div>
           </div>
