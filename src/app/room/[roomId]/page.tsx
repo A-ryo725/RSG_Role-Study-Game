@@ -61,6 +61,7 @@ import {
   VICTORY_TITLE_SWITCH_MS,
 } from '@/components/battle/VictoryTitleOverlay';
 import { SlashEffect } from '@/components/battle/SlashEffect';
+import { RaidStartOverlay } from '@/components/battle/RaidStartOverlay';
 import { computeEnemyStageLayout, estimateTextEm } from '@/components/battle/enemyStageLayout';
 import { computeRevealSpace } from '@/components/battle/revealSpace';
 import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
@@ -359,7 +360,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [motion, setMotion] = useState<BattleMotion>('idle');
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('3d');
   const [purifiedUi, setPurifiedUi] = useState(false);
-  const [cutInText, setCutInText] = useState<string | null>('レイドバトル開始！');
+  const [cutInText, setCutInText] = useState<string | null>(null);
+  // レイド開始演出（メンバー集合 → RAID START）の再生キー。null で非表示。再生中はタイマー・回答を止める
+  const [raidIntroKey, setRaidIntroKey] = useState<number | null>(0);
+  const raidIntro = raidIntroKey !== null;
   // ボス出現時の WARNING 演出（値は再生のたびに変わるキー。null で非表示）
   const [bossWarningKey, setBossWarningKey] = useState<number | null>(null);
   // 階層移動演出（雑魚→雑魚はスライド、雑魚→ボスはボス扉）
@@ -587,15 +591,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     setPurifiedUi(false);
   }, [motion, renderMode]);
 
-  // 初回カットイン消し
-  useEffect(() => {
-    const t = setTimeout(() => setCutInText(null), 1500);
-    return () => clearTimeout(t);
-  }, []);
-
   // 回答フェーズのNPCボット回答シミュレーション
   useEffect(() => {
-    if (phase !== 'answering') return;
+    if (phase !== 'answering' || raidIntro) return;
 
     questionStartRef.current = Date.now();
     setEliminatedChoices([]);
@@ -627,7 +625,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     return () => {
       botTimers.forEach(clearTimeout);
     };
-  }, [phase, turn, room.timeLimitSec, currentQuestion, npcAccuracy]);
+  }, [phase, turn, room.timeLimitSec, currentQuestion, npcAccuracy, raidIntro]);
 
   // 「次へ」を押した人を記録する（最初に押された時刻も残す）
   const markReady = useCallback((playerId: string) => {
@@ -859,7 +857,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   // 自分の回答ハンドラ
   const handleSelectChoice = useCallback(
     (choiceIdx: number) => {
-      if (phase !== 'answering') return;
+      if (phase !== 'answering' || raidIntro) return;
       const self = players.find((p) => p.isSelf);
       if (self?.answeredIndex !== null) return;
       if (eliminatedChoices.includes(choiceIdx)) return;
@@ -900,6 +898,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     },
     [
       phase,
+      raidIntro,
       players,
       eliminatedChoices,
       soundEnabled,
@@ -1013,6 +1012,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     setOutcome(null);
     setBossDefeatPending(false);
     setVictoryTitleStartAt(null);
+    setRaidIntroKey(Date.now());
     setPhase('answering');
     setTeamHp(TEAM_MAX_HP);
     setCombo(0);
@@ -1610,6 +1610,15 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             </div>
           )}
 
+          {/* レイド開始：メンバーが上下交互に集まり、中央に RAID START */}
+          {raidIntroKey !== null && (
+            <RaidStartOverlay
+              key={raidIntroKey}
+              members={players}
+              onDone={() => setRaidIntroKey(null)}
+            />
+          )}
+
           {/* 階層移動演出（NEXT FLOOR › B2F / BOSS） */}
           <FloorTransitionOverlay transition={floorTransition} />
 
@@ -1720,7 +1729,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             <BattleTimerBar
               durationSec={room.timeLimitSec}
               resetKey={turn}
-              active={phase === 'answering'}
+              active={phase === 'answering' && !raidIntro}
               onTimeout={handleTimeout}
               tickSound={soundEnabled && !selfAnswered}
               hideRowOnMobile={isRevealed}
