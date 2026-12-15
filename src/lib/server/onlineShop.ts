@@ -38,7 +38,7 @@ export async function purchaseOnlineItem(uid: string, raw: unknown) {
   });
 }
 
-export async function useOnlineItem(uid: string, roomId: string, raw: unknown) {
+export async function consumeOnlineItem(uid: string, roomId: string, raw: unknown) {
   validateRoomId(roomId);
   const input = validateFields(raw, ['itemId', 'turnIndex']);
   const id = itemId(input.itemId);
@@ -85,7 +85,7 @@ export async function handleOnlineShop(request: Request, roomId?: string) {
     if (roomId !== undefined) validateRoomId(roomId);
     const body = await readSmallJson(request);
     await consumeRoomQuota(uid, roomId === undefined ? 'purchase' : 'use-item');
-    return Response.json(roomId === undefined ? await purchaseOnlineItem(uid, body) : await useOnlineItem(uid, roomId, body), { headers });
+    return Response.json(roomId === undefined ? await purchaseOnlineItem(uid, body) : await consumeOnlineItem(uid, roomId, body), { headers });
   } catch (error) {
     if (error instanceof RoomError) {
       if (error.retryAfter) headers['Retry-After'] = String(error.retryAfter);
