@@ -1,5 +1,16 @@
 # 変更履歴
 
+## 2026-12-15 ホームの学習作戦ボードの背景画像を差し替え（newbattle ブランチ）
+### 変更したファイル
+- `public/images/ui/guild-board-bg-v2.webp`（新規・2000×834）
+- `src/app/page.tsx`（背景画像の参照先を変更）
+### 変更内容
+- ボード背景を `guild-board-bg.png` → `guild-board-bg-v2.webp` に変更
+- 新旧で縦横比（約2.40）と各枠の位置がほぼ同じ（差1%未満）なので、文字や部品の配置はそのまま
+- 旧画像 `public/images/ui/guild-board-bg.png` は削除せず残している（参照はなし）
+### 確認したこと
+- `npm run build` 成功、1300×800 でホーム画面を撮影し、枠の中に各部品が収まることを確認
+
 ## 2026-12-15 オンラインのレイド開始演出をバトル画面で敵・問題が出てから流す／黒い画面を削除（newbattle ブランチ）
 ### 変更したファイル
 - `src/components/OnlineRoomPanel.tsx`（集合画面）

@@ -608,7 +608,7 @@ function HomePageContent() {
         <div className="relative w-full overflow-visible drop-shadow-[0_12px_20px_rgba(12,18,32,0.58)] md:aspect-[996/415]">
           {/* PC背景：木枠＋赤いリボン＋左右パネル一体イラスト */}
           <Image
-            src="/images/ui/guild-board-bg.png"
+            src="/images/ui/guild-board-bg-v2.webp"
             alt=""
             fill
             priority
