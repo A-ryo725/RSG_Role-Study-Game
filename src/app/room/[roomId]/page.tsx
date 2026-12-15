@@ -1160,8 +1160,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
             {/* 左：正答数・獲得Pt・牧場加入を1つの枠にまとめ、均等な高さで縦に並べて罫線で区切る／右：重要ポイント3選を横に置く */}
             <div className="grid gap-3.5 p-3.5 sm:p-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-              <div className="grid grid-rows-3 divide-y-2 divide-[#a88240]/60 border-2 border-[#a88240] bg-[#241409]">
-                <div className="flex flex-col justify-center p-3.5">
+              <div className="grid grid-rows-3 divide-y-2 divide-[#a88240]/60 border-2 border-[#a88240] bg-[#241409] px-3">
+                <div className="flex flex-col justify-center px-0.5 py-3.5">
                   <div className="text-xs font-bold text-amber-200/80">
                     あなたの正答数
                   </div>
@@ -1172,7 +1172,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     最大コンボ {maxCombo}
                   </div>
                 </div>
-                <div className="flex flex-col justify-center p-3.5">
+                <div className="flex flex-col justify-center px-0.5 py-3.5">
                   <div className="text-xs font-bold text-amber-200/80">
                     獲得 単位Pt
                   </div>
@@ -1186,7 +1186,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                     ※EXP・レベルは、オンライン対戦でステージクリアすると獲得できます
                   </p>
                 </div>
-                <div className="flex items-center gap-3 p-3">
+                <div className="flex items-center gap-3 py-3">
                   <Image
                     src={resultAssets.chibi}
                     alt="報酬キャラ"
@@ -1337,7 +1337,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           次へ
         </button>
         <span className="whitespace-nowrap text-[10px] font-bold text-[#78350f]">
-          何かキーでも次へ
+          又はキーを押す
         </span>
       </div>
     ) : null;
@@ -1774,7 +1774,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             )}
 
             {/* 羊皮紙の問題文プレート */}
-            <div className="rpg-parchment px-3 py-2 sm:px-4 sm:py-2.5 pl:px-2 pl:py-1">
+            <div className="rpg-parchment px-3 py-2 sm:px-4 sm:py-2.5 pl:px-2 pl:py-1 !shadow-none">
               {/* スマホは解説中にこの行へ「次へ」を置くので、回答中もボタンの高さをあけておく */}
               <div className="mb-1 flex min-h-[30px] items-center justify-between gap-2 text-[11px] font-black text-[#78350f] sm:min-h-[1rem]">
                 <span className="min-w-0 truncate">
