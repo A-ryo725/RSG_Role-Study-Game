@@ -1116,7 +1116,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         <div className="pointer-events-none absolute inset-0 bg-slate-950/65" />
 
         <div className="relative z-10 mx-auto w-full max-w-6xl">
-          <div className="rpg-wood-panel overflow-hidden text-amber-50">
+          <div className="rpg-wood-panel overflow-hidden text-amber-50" style={{ background: '#EEDAAE' }}>
             <div
               className={`border-b-[3px] border-[#d4a64a] px-5 py-3 ${
                 victory
@@ -1131,7 +1131,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   </p>
                   <h1 className="text-xl font-black sm:text-2xl">
                     {victory
-                      ? '単位防衛成功！ボス浄化完了！'
+                      ? 'レイドクリア！'
                       : '惜敗…再履修の危機！'}
                   </h1>
                 </div>
@@ -1185,8 +1185,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 </div>
               </div>
 
-              {/* 3行弱点チートシート（羊皮紙カード） */}
-              <section className="rpg-parchment flex min-w-0 flex-col justify-between p-4">
+              {/* 3行弱点チートシート（外枠なし） */}
+              <section className="flex min-w-0 flex-col justify-between">
                 <div>
                   <div className="flex items-center gap-2">
                     <Trophy className="h-5 w-5 text-amber-700" />
