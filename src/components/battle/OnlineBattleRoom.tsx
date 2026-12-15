@@ -17,6 +17,7 @@ import { RoomTurnPanel } from '@/components/RoomTurnPanel';
 import { playSfx, preloadBattleSfx } from '@/lib/sound';
 import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
 import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CRUMBLE_AT_MS } from '@/components/three/defeatTiming';
+import { pickMobModel } from '@/components/three/bossModels';
 import { AnimatedEarnedPoints } from './AnimatedEarnedPoints';
 import { PlayerCard } from './PlayerCard';
 import { DelayedHpBar } from './DelayedHpBar';
@@ -126,7 +127,9 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   });
   const assets = getBossAssetUrls(boss.style);
   const currentMobAssets = getBossAssetUrls(currentMob.style);
-  const label = enemy.kind === 'mob' ? `B${enemy.floor}F ${currentMob.name}` : boss.name;
+  // 3D表示の雑魚はソロと同じく、6体のモデルから階ごとに選ぶ（同じルームなら全員同じ敵が見える）
+  const mobModel = pickMobModel(room.roomId, enemy.floor);
+  const label = enemy.kind === 'mob' ? `B${enemy.floor}F ${mode === '3d' ? mobModel.name : currentMob.name}` : boss.name;
   const layout = computeEnemyStageLayout({ stageWidth: size.width, stageHeight: size.height,
     hud: { sideWidth: 112, bottom: 40 }, nameEm: estimateTextEm(label), isSm: size.isSm,
     mode, kind: enemy.kind, bossStyle: boss.style, showChibi: false });
@@ -199,7 +202,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
       <section className="space-y-3 lg:col-span-7" aria-label="オンラインバトルステージ">
         <div ref={stage} className="relative h-[52vh] min-h-[360px] overflow-hidden rounded-2xl border-2 border-[#a88240] bg-[#121423]" style={{ minHeight: Math.max(360, layout.minStageHeight) }}>
           {mode === '3d' ? <SceneFallback onFallback={() => setMode('ui')}>
-            <BattleDungeonScene stage={enemy.kind} enemyKey={`${enemy.kind}-${enemy.floor}`} bossStyle={boss.style} bossColor={boss.color} accentColor={boss.accentColor} mobColor={currentMob.color} mobAccentColor={currentMob.accentColor} motion={motion} />
+            <BattleDungeonScene stage={enemy.kind} enemyKey={`${enemy.kind}-${enemy.floor}`} bossStyle={boss.style} bossColor={boss.color} accentColor={boss.accentColor} mobColor={currentMob.color} mobAccentColor={currentMob.accentColor} mobModel={mobModel} motion={motion} />
           </SceneFallback> : <>
             <Image src={assets.bgDungeon} alt="" fill sizes="(min-width: 1024px) 60vw, 100vw" className="object-cover opacity-60" />
             {layout.image && <div className="absolute inset-x-0 flex justify-center" style={{ top: layout.image.top, height: layout.image.height }}>
