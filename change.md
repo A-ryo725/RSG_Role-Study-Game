@@ -1,5 +1,10 @@
 # 変更履歴
 
+## 2026-12-15 quiz-battle-rules.md に雑魚の3Dモデルの説明を追記（newbattle ブランチ）
+
+### 変更したファイル
+- `docs/quiz-battle-rules.md`：雑魚の3Dモデル6体と、階ごとの出し方（`pickMobModel`）、3D／2Dでの表示の違いを追記
+
 ## 2026-12-15 オンライン戦でも雑魚に6体の3Dモデルを出すようにした（newbattle ブランチ）
 
 ### 変更したファイル
