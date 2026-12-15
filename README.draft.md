@@ -19,8 +19,6 @@
 | --- | --- |
 | チーム | ムック |
 | イベント |【技育CAMP2026】ハッカソン Vol.7 |
-| 推奨環境 | PC(Chrome / Edge)|
-| ログイン | ゲスト・メール・Google・匿名ログインにも対応 |
 
 <br>
 
@@ -198,13 +196,12 @@
 | AI | Gemini API(@google/genai) | 3.7(SDK) | 資料からの問題作成・要点のまとめ |
 | 資料の読み込み | unpdf / fflate | 3.0 / 0.8 | PDFの文字抽出 / PPTXの展開 |
 | その他 | qrcode.react | 4.2 | 招待用QRコード |
+| インフラ | Vercel | — | 画面とAPI(Route Handlers)をまとめて公開するため |
 | 実行環境 | Node.js | 24.12以上 25未満 | `package.json` の `engines` で指定 |
 
 - 3Dモデル(敵・ゆるキャラ・ステージ、牧場の小物)は TRELLIS.2 で生成したものです。
 - BGM・効果音は外部の素材を利用しています。
 - 開発ではAIのコーディング支援(Claude Code・Antigravity)を使っています。
-
-<!-- TODO: デプロイ先(Vercel など)を確認して追記する -->
 
 **使わなかった選択肢**
 - **Cloud Functions:** 定刻処理は組みやすいが、配置・運用の設定が増えるため見送り、Next.jsのAPIに集約しました([設計](docs/room-sync-design.md))。
@@ -232,7 +229,7 @@
 ```mermaid
 flowchart LR
   B[ブラウザ<br>Next.js / React / Three.js]
-  API[Next.js API<br>Route Handlers]
+  API["Next.js API<br>Route Handlers<br>(Vercel)"]
   AUTH[Firebase Auth]
   FS[(Cloud Firestore)]
   AI[Gemini API]
@@ -253,6 +250,10 @@ flowchart LR
 | `onlineWallets/{uid}` | オンライン獲得Ptと付与記録 | 本人のみ |
 
 ## 動かし方
+
+**推奨環境:** PC(Chrome / Edge)
+
+**ログイン:** ゲスト・メール・Google・匿名ログインに対応しています。
 
 **必要なもの:** Node.js 24.12以上 25未満(`.nvmrc` は 24.24.0)、npm
 
