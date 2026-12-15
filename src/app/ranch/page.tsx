@@ -14,10 +14,12 @@ import {
   Footprints,
   Ghost,
   Heart,
+  Mail,
   RotateCcw,
   ScrollText,
   ShieldAlert,
   Sparkles,
+  Star,
   Swords,
   X,
 } from 'lucide-react';
@@ -36,6 +38,7 @@ interface StoredExamSchedule {
 }
 
 const EXAM_STORAGE_PREFIX = 'slide_raid_exams_v1_';
+const PINNED_WORDS_STORAGE_KEY = 'ranch-pinned-words';
 
 function getDaysUntil(dateStr: string): number {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -149,11 +152,50 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
     [monsters, selectedId]
   );
 
-  // 吹き出しセリフ・UI表示切替ステート
+  // 吹き出しセリフ・苦手ピン留め・UI表示切替ステート
   const [dialogueIndex, setDialogueIndex] = useState(0);
+  const [pinFilterOnly, setPinFilterOnly] = useState(false);
+  const [pinnedWordsByMonster, setPinnedWordsByMonster] = useState<
+    Record<string, string[]>
+  >({});
+  const pinsLoadedRef = useRef(false);
   const [demoOpen, setDemoOpen] = useState(false);
   const [isAvatarBouncing, setIsAvatarBouncing] = useState(false);
   const bounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(PINNED_WORDS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const sanitized: Record<string, string[]> = {};
+          for (const [k, v] of Object.entries(parsed)) {
+            if (Array.isArray(v)) {
+              sanitized[k] = v.filter((item): item is string => typeof item === 'string');
+            }
+          }
+          setPinnedWordsByMonster(sanitized);
+        }
+      }
+    } catch {
+      // ignore localStorage parse error
+    } finally {
+      pinsLoadedRef.current = true;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!pinsLoadedRef.current) return;
+    try {
+      localStorage.setItem(
+        PINNED_WORDS_STORAGE_KEY,
+        JSON.stringify(pinnedWordsByMonster)
+      );
+    } catch {
+      // ignore localStorage write error
+    }
+  }, [pinnedWordsByMonster]);
 
   const triggerAvatarBounce = () => {
     setIsAvatarBouncing(false);
@@ -220,8 +262,8 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
     if (selectedMonster.state === 'gone') {
       return [
         {
-          tag: '脱走中',
-          text: '記憶の彼方へ脱走中…3問テストで呼び戻そう！',
+          tag: '✉️ 置き手紙',
+          text: '牧場から脱走して置き手紙が残されている…3D牧場の「✉️ 置き手紙」をクリックして連れ戻そう！',
         },
         {
           tag: '遠くからの声',
@@ -273,13 +315,33 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
     return lines;
   }, [selectedMonster]);
 
+  const currentMonsterPins = useMemo(() => {
+    if (!selectedMonster) return [];
+    return pinnedWordsByMonster[selectedMonster.id] ?? [];
+  }, [pinnedWordsByMonster, selectedMonster]);
+
+  const pinnedDialogueLines = useMemo(
+    () => dialogueLines.filter((line) => currentMonsterPins.includes(line.text)),
+    [dialogueLines, currentMonsterPins]
+  );
+
+  const pinnedCount = pinnedDialogueLines.length;
+  const displayedDialogueLines = pinFilterOnly
+    ? pinnedDialogueLines
+    : dialogueLines;
+
   const activeDialogue =
-    dialogueLines[dialogueIndex % Math.max(1, dialogueLines.length)] ?? null;
+    displayedDialogueLines.length > 0
+      ? displayedDialogueLines[dialogueIndex % displayedDialogueLines.length]
+      : null;
+
+  const isActiveDialoguePinned =
+    activeDialogue !== null && currentMonsterPins.includes(activeDialogue.text);
 
   const selectedMonsterIdRef = useRef(selectedMonster?.id);
   selectedMonsterIdRef.current = selectedMonster?.id;
-  const dialogueLinesLenRef = useRef(dialogueLines.length);
-  dialogueLinesLenRef.current = dialogueLines.length;
+  const dialogueLinesLenRef = useRef(displayedDialogueLines.length);
+  dialogueLinesLenRef.current = displayedDialogueLines.length;
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
 
@@ -300,12 +362,35 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
 
   const handleAdvanceDialogue = () => {
     triggerAvatarBounce();
-    if (dialogueLines.length <= 1) {
+    if (displayedDialogueLines.length <= 1) {
       playSfx('click', soundEnabled);
       return;
     }
-    setDialogueIndex((prev) => (prev + 1) % dialogueLines.length);
+    setDialogueIndex((prev) => (prev + 1) % displayedDialogueLines.length);
     playSfx('stamp', soundEnabled);
+  };
+
+  const handleTogglePin = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!selectedMonster || !activeDialogue) return;
+    const monsterId = selectedMonster.id;
+    const wordText = activeDialogue.text;
+    setPinnedWordsByMonster((prev) => {
+      const current = prev[monsterId] ?? [];
+      const exists = current.includes(wordText);
+      const nextList = exists
+        ? current.filter((w) => w !== wordText)
+        : [...current, wordText];
+      return { ...prev, [monsterId]: nextList };
+    });
+    playSfx('click', soundEnabled);
+  };
+
+  const handleTogglePinFilter = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setPinFilterOnly((prev) => !prev);
+    setDialogueIndex(0);
+    playSfx('click', soundEnabled);
   };
 
   const handlePetMonster = () => {
@@ -329,6 +414,112 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
   const [pickedAnswer, setPickedAnswer] = useState<number | null>(null);
   const [reviewFinished, setReviewFinished] = useState(false);
   const [speechIndex, setSpeechIndex] = useState(0);
+
+  // 脱走ボス：置き手紙 → 奪還ミニバトル（全2問）用ステート
+  const [escapeModalPhase, setEscapeModalPhase] = useState<
+    'closed' | 'letter' | 'battle'
+  >('closed');
+  const [escapeBattleStep, setEscapeBattleStep] = useState(0);
+  const [escapeBattleHits, setEscapeBattleHits] = useState(0);
+  const [escapePickedAnswer, setEscapePickedAnswer] = useState<number | null>(
+    null
+  );
+  const [escapeBattleOutcome, setEscapeBattleOutcome] = useState<
+    'playing' | 'won' | 'lost'
+  >('playing');
+  const [escapeBossHitAnim, setEscapeBossHitAnim] = useState(false);
+  const escapeHitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (escapeHitTimerRef.current) {
+        clearTimeout(escapeHitTimerRef.current);
+      }
+    };
+  }, []);
+
+  const escapeBattleQuestions = useMemo(
+    () => (selectedMonster?.weakQuestions || []).slice(0, 2),
+    [selectedMonster]
+  );
+  const activeEscapeQuestion = escapeBattleQuestions[escapeBattleStep];
+  const escapeTotalQuestions = Math.max(1, escapeBattleQuestions.length);
+  const escapeBossHpPercent =
+    escapeBattleOutcome === 'won'
+      ? 0
+      : Math.max(
+          0,
+          Math.round(
+            ((escapeTotalQuestions - escapeBattleHits) / escapeTotalQuestions) *
+              100
+          )
+        );
+
+  const openEscapeLetterModal = useCallback((monsterId?: string) => {
+    if (monsterId) {
+      setSelectedId(monsterId);
+      setDialogueIndex(0);
+    }
+    playSfx('click', soundEnabledRef.current);
+    setEscapeModalPhase('letter');
+  }, []);
+
+  const startEscapeBattle = () => {
+    playSfx('click', soundEnabled);
+    setEscapeBattleStep(0);
+    setEscapeBattleHits(0);
+    setEscapePickedAnswer(null);
+    setEscapeBattleOutcome('playing');
+    setEscapeBossHitAnim(false);
+    setEscapeModalPhase('battle');
+  };
+
+  const handleAnswerEscapeBattle = (choiceIdx: number) => {
+    if (
+      escapePickedAnswer !== null ||
+      !activeEscapeQuestion ||
+      escapeBattleOutcome !== 'playing'
+    ) {
+      return;
+    }
+    setEscapePickedAnswer(choiceIdx);
+    const ok = choiceIdx === activeEscapeQuestion.correctIndex;
+    if (ok) {
+      setEscapeBattleHits((h) => h + 1);
+      playSfx('correct', soundEnabled);
+      setEscapeBossHitAnim(false);
+      if (escapeHitTimerRef.current) {
+        clearTimeout(escapeHitTimerRef.current);
+      }
+      requestAnimationFrame(() => {
+        setEscapeBossHitAnim(true);
+        escapeHitTimerRef.current = setTimeout(() => {
+          setEscapeBossHitAnim(false);
+        }, 480);
+      });
+    } else {
+      playSfx('wrong', soundEnabled);
+    }
+  };
+
+  const handleNextEscapeBattle = () => {
+    if (escapeBattleStep < escapeBattleQuestions.length - 1) {
+      setEscapeBattleStep((s) => s + 1);
+      setEscapePickedAnswer(null);
+    } else {
+      const won =
+        escapeBattleQuestions.length > 0 &&
+        escapeBattleHits >= escapeBattleQuestions.length;
+      if (won && selectedMonster) {
+        setEscapeBattleOutcome('won');
+        reviewMonsterSuccess(selectedMonster.id, 80);
+        playSfx('heal', soundEnabled);
+      } else {
+        setEscapeBattleOutcome('lost');
+        playSfx('wrong', soundEnabled);
+      }
+    }
+  };
 
   const monsterWords = useMemo<RanchWordItem[]>(() => {
     if (!selectedMonster) return [];
@@ -512,13 +703,14 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
           activeSpeech={activeSpeech}
           onNextSpeech={handleNextSpeech}
           onSelectMonster={handleSelectMonster}
+          onOpenEscapeLetter={openEscapeLetterModal}
         />
       </div>
 
       {/* ======================================================= */}
       {/* HUD 1：左上 パーティ・ポートレートHUD（縦並びキャラ切替） */}
       {/* ======================================================= */}
-      <aside className="pointer-events-none absolute left-3 top-14 z-20 flex flex-col gap-2">
+      <aside className="pointer-events-none absolute left-3 top-16 z-20 flex flex-col gap-2">
         <div className="pointer-events-auto inline-flex items-center justify-center gap-1 self-start rounded-full border-2 border-[#d9ab50] bg-[#2a1609]/92 px-2.5 py-0.5 text-[9px] font-black tracking-[0.16em] text-amber-200 shadow-[0_2px_0_#160b04]">
           <span>仲間</span>
           <span className="text-[#ffe28a]">{monsters.length}</span>
@@ -802,12 +994,19 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
       {/* ======================================================= */}
       <div className="relative z-20 mx-auto w-full px-3 pb-2 pt-2 lg:pointer-events-none lg:absolute lg:bottom-3 lg:left-[96px] lg:right-[344px] lg:mx-auto lg:w-auto lg:max-w-[550px] lg:p-0">
         <div>
-          {/* 王道RPGメッセージウィンドウ（タップで重要ワード切替＋ちびキャラ跳ね） */}
-          {activeDialogue && (
-            <button
-              type="button"
+          {/* 王道RPGメッセージウィンドウ（タップで重要ワード切替＋ちびキャラ跳ね＋★苦手ピン留め） */}
+          {(activeDialogue || pinFilterOnly) && (
+            <div
+              role="button"
+              tabIndex={0}
               onClick={handleAdvanceDialogue}
-              className="pointer-events-auto rpg-hud-wood group relative w-full p-1.5 text-left transition-transform duration-100 hover:-translate-y-0.5 active:translate-y-0.5"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleAdvanceDialogue();
+                }
+              }}
+              className="pointer-events-auto rpg-hud-wood group relative w-full cursor-pointer p-1.5 text-left transition-transform duration-100 hover:-translate-y-0.5 active:translate-y-0.5"
             >
               <BrassRivets />
               <div
@@ -841,7 +1040,7 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
                     />
                   </div>
 
-                  {/* 右：ネームプレート＋セリフ本文＋点滅カーソル */}
+                  {/* 右：ネームプレート＋フィルター＋ピン留め＋セリフ本文 */}
                   <div className="min-w-0 flex-1 pr-3">
                     <div className="flex flex-wrap items-center justify-between gap-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -857,19 +1056,76 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
                               : 'border-[#9e6f2d] bg-amber-200/90 text-[#351c08]'
                           }`}
                         >
-                          {activeDialogue.tag}
+                          {activeDialogue ? activeDialogue.tag : '★ 苦手のみ'}
                         </span>
+
+                        {/* ★苦手のみ表示フィルターボタン */}
+                        <button
+                          type="button"
+                          onClick={handleTogglePinFilter}
+                          aria-pressed={pinFilterOnly}
+                          title="★を付けた苦手ワードだけを表示"
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black transition-all active:translate-y-0.5 ${
+                            pinFilterOnly
+                              ? 'border-[#7c4d21] bg-gradient-to-b from-[#fde078] to-[#e0a22e] text-[#2d1604] shadow-[0_1px_0_#4a2c14]'
+                              : 'border-[#b99658]/80 bg-[#fffaf0]/90 text-[#593518] hover:bg-amber-100'
+                          }`}
+                        >
+                          <span>{pinFilterOnly ? '★' : '☆'}</span>
+                          <span>苦手のみ({pinnedCount}件)</span>
+                        </button>
                       </div>
 
-                      <span className="rounded-md border border-[#b99658]/60 bg-[#4a2c14]/10 px-1.5 py-0.5 text-[10px] font-black text-[#593518]">
-                        {(dialogueIndex % dialogueLines.length) + 1} /{' '}
-                        {dialogueLines.length}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded-md border border-[#b99658]/60 bg-[#4a2c14]/10 px-1.5 py-0.5 text-[10px] font-black text-[#593518]">
+                          {displayedDialogueLines.length > 0
+                            ? `${(dialogueIndex % displayedDialogueLines.length) + 1} / ${displayedDialogueLines.length}`
+                            : '0 / 0'}
+                        </span>
+
+                        {/* ★（苦手ピン留め）トグルボタン */}
+                        {activeDialogue && (
+                          <button
+                            type="button"
+                            onClick={handleTogglePin}
+                            aria-pressed={isActiveDialoguePinned}
+                            aria-label={
+                              isActiveDialoguePinned
+                                ? '苦手ピン留めを解除'
+                                : '苦手ワードとしてピン留め'
+                            }
+                            title={
+                              isActiveDialoguePinned
+                                ? '★ピン留め済み（クリックで解除）'
+                                : '☆苦手ワードにピン留め'
+                            }
+                            className={`inline-flex h-6 w-6 items-center justify-center rounded-md border transition-all active:translate-y-0.5 ${
+                              isActiveDialoguePinned
+                                ? 'border-[#8f5614] bg-gradient-to-b from-[#ffe484] to-[#e5a429] text-[#592b04] shadow-[0_1px_0_#4a2c14]'
+                                : 'border-[#b99658]/80 bg-[#fffaf0]/90 text-[#8c6838] hover:border-[#8f5614] hover:bg-amber-100'
+                            }`}
+                          >
+                            <Star
+                              className={`h-3.5 w-3.5 ${
+                                isActiveDialoguePinned
+                                  ? 'fill-amber-600 text-amber-800'
+                                  : 'text-[#8c6838]'
+                              }`}
+                            />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    <p className="mt-1.5 text-xs font-black leading-snug sm:text-[13px]">
-                      「{activeDialogue.text}」
-                    </p>
+                    {activeDialogue ? (
+                      <p className="mt-1.5 text-xs font-black leading-snug sm:text-[13px]">
+                        「{activeDialogue.text}」
+                      </p>
+                    ) : (
+                      <p className="mt-1.5 text-xs font-bold leading-snug text-[#78350f]">
+                        まだ★が付いたワードがありません。「苦手のみ」をOFFにして、覚えにくいワードの☆を押してください。
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -887,7 +1143,7 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
                   ▼
                 </span>
               </div>
-            </button>
+            </div>
           )}
         </div>
       </div>
@@ -987,7 +1243,11 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
 
               <button
                 type="button"
-                onClick={openReviewModal}
+                onClick={
+                  selectedMonster.state === 'gone'
+                    ? () => openEscapeLetterModal(selectedMonster.id)
+                    : openReviewModal
+                }
                 className={`rpg-cmd-btn flex w-full items-center justify-center gap-1.5 py-2 text-xs ${
                   selectedMonster.state === 'rampage' ||
                   selectedMonster.state === 'gone'
@@ -995,12 +1255,19 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
                     : 'rpg-cmd-forest'
                 }`}
               >
-                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                {selectedMonster.state === 'rampage'
-                  ? '3問復習で暴走鎮静化 (+80 Pt)'
-                  : selectedMonster.state === 'gone'
-                  ? '3問テストで呼び戻す (+80 Pt)'
-                  : '3問ミニ復習 (+80 Pt)'}
+                {selectedMonster.state === 'gone' ? (
+                  <>
+                    <Mail className="h-3.5 w-3.5 shrink-0" />
+                    <span>✉️ 置き手紙を見て奪還バトルへ（全2問）</span>
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                    {selectedMonster.state === 'rampage'
+                      ? '3問復習で暴走鎮静化 (+80 Pt)'
+                      : '3問ミニ復習 (+80 Pt)'}
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -1119,6 +1386,306 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
           </div>
         </div>
       )}
+
+      {/* ステップA：脱走モンスターからの「✉️ 置き手紙」モーダル */}
+      {escapeModalPhase === 'letter' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-[2px]">
+          <div className="rpg-hud-wood w-full max-w-lg p-3">
+            <BrassRivets />
+            <div className="rpg-hud-parchment space-y-4 p-6">
+              <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#f0c96d] bg-gradient-to-b from-rose-600 to-rose-800 text-lg text-amber-100 shadow-[0_2px_0_#380b0b]">
+                    ✉️
+                  </span>
+                  <div>
+                    <span className="text-[10px] font-black tracking-wider text-rose-700">
+                      牧場の跡地に残された手紙
+                    </span>
+                    <h3 className="text-lg font-black text-[#2d1807]">
+                      ✉️ {selectedMonster.name} からの置き手紙
+                    </h3>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEscapeModalPhase('closed')}
+                  className="rounded-lg border-2 border-[#4a2c14] bg-[#fffaf0] p-1.5 text-[#2d1807] shadow-[0_2px_0_#2d1807] transition-transform active:translate-y-0.5"
+                  aria-label="置き手紙を閉じる"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="relative rounded-xl border-2 border-[#b48942] bg-[#fffdf5] p-5 shadow-[inset_0_2px_8px_rgba(122,74,24,0.14)]">
+                <p className="text-sm font-bold leading-relaxed text-[#2d1807]">
+                  ご主人へ。
+                  <br />
+                  7日も会いに来てくれないなんて…もう『
+                  <span className="font-black text-rose-700">
+                    {selectedMonster.keyPoints[0] || selectedMonster.lectureTitle}
+                  </span>
+                  』のことも忘れちゃったんでしょ？
+                  <br />
+                  記憶の彼方で待ってるから、本気で連れ戻しに来て！
+                </p>
+                <p className="mt-3 text-right text-xs font-black text-[#7c4d21]">
+                  ── {selectedMonster.name}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={startEscapeBattle}
+                  className="rpg-btn-crimson flex w-full items-center justify-center gap-2 py-3 text-sm font-black"
+                >
+                  <Swords className="h-4 w-4 text-amber-200" />
+                  <span>
+                    ⚔️ 追いかけてバトルで連れ戻す！（全{escapeTotalQuestions}問）
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEscapeModalPhase('closed')}
+                  className="w-full rounded-xl border-2 border-[#8c6231] bg-[#f5e5bd] py-2 text-xs font-black text-[#4a2c14] transition-colors hover:bg-[#ecd399]"
+                >
+                  あとで追いかけに行く
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ステップB：脱走ボス奪還ミニバトルモーダル（全2問勝負） */}
+      {escapeModalPhase === 'battle' && (() => {
+        const assets = getBossAssetUrls(selectedMonster.style);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-[2px]">
+            <div className="rpg-hud-wood w-full max-w-2xl p-2.5">
+              <BrassRivets />
+              <div className="overflow-hidden rounded-[12px] border-2 border-[#4a2c14] bg-[#fbf1d8]">
+                {/* 上部：ダンジョン背景＆ボスHP＆ボス／ゆるキャラ表示ステージ */}
+                <div className="relative h-52 w-full overflow-hidden border-b-2 border-[#4a2c14] bg-slate-950 sm:h-56">
+                  <Image
+                    src={assets.bgDungeon}
+                    alt=""
+                    fill
+                    sizes="(max-width: 768px) 100vw, 672px"
+                    className="pointer-events-none select-none object-cover opacity-80"
+                  />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/75 via-slate-950/25 to-slate-950/80" />
+
+                  {/* ヒット時の赤いフラッシュオーバーレイ */}
+                  {escapeBossHitAnim && (
+                    <div className="pointer-events-none absolute inset-0 bg-rose-600/35 transition-opacity" />
+                  )}
+
+                  {/* バトルヘッダー＆閉じるボタン */}
+                  <div className="relative z-10 flex items-center justify-between gap-2 px-4 pt-2.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f0c96d] bg-[#2a170a]/90 px-3 py-0.5 text-[11px] font-black text-amber-100 shadow">
+                      {escapeBattleOutcome === 'won'
+                        ? `✨ 浄化成功！${selectedMonster.name}を取り戻した！`
+                        : `⚔️ 記憶の彼方で野生化した ${selectedMonster.name} があらわれた！`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setEscapeModalPhase('closed')}
+                      className="rounded-lg border-2 border-[#f0c96d] bg-[#2a170a]/90 p-1 text-amber-100 hover:bg-[#4a2c14]"
+                      aria-label="奪還バトルを閉じる"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {/* ボスHPゲージ（100% → 50% → 0%） */}
+                  <div className="relative z-10 mx-auto mt-2 max-w-md px-4">
+                    <div className="flex items-center justify-between text-[11px] font-black text-amber-100 drop-shadow">
+                      <span>BOSS HP</span>
+                      <span>{escapeBossHpPercent}%</span>
+                    </div>
+                    <div className="mt-0.5 h-3 w-full overflow-hidden rounded-full border-2 border-[#f0c96d] bg-slate-950/90 shadow-inner">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-rose-600 via-red-500 to-amber-400 transition-all duration-300"
+                        style={{ width: `${escapeBossHpPercent}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* 中央：怖いボス姿 ⇄ 勝利時は可愛いゆるキャラ姿 */}
+                  <div className="relative z-10 flex h-32 items-center justify-center sm:h-36">
+                    {escapeBattleOutcome === 'won' ? (
+                      <div className="relative flex items-center justify-center">
+                        <div className="rpg-magic-ring absolute h-28 w-28" />
+                        <Image
+                          src={assets.chibi}
+                          alt={selectedMonster.name}
+                          width={120}
+                          height={120}
+                          className="animate-ranch-happy relative z-10 h-28 w-28 object-contain drop-shadow-[0_6px_14px_rgba(250,204,21,0.75)]"
+                        />
+                      </div>
+                    ) : (
+                      <div className="relative flex items-center justify-center">
+                        <Image
+                          src={assets.boss}
+                          alt={selectedMonster.name}
+                          width={150}
+                          height={150}
+                          className={`h-32 w-32 object-contain transition-all duration-150 sm:h-36 sm:w-36 ${
+                            escapeBossHitAnim
+                              ? 'animate-shake-hit scale-105 brightness-125 drop-shadow-[0_0_24px_rgba(239,68,68,1)]'
+                              : 'drop-shadow-[0_8px_16px_rgba(0,0,0,0.75)]'
+                          }`}
+                        />
+                        {escapeBossHitAnim && (
+                          <span className="absolute -right-6 top-2 rounded-full border-2 border-amber-200 bg-rose-600 px-2.5 py-0.5 text-xs font-black text-white shadow-lg">
+                            HIT! -{Math.round(100 / escapeTotalQuestions)}%
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 下部：クイズ回答エリアまたは勝敗リザルト */}
+                <div className="rpg-hud-parchment rounded-none border-0 p-4">
+                  {escapeBattleOutcome === 'won' ? (
+                    <div className="space-y-3 text-center">
+                      <p className="rounded-xl border-2 border-[#2d6a36] bg-emerald-100 p-3 text-sm font-black text-emerald-900">
+                        ✨ 浄化成功！『{selectedMonster.name}』が牧場に帰ってきた！（+80 単位Pt）
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setEscapeModalPhase('closed')}
+                        className="rpg-cmd-btn rpg-cmd-gold w-full py-2.5 text-sm"
+                      >
+                        牧場に戻る
+                      </button>
+                    </div>
+                  ) : escapeBattleOutcome === 'lost' ? (
+                    <div className="space-y-3 text-center">
+                      <p className="rounded-xl border-2 border-rose-700 bg-rose-100 p-3 text-sm font-black text-rose-900">
+                        逃げられてしまった…！要点を見直してもう一度挑もう
+                      </p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <button
+                          type="button"
+                          onClick={startEscapeBattle}
+                          className="rpg-btn-crimson flex w-full items-center justify-center gap-1.5 py-2.5 text-xs font-black"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>🔄 もう一度バトルする</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEscapeModalPhase('closed')}
+                          className="rpg-cmd-btn rpg-cmd-gold w-full py-2.5 text-xs"
+                        >
+                          牧場に戻る
+                        </button>
+                      </div>
+                    </div>
+                  ) : activeEscapeQuestion ? (
+                    <div className="space-y-2.5">
+                      <div className="rounded-xl border-2 border-[#7c4d21] bg-[#fffaf0] px-3.5 py-2.5 shadow-[inset_0_1px_4px_rgba(92,58,24,0.12)]">
+                        <div className="flex items-center justify-between text-[11px] font-black text-[#78350f]">
+                          <span>
+                            第 {escapeBattleStep + 1} 問 / {escapeBattleQuestions.length} 問（全問正解で奪還！）
+                          </span>
+                          <span>出典スライド p.{activeEscapeQuestion.pageNumber}</span>
+                        </div>
+                        <p className="mt-1 text-xs font-black text-[#2d1807] sm:text-sm">
+                          {activeEscapeQuestion.prompt}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        {activeEscapeQuestion.choices.map((ch, idx) => {
+                          const isPicked = escapePickedAnswer === idx;
+                          const isCorrect =
+                            idx === activeEscapeQuestion.correctIndex;
+                          let cls =
+                            'border-[#5c3a21] bg-[#fffaf0] hover:bg-amber-100 text-[#2d1807]';
+                          if (escapePickedAnswer !== null) {
+                            if (isCorrect)
+                              cls =
+                                'border-[#14532d] bg-emerald-300 text-[#14532d]';
+                            else if (isPicked)
+                              cls = 'border-rose-900 bg-rose-500 text-white';
+                            else
+                              cls =
+                                'border-slate-400 bg-slate-200 text-slate-500';
+                          }
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              disabled={escapePickedAnswer !== null}
+                              onClick={() => handleAnswerEscapeBattle(idx)}
+                              className={`w-full rounded-xl border-2 px-3 py-2 text-left text-xs font-black shadow-[0_2px_0_#2d1807] transition-all active:translate-y-0.5 ${cls}`}
+                            >
+                              {idx + 1}. {ch}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {escapePickedAnswer !== null && (
+                        <div className="space-y-2">
+                          <div
+                            className={`rounded-xl border-2 p-2.5 text-xs font-bold ${
+                              escapePickedAnswer ===
+                              activeEscapeQuestion.correctIndex
+                                ? 'border-emerald-700 bg-emerald-100 text-emerald-950'
+                                : 'border-rose-700 bg-rose-100 text-rose-950'
+                            }`}
+                          >
+                            <span className="font-black">
+                              {escapePickedAnswer ===
+                              activeEscapeQuestion.correctIndex
+                                ? '⚔️ 攻撃ヒット！ボスにダメージを与えた！ '
+                                : '💥 ミス！ダメージを与えられなかった… '}
+                            </span>
+                            根拠: {activeEscapeQuestion.evidence}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleNextEscapeBattle}
+                            className="rpg-cmd-btn rpg-cmd-gold w-full py-2 text-sm"
+                          >
+                            {escapeBattleStep < escapeBattleQuestions.length - 1
+                              ? '次の問題へ →'
+                              : '決着を見る →'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-3 text-center">
+                      <p className="text-xs font-bold text-[#5c3a21]">
+                        復習問題が見つかりませんでした。そのまま牧場へ呼び戻せます。
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEscapeBattleOutcome('won');
+                          reviewMonsterSuccess(selectedMonster.id, 80);
+                          playSfx('heal', soundEnabled);
+                        }}
+                        className="rpg-cmd-btn rpg-cmd-gold w-full py-2.5 text-sm"
+                      >
+                        牧場へ呼び戻す
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
