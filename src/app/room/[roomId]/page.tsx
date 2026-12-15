@@ -1708,9 +1708,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           </div>
           {/* 味方チームHP：ハート＋横長ゲージ＋ゲージに重ねた数値 */}
           <div className="relative flex items-center gap-1.5">
-            {/* 回復（緑）をゲージの上辺にまたがせる。被ダメージはステージ中央に出すのでここには出さない */}
+            {/* 回復（緑）はゲージに被らないよう上の段（コンボ行の空き）に出す。被ダメージはステージ中央に出すのでここには出さない */}
             {damagePopup && damagePopup.heal > 0 && (
-              <span className="pointer-events-none absolute -top-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap text-lg font-black leading-none text-emerald-400 [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000,0_-1px_0_#000]">
+              <span className="pointer-events-none absolute bottom-full left-1/2 mb-0.5 z-10 -translate-x-1/2 whitespace-nowrap text-lg font-black leading-none text-emerald-400 [text-shadow:0_2px_0_#000,0_0_4px_#000,1px_0_0_#000,-1px_0_0_#000,0_-1px_0_#000]">
                 +{damagePopup.heal}
               </span>
             )}
