@@ -302,7 +302,7 @@ export function OnlineRoomPanel({
 
               <button
                 type="button"
-                className="rpg-btn-gold flex w-full items-center justify-center gap-1.5 px-4 py-2 text-sm font-black"
+                className="rpg-btn-gold flex w-full !shadow-[inset_0_1px_0_rgba(255,248,215,0.7)] active:!translate-y-0 items-center justify-center gap-1.5 px-4 py-2 text-sm font-black"
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(inviteUrl);
