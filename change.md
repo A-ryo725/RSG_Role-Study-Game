@@ -1,5 +1,12 @@
 # 変更履歴
 
+## 2026-12-15 クイズの「次へ」ボタンの影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`（1人モード）
+- `src/components/battle/OnlineBattleRoom.tsx`（オンライン）
+### 変更内容
+- 解説画面の「次へ」ボタン（最後の問題のリザルトへ進む「次へ」も含む）の影と、ホバーで浮く動きを削除
+
 ## 2026-12-15 1人モードの解説画面は自分で「次へ」を押すまで進まないように変更（newbattle ブランチ）
 ### 変更したファイル
 - `src/app/room/[roomId]/page.tsx`

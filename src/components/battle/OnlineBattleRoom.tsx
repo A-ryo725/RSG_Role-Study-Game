@@ -594,14 +594,14 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   // 「次へ」（全員が押す／締切で次へ）。最後の問題はリザルトへ
   const advanceControls = !revealed ? null : finished ? (
     turn?.result && battle.outcome ? (
-      <button type="button" onClick={goToResult} title="何かキーを押してもリザルトへ進めます" className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5">次へ</button>
+      <button type="button" onClick={goToResult} title="何かキーを押してもリザルトへ進めます" className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5 !shadow-none !transform-none">次へ</button>
     ) : null
   ) : (
     <div className="flex items-center gap-2 sm:flex-col sm:gap-0.5">
       {selfReady ? (
         <span className="text-xs font-black text-[#2d6a36]">準備OK</span>
       ) : (
-        <button type="button" onClick={ready} disabled={busy} title="何かキーを押しても次へ進めます" className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5">次へ</button>
+        <button type="button" onClick={ready} disabled={busy} title="何かキーを押しても次へ進めます" className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5 !shadow-none !transform-none">次へ</button>
       )}
       <span className="whitespace-nowrap text-[10px] font-bold text-[#78350f]">
         全員で次へ {readyUids.length}/{members.length}・あと{advanceSecondsLeft}秒

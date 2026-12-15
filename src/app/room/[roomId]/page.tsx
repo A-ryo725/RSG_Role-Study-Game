@@ -1264,7 +1264,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         type="button"
         onClick={handleFinishBattle}
         title="何かキーを押してもリザルトへ進めます"
-        className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5"
+        className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5 !shadow-none !transform-none"
       >
         次へ
       </button>
@@ -1274,7 +1274,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           type="button"
           onClick={handleSelfReady}
           title="何かキーを押しても次へ進めます"
-          className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5"
+          className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5 !shadow-none !transform-none"
         >
           次へ
         </button>
