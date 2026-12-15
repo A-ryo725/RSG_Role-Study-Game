@@ -1083,3 +1083,12 @@ body:has([data-hide-navbar='true']) [data-navbar='true'] {
   .level-roll-in, .level-bar-flash { animation: none; }
   .level-bar-flash { opacity: 0; }
 }
+
+/* スクロールはできるが、スクロールバーは表示しない */
+.scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}

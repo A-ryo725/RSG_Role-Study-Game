@@ -911,7 +911,8 @@ function RanchPageContent() {
           </button>
         </div>
 
-        <div className="flex max-h-[44vh] flex-col gap-2 overflow-y-auto pr-1 pt-1">
+        {/* スクロールバーは出さない（ホイール・スワイプでは動かせる）。左の選択ポインタが切れないよう左に余白を取り、その分だけ左へずらす */}
+        <div className="scrollbar-hidden -ml-3 flex max-h-[44vh] flex-col gap-2 overflow-y-auto overflow-x-hidden pl-3 pr-1 pt-1">
           {favoritesOnly && sidebarMonsters.length === 0 ? (
             <div className="pointer-events-auto w-[76px] rounded-xl border-2 border-[#8a6533] bg-[#2a1609]/90 px-1.5 py-2 text-center text-[9px] font-bold leading-snug text-amber-200">
               お気に入り
