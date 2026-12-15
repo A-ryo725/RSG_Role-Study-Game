@@ -310,7 +310,7 @@ npm run dev
 | `tests/` | Firebase Emulatorでの結合テスト |
 
 ## チーム
-ムック
+ムック【技育CAMP2026】ハッカソン Vol.7
 | メンバー | 担当 |
 | --- | --- |
 | [ri1213ts](https://github.com/ri1213ts) | AI・クイズ生成 |
