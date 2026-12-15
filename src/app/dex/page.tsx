@@ -102,6 +102,8 @@ export default function BossDexPage() {
     };
   }, [activeEntry]);
 
+  const [showCrownInDex, setShowCrownInDex] = useState(true);
+
   const handleOpenDetail = (entry: DexEntry) => {
     if (!entry.unlocked) {
       playSfx('wrong', soundEnabled);
@@ -110,6 +112,7 @@ export default function BossDexPage() {
     playSfx('click', soundEnabled);
     setSelectedStyle(entry.style);
     setViewForm('boss');
+    setShowCrownInDex(true);
   };
 
   const handleToggleDemoLock = () => {
@@ -268,9 +271,17 @@ export default function BossDexPage() {
                         />
                       </div>
 
-                      {/* 解放済みなら右下に浄化後ちびアイコンを添える */}
+                      {/* 解放済みなら右下に浄化後ちびアイコンを添える（Lv.5 MAXなら王冠付き） */}
                       {entry.unlocked ? (
                         <div className="absolute bottom-2 right-2 z-20 flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#f0c96d] bg-[#fffaf0]/95 p-1 shadow-[0_2px_0_#1c0f05]">
+                          {entry.maxLeitnerBox >= 5 && (
+                            <span
+                              title="なつき度MAX・黄金の王冠解放済み"
+                              className="absolute -right-1.5 -top-2 flex h-5 w-5 items-center justify-center rounded-full border border-[#4a2c14] bg-amber-300 text-[11px] shadow"
+                            >
+                              👑
+                            </span>
+                          )}
                           <Image
                             src={assets.chibi}
                             alt={theme.chibiName}
@@ -325,6 +336,11 @@ export default function BossDexPage() {
                             </div>
                             <div className="text-sm font-black text-emerald-800">
                               Lv.{entry.maxLeitnerBox} / 5
+                              {entry.maxLeitnerBox >= 5 && (
+                                <span className="ml-1" title="黄金の王冠解放済み">
+                                  👑
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -377,6 +393,8 @@ export default function BossDexPage() {
               const theme = BOSS_THEMES[activeEntry.style];
               const assets = getBossAssetUrls(activeEntry.style);
               const isBossView = viewForm === 'boss';
+              const hasCrown = activeEntry.maxLeitnerBox >= 5;
+              const displayCrown = !isBossView && hasCrown && showCrownInDex;
 
               return (
                 <div className="rpg-parchment p-4 sm:px-5">
@@ -396,6 +414,8 @@ export default function BossDexPage() {
                       <h2 className="mt-0.5 text-xl font-black text-[#2d1807]">
                         {isBossView
                           ? theme.bossName
+                          : displayCrown
+                          ? `👑 ${activeEntry.primaryMonster?.name || theme.chibiName}（王冠解放）`
                           : `${activeEntry.primaryMonster?.name || theme.chibiName}（浄化後）`}
                       </h2>
                     </div>
@@ -439,11 +459,34 @@ export default function BossDexPage() {
                           className={`absolute left-3 top-3 z-20 rounded-full border-2 px-2.5 py-0.5 text-[11px] font-black ${
                             isBossView
                               ? 'border-amber-300 bg-rose-700 text-amber-100'
+                              : displayCrown
+                              ? 'border-[#4a2c14] bg-gradient-to-r from-amber-300 to-yellow-200 text-[#2d1807] shadow'
                               : 'border-[#4a2c14] bg-amber-300 text-[#2d1807]'
                           }`}
                         >
-                          {isBossView ? 'ボス姿' : '浄化後のゆるキャラ姿'}
+                          {isBossView
+                            ? 'ボス姿'
+                            : displayCrown
+                            ? '👑 王冠ゆるキャラ姿'
+                            : '浄化後のゆるキャラ姿'}
                         </span>
+
+                        {!isBossView && hasCrown && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playSfx('click', soundEnabled);
+                              setShowCrownInDex((prev) => !prev);
+                            }}
+                            className={`absolute right-3 top-3 z-20 rounded-full border-2 px-2.5 py-0.5 text-[10px] font-black shadow transition-all active:translate-y-0.5 ${
+                              showCrownInDex
+                                ? 'border-[#4a2c14] bg-amber-300 text-[#2d1807] hover:bg-amber-200'
+                                : 'border-[#7c4d21] bg-white/90 text-[#5c3a21] hover:bg-amber-50'
+                            }`}
+                          >
+                            👑 王冠 {showCrownInDex ? 'ON' : 'OFF'}
+                          </button>
+                        )}
 
                         {/* 3Dモデル：ゆっくり回り、ドラッグで向きを変えられる */}
                         <div
@@ -456,9 +499,10 @@ export default function BossDexPage() {
                           }`}
                         >
                           <DexModelViewer
-                            key={viewForm}
+                            key={`${viewForm}-${displayCrown ? 'crown' : 'plain'}`}
                             style={activeEntry.style}
                             form={viewForm}
+                            crowned={displayCrown}
                             interactive
                           />
                         </div>
@@ -502,7 +546,7 @@ export default function BossDexPage() {
                               : 'border-[#7c4d21] bg-[#fffaf0] text-[#4a2c14] hover:bg-amber-100'
                           }`}
                         >
-                          ゆるキャラ姿
+                          {hasCrown ? '👑 ゆるキャラ姿' : 'ゆるキャラ姿'}
                         </button>
                       </div>
 

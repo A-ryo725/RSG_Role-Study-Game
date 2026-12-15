@@ -30,6 +30,17 @@ import { RanchMotion, RanchWordItem } from '@/types';
 import { useOnlineRanch } from '@/lib/firebase/useOnlineRanch';
 import { OnlineRanch } from '@/components/OnlineRanch';
 import { preloadRanchAssets } from '@/components/three/ranchPreload';
+import type { RanchFeedingEffect } from '@/components/three/RanchDioramaScene';
+import {
+  EMPTY_FOOD_INVENTORY,
+  RANCH_FOODS,
+  RANCH_FOOD_STORAGE_KEY,
+  RANCH_FOOD_UPDATED_EVENT,
+  RanchFoodDef,
+  RanchFoodInventory,
+  consumeRanchFood,
+  loadRanchFoodInventory,
+} from '@/lib/ranchFood';
 
 interface StoredExamSchedule {
   id: string;
@@ -110,6 +121,7 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
     monsters,
     updateMonsterState,
     reviewMonsterSuccess,
+    feedMonster,
     soundEnabled,
   } = useAppStore();
 
@@ -162,6 +174,43 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
   const [demoOpen, setDemoOpen] = useState(false);
   const [isAvatarBouncing, setIsAvatarBouncing] = useState(false);
   const bounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // えさ所持数・もぐもぐ演出・特別セリフ・王冠解放トースト
+  const [foodInventory, setFoodInventory] = useState<RanchFoodInventory>(() => ({
+    ...EMPTY_FOOD_INVENTORY,
+  }));
+  const [feedingEffect, setFeedingEffect] = useState<RanchFeedingEffect | null>(
+    null
+  );
+  const [feedSpecialDialogue, setFeedSpecialDialogue] = useState<{
+    tag: string;
+    text: string;
+  } | null>(null);
+  const [showShopHint, setShowShopHint] = useState(false);
+  const [crownToast, setCrownToast] = useState<string | null>(null);
+  const crownToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const syncFood = () => setFoodInventory(loadRanchFoodInventory());
+    syncFood();
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === RANCH_FOOD_STORAGE_KEY) syncFood();
+    };
+    window.addEventListener(RANCH_FOOD_UPDATED_EVENT, syncFood);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(RANCH_FOOD_UPDATED_EVENT, syncFood);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (crownToastTimerRef.current) {
+        clearTimeout(crownToastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -232,6 +281,8 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
 
   useEffect(() => {
     setDialogueIndex(0);
+    setFeedSpecialDialogue(null);
+    setShowShopHint(false);
   }, [selectedMonster?.id, dialogueMode]);
 
   const dialogueLines = useMemo(() => {
@@ -362,12 +413,68 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
 
   const handleAdvanceDialogue = () => {
     triggerAvatarBounce();
+    if (feedSpecialDialogue) {
+      setFeedSpecialDialogue(null);
+      playSfx('stamp', soundEnabled);
+      return;
+    }
     if (displayedDialogueLines.length <= 1) {
       playSfx('click', soundEnabled);
       return;
     }
     setDialogueIndex((prev) => (prev + 1) % displayedDialogueLines.length);
     playSfx('stamp', soundEnabled);
+  };
+
+  const handleFeedMonster = (food: RanchFoodDef) => {
+    if (!selectedMonster || selectedMonster.state === 'gone') return;
+    const { ok, inventory } = consumeRanchFood(food.id);
+    setFoodInventory(inventory);
+    if (!ok) {
+      playSfx('wrong', soundEnabled);
+      setShowShopHint(true);
+      return;
+    }
+
+    setShowShopHint(false);
+    const { reachedMax } = feedMonster(selectedMonster.id, food.boostLevel);
+    playSfx('heal', soundEnabled);
+    triggerAvatarBounce();
+
+    setFeedingEffect({
+      monsterId: selectedMonster.id,
+      foodType: food.id,
+      timestamp: Date.now(),
+    });
+
+    const kp =
+      selectedMonster.keyPoints[0] ||
+      selectedMonster.weakQuestions[0]?.evidence ||
+      `${selectedMonster.lectureTitle}の基本要点`;
+
+    const specialText =
+      food.id === 'pancake'
+        ? `もぐもぐ…🍰 ごほうびパンケーキ最高だ！お礼にとっておきの試験対策を教えるね：『${kp}』！`
+        : food.id === 'honey'
+        ? `もぐもぐ…🍯 ひらめきハチミツあま〜い！とっておきの試験対策を伝授するよ：『${kp}』！`
+        : `もぐもぐ…🍎 知識のリンゴおいしい！元気が出たよ！大事なポイント『${kp}』もバッチリ思い出せた！`;
+
+    setFeedSpecialDialogue({
+      tag: `${food.emoji} もぐもぐ特別セリフ`,
+      text: specialText,
+    });
+
+    if (reachedMax) {
+      setCrownToast(
+        `👑 なつき度MAX！『${selectedMonster.name}』に黄金の王冠が解放された！`
+      );
+      if (crownToastTimerRef.current) {
+        clearTimeout(crownToastTimerRef.current);
+      }
+      crownToastTimerRef.current = setTimeout(() => {
+        setCrownToast(null);
+      }, 4500);
+    }
   };
 
   const handleTogglePin = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -704,6 +811,7 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
           onNextSpeech={handleNextSpeech}
           onSelectMonster={handleSelectMonster}
           onOpenEscapeLetter={openEscapeLetterModal}
+          feedingEffect={feedingEffect}
         />
       </div>
 
@@ -879,6 +987,16 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
             </span>
           </button>
         )}
+
+        {/* 👑 なつき度MAX 黄金の王冠解放 祝福トースト */}
+        {crownToast && (
+          <div
+            role="status"
+            className="pointer-events-auto animate-bounce rounded-xl border-2 border-[#fff3b8] bg-gradient-to-r from-[#b37517] via-[#eab308] to-[#b37517] px-4 py-1.5 text-center text-xs font-black text-[#2d1604] shadow-[0_4px_0_#3a210d,0_0_18px_rgba(250,204,21,0.85)]"
+          >
+            {crownToast}
+          </div>
+        )}
       </div>
 
       {/* ======================================================= */}
@@ -1049,14 +1167,20 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
                         </span>
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[10px] font-black ${
-                            selectedMonster.state === 'rampage'
+                            feedSpecialDialogue
+                              ? 'border-amber-600 bg-gradient-to-r from-amber-300 to-yellow-200 text-[#3a1f05]'
+                              : selectedMonster.state === 'rampage'
                               ? 'border-rose-800 bg-rose-600 text-white'
                               : selectedMonster.state === 'gone'
                               ? 'border-slate-600 bg-slate-700 text-slate-100'
                               : 'border-[#9e6f2d] bg-amber-200/90 text-[#351c08]'
                           }`}
                         >
-                          {activeDialogue ? activeDialogue.tag : '★ 苦手のみ'}
+                          {feedSpecialDialogue
+                            ? feedSpecialDialogue.tag
+                            : activeDialogue
+                            ? activeDialogue.tag
+                            : '★ 苦手のみ'}
                         </span>
 
                         {/* ★苦手のみ表示フィルターボタン */}
@@ -1117,7 +1241,11 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
                       </div>
                     </div>
 
-                    {activeDialogue ? (
+                    {feedSpecialDialogue ? (
+                      <p className="mt-1.5 text-xs font-black leading-snug text-[#7c2d12] sm:text-[13px]">
+                        「{feedSpecialDialogue.text}」
+                      </p>
+                    ) : activeDialogue ? (
                       <p className="mt-1.5 text-xs font-black leading-snug sm:text-[13px]">
                         「{activeDialogue.text}」
                       </p>
@@ -1161,8 +1289,13 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
                 <div className="inline-flex items-center gap-1 rounded bg-[#8f1d1d]/10 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-[#8f1d1d]">
                   <span>飼育カルテ・お世話</span>
                 </div>
-                <h2 className="mt-0.5 truncate text-base font-black leading-tight text-[#2b1607]">
-                  {selectedMonster.name}
+                <h2 className="mt-0.5 flex items-center gap-1 truncate text-base font-black leading-tight text-[#2b1607]">
+                  <span className="truncate">{selectedMonster.name}</span>
+                  {selectedMonster.leitnerBox >= 5 && (
+                    <span title="なつき度MAX・黄金の王冠解放済み" className="shrink-0 text-sm">
+                      👑
+                    </span>
+                  )}
                 </h2>
               </div>
               <span
@@ -1230,8 +1363,62 @@ function RanchPageContent({ sourceTabs }: { sourceTabs?: React.ReactNode } = {})
               </ul>
             </div>
 
-            {/* ゲームコマンドボタン群：なでなでする ＋ 3問ミニ復習 */}
+            {/* ゲームコマンドボタン群：えさをあげる ＋ なでなでする ＋ 3問ミニ復習 */}
             <div className="space-y-1.5 border-t-2 border-[#c5a15d]/80 pt-2">
+              {selectedMonster.state !== 'gone' && (
+                <div className="rounded-xl border border-[#b48942] bg-[#fffaf0]/90 p-1.5">
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-black text-[#4b2b10]">
+                    <span>🍎 えさをあげる</span>
+                    <Link
+                      href="/?modal=shop"
+                      onClick={() => playSfx('click', soundEnabled)}
+                      className="text-[9px] font-black text-[#8f1d1d] underline decoration-[#c5a467] hover:text-rose-700"
+                    >
+                      交換所へ →
+                    </Link>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {RANCH_FOODS.map((food) => {
+                      const count = foodInventory[food.id] ?? 0;
+                      return (
+                        <button
+                          key={food.id}
+                          type="button"
+                          onClick={() => handleFeedMonster(food)}
+                          title={`${food.name}（${food.shortEffect}）`}
+                          className={`flex items-center justify-center gap-1 rounded-lg border-2 py-1 text-[11px] font-black transition-all active:translate-y-0.5 ${
+                            count > 0
+                              ? 'border-[#8c5a1b] bg-gradient-to-b from-[#fff7d6] to-[#f6d379] text-[#2d1604] shadow-[0_2px_0_#4a2c14] hover:brightness-105'
+                              : 'border-[#c5a467]/70 bg-[#f3ead6] text-[#8c7353] opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          <Image
+                            src={food.image}
+                            alt={food.name}
+                            width={28}
+                            height={28}
+                            className="h-7 w-7 shrink-0 object-contain drop-shadow-[0_1px_1px_rgba(45,24,7,0.3)]"
+                          />
+                          <span>×{count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(showShopHint ||
+                    (foodInventory.apple === 0 &&
+                      foodInventory.honey === 0 &&
+                      foodInventory.pancake === 0)) && (
+                    <Link
+                      href="/?modal=shop"
+                      onClick={() => playSfx('click', soundEnabled)}
+                      className="mt-1 block rounded bg-amber-100 px-1.5 py-0.5 text-center text-[9px] font-black text-[#8f1d1d] hover:bg-amber-200"
+                    >
+                      ホームの交換所で単位Ptと交換しよう！ →
+                    </Link>
+                  )}
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={handlePetMonster}
