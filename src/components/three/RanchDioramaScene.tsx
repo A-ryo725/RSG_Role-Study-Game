@@ -421,6 +421,298 @@ function SpeechBubbleBillboard({
   );
 }
 
+// 脱走中の置き手紙用ラベル（React 19 と Html の競合を避ける視認性の高い 3D ビルボード）
+function EscapeLetterLabelBillboard({
+  monsterName,
+  onClick,
+}: {
+  monsterName: string;
+  onClick: () => void;
+}) {
+  const { gl } = useThree();
+  const label = `✉️ ${monsterName}の置き手紙（クリック）`;
+
+  const texture = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const w = 640;
+    const h = 104;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const pad = 8;
+      const r = 24;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, r);
+      } else {
+        ctx.rect(pad, pad, w - pad * 2, h - pad * 2);
+      }
+      ctx.fillStyle = '#fff9ec';
+      ctx.fill();
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#dc2626';
+      ctx.stroke();
+
+      // 内側のゴールド飾り線
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(pad + 6, pad + 6, w - (pad + 6) * 2, h - (pad + 6) * 2, r - 5);
+      } else {
+        ctx.rect(pad + 6, pad + 6, w - (pad + 6) * 2, h - (pad + 6) * 2);
+      }
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#eab308';
+      ctx.stroke();
+
+      ctx.fillStyle = '#7f1d1d';
+      ctx.font = '900 32px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, w / 2, h / 2 + 2, w - 44);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }, [label]);
+
+  useEffect(() => {
+    return () => {
+      texture?.dispose();
+    };
+  }, [texture]);
+
+  if (!texture) return null;
+
+  return (
+    <Billboard follow position={[0, 1.52, 0]}>
+      <mesh
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick();
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          gl.domElement.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = 'auto';
+        }}
+      >
+        <planeGeometry args={[2.75, 0.46]} />
+        <meshBasicMaterial
+          map={texture}
+          transparent
+          toneMapped={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    </Billboard>
+  );
+}
+
+// 脱走中（state === 'gone'）のキャラ跡地：キャラ本体を完全に消し、置き手紙＆柵外への足跡を配置
+function EscapeLetterSpot({
+  monster,
+  basePosition,
+  selected,
+  index,
+  onSelect,
+  onOpenEscapeLetter,
+}: {
+  monster: RanchMonster;
+  basePosition: [number, number, number];
+  selected: boolean;
+  index: number;
+  onSelect: () => void;
+  onOpenEscapeLetter?: (monsterId: string) => void;
+}) {
+  const { gl } = useThree();
+  const envelopeRef = useRef<THREE.Group>(null);
+  const glowMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
+
+  // 置き手紙から木柵（島の外周）へ向かう方向と4歩分の足跡座標を算出
+  const footprints = useMemo(() => {
+    const [bx, , bz] = basePosition;
+    const len = Math.hypot(bx, bz);
+    const dirX = len > 0.2 ? bx / len : 0;
+    const dirZ = len > 0.2 ? bz / len : 1;
+    // 左右のオフセット用直交ベクトル
+    const perpX = -dirZ;
+    const perpZ = dirX;
+    const yaw = Math.atan2(dirX, dirZ);
+
+    return [0, 1, 2, 3].map((step) => {
+      const dist = 0.62 + step * 0.64;
+      const side = step % 2 === 0 ? 0.16 : -0.16;
+      return {
+        x: dirX * dist + perpX * side,
+        z: dirZ * dist + perpZ * side,
+        rotY: yaw,
+        opacity: 0.85 - step * 0.12,
+      };
+    });
+  }, [basePosition]);
+
+  useEffect(() => {
+    return () => {
+      gl.domElement.style.cursor = 'auto';
+    };
+  }, [gl]);
+
+  useFrame((state) => {
+    const t = state.clock.elapsedTime + index * 1.1;
+    if (envelopeRef.current) {
+      envelopeRef.current.position.y = 0.58 + Math.sin(t * 2.6) * 0.12;
+      envelopeRef.current.rotation.y = Math.sin(t * 1.15) * 0.35;
+      envelopeRef.current.rotation.z = Math.sin(t * 2.1) * 0.06;
+    }
+    if (glowMatRef.current) {
+      glowMatRef.current.emissiveIntensity = 0.22 + (Math.sin(t * 3.4) * 0.5 + 0.5) * 0.28;
+    }
+    if (ringRef.current) {
+      const s = 1 + Math.sin(t * 2.8) * 0.08;
+      ringRef.current.scale.set(s, s, 1);
+    }
+  });
+
+  const handleOpen = useCallback(() => {
+    onSelect();
+    onOpenEscapeLetter?.(monster.id);
+  }, [monster.id, onOpenEscapeLetter, onSelect]);
+
+  return (
+    <group position={basePosition}>
+      {/* 足元の控えめな光輪（クリック可能な目印） */}
+      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
+        <ringGeometry args={[0.42, 0.58, 24]} />
+        <meshBasicMaterial
+          color={selected ? '#facc15' : '#fda4af'}
+          transparent
+          opacity={0.78}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+        <circleGeometry args={[0.38, 18]} />
+        <meshBasicMaterial color="#0b2914" transparent opacity={0.24} />
+      </mesh>
+
+      {/* 🐾 牧場の外周（木柵の方向）へ向かって点々と続く足跡（4歩分） */}
+      {footprints.map((fp, idx) => (
+        <group
+          key={idx}
+          position={[fp.x, 0.028, fp.z]}
+          rotation={[0, fp.rotY, 0]}
+        >
+          {/* メイン肉球パッド */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} scale={[1, 1.25, 1]}>
+            <circleGeometry args={[0.11, 10]} />
+            <meshStandardMaterial
+              color="#4a270d"
+              roughness={0.95}
+              transparent
+              opacity={fp.opacity}
+            />
+          </mesh>
+          {/* つま先側の小さな指球3つ */}
+          {[
+            [-0.085, 0.13],
+            [0, 0.165],
+            [0.085, 0.13],
+          ].map(([ox, oz], toeIdx) => (
+            <mesh
+              key={toeIdx}
+              rotation={[-Math.PI / 2, 0, 0]}
+              position={[ox, 0.002, oz]}
+            >
+              <circleGeometry args={[0.042, 8]} />
+              <meshStandardMaterial
+                color="#5c3314"
+                roughness={0.95}
+                transparent
+                opacity={fp.opacity}
+              />
+            </mesh>
+          ))}
+        </group>
+      ))}
+
+      {/* ✉️ 浮遊する立体封筒＆赤い封蝋スタンプ */}
+      <group
+        ref={envelopeRef}
+        position={[0, 0.58, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          handleOpen();
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          gl.domElement.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = 'auto';
+        }}
+      >
+        {/* 封筒本体（温かみのあるアイボリー＋控えめな発光） */}
+        <mesh castShadow>
+          <boxGeometry args={[0.76, 0.5, 0.075]} />
+          <meshStandardMaterial
+            ref={glowMatRef}
+            color="#fffbeb"
+            emissive="#fef08a"
+            emissiveIntensity={0.28}
+            roughness={0.55}
+          />
+        </mesh>
+
+        {/* 封筒の縁取りライン */}
+        <mesh position={[0, 0, -0.002]}>
+          <boxGeometry args={[0.8, 0.54, 0.05]} />
+          <meshStandardMaterial color="#d4a64a" roughness={0.65} />
+        </mesh>
+
+        {/* 封筒のフラップ（V字の折り目ライン 前面・背面） */}
+        {[0.042, -0.042].map((zOff, sideIdx) => (
+          <group key={sideIdx} position={[0, 0, zOff]}>
+            <mesh position={[-0.19, 0.08, 0]} rotation={[0, 0, -0.58]}>
+              <boxGeometry args={[0.45, 0.025, 0.012]} />
+              <meshStandardMaterial color="#b48942" roughness={0.7} />
+            </mesh>
+            <mesh position={[0.19, 0.08, 0]} rotation={[0, 0, 0.58]}>
+              <boxGeometry args={[0.45, 0.025, 0.012]} />
+              <meshStandardMaterial color="#b48942" roughness={0.7} />
+            </mesh>
+            {/* 赤い封蝋スタンプ */}
+            <mesh
+              position={[0, -0.02, sideIdx === 0 ? 0.012 : -0.012]}
+              rotation={[Math.PI / 2, 0, 0]}
+            >
+              <cylinderGeometry args={[0.105, 0.115, 0.032, 16]} />
+              <meshStandardMaterial
+                color="#dc2626"
+                emissive="#ef4444"
+                emissiveIntensity={0.45}
+                roughness={0.35}
+              />
+            </mesh>
+          </group>
+        ))}
+      </group>
+
+      {/* 視認性の高いクリック誘導ラベル */}
+      <EscapeLetterLabelBillboard
+        monsterName={monster.name}
+        onClick={handleOpen}
+      />
+    </group>
+  );
+}
+
 function RanchMonsterActor({
   monster,
   basePosition,
@@ -2352,6 +2644,7 @@ function FloatingIslandRig({
   activeSpeech,
   onNextSpeech,
   onSelectMonster,
+  onOpenEscapeLetter,
   onOrbitLockChange,
 }: {
   monsters: RanchMonster[];
@@ -2359,6 +2652,7 @@ function FloatingIslandRig({
   activeSpeech?: RanchWordItem | null;
   onNextSpeech?: () => void;
   onSelectMonster: (id: string) => void;
+  onOpenEscapeLetter?: (monsterId: string) => void;
   onOrbitLockChange: (locked: boolean) => void;
 }) {
   const islandRef = useRef<THREE.Group>(null);
@@ -2372,20 +2666,32 @@ function FloatingIslandRig({
     <group ref={islandRef}>
       <FloatingIslandEnvironment />
       <FloatingSkyParticles />
-      {monsters.slice(0, ISLAND_POSITIONS.length).map((monster, idx) => (
-        <RanchMonsterActor
-          key={monster.id}
-          monster={monster}
-          basePosition={ISLAND_POSITIONS[idx]}
-          selected={monster.id === selectedId}
-          index={idx}
-          activeSpeech={monster.id === selectedId ? activeSpeech : null}
-          onNextSpeech={onNextSpeech}
-          onSelect={() => onSelectMonster(monster.id)}
-          onOrbitLockChange={onOrbitLockChange}
-          islandRef={islandRef}
-        />
-      ))}
+      {monsters.slice(0, ISLAND_POSITIONS.length).map((monster, idx) =>
+        monster.state === 'gone' ? (
+          <EscapeLetterSpot
+            key={`${monster.id}-gone`}
+            monster={monster}
+            basePosition={ISLAND_POSITIONS[idx]}
+            selected={monster.id === selectedId}
+            index={idx}
+            onSelect={() => onSelectMonster(monster.id)}
+            onOpenEscapeLetter={onOpenEscapeLetter}
+          />
+        ) : (
+          <RanchMonsterActor
+            key={monster.id}
+            monster={monster}
+            basePosition={ISLAND_POSITIONS[idx]}
+            selected={monster.id === selectedId}
+            index={idx}
+            activeSpeech={monster.id === selectedId ? activeSpeech : null}
+            onNextSpeech={onNextSpeech}
+            onSelect={() => onSelectMonster(monster.id)}
+            onOrbitLockChange={onOrbitLockChange}
+            islandRef={islandRef}
+          />
+        )
+      )}
     </group>
   );
 }
@@ -2396,12 +2702,14 @@ export const RanchDioramaScene = React.memo(function RanchDioramaScene({
   activeSpeech,
   onNextSpeech,
   onSelectMonster,
+  onOpenEscapeLetter,
 }: {
   monsters: RanchMonster[];
   selectedId: string;
   activeSpeech?: RanchWordItem | null;
   onNextSpeech?: () => void;
   onSelectMonster: (id: string) => void;
+  onOpenEscapeLetter?: (monsterId: string) => void;
 }) {
   const [orbitLocked, setOrbitLocked] = useState(false);
   const orbitRef = useRef<React.ComponentRef<typeof OrbitControls>>(null);
@@ -2443,6 +2751,7 @@ export const RanchDioramaScene = React.memo(function RanchDioramaScene({
         activeSpeech={activeSpeech}
         onNextSpeech={onNextSpeech}
         onSelectMonster={onSelectMonster}
+        onOpenEscapeLetter={onOpenEscapeLetter}
         onOrbitLockChange={handleOrbitLockChange}
       />
 
