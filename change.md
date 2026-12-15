@@ -1,5 +1,18 @@
 # 変更履歴
 
+## 2026-12-15 オンライン対戦にもレイド開始演出を付け、演出を1.5秒にした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/RaidStartOverlay.tsx`：演出全体をメンバー数によらず1.5秒に固定（登場のずれ・バネ・READY・フェードを短縮）
+- `src/components/battle/OnlineBattleRoom.tsx`：1問目の回答開始前に画面を開いたときだけ、同じ演出を画面中央に1回出す（途中参加・再読み込みでは出さない）
+- `src/lib/roomContracts.ts`：`BATTLE_INTRO_MS`（1500ms）を追加
+- `src/lib/server/turnService.ts`（担当外・了承済み）：バトル開始時の1問目だけ、回答開始（`startedAt`、回答時間の起点）と締切を `BATTLE_INTRO_MS` 遅らせる。2問目以降と旧ルールのルームは変更なし
+
+### 確認したこと
+- `npm run build` 成功、`npm test` 129件すべて成功
+- `npm run test:rooms:emulator`：pass 64 / fail 1。失敗1件（新ルールは個人コンボと敵体力を同期し…：敵体力 2 !== 4）は変更前のコードでも同じく失敗
+- オンライン画面での実際の見え方は未確認（2人以上の参加が必要）
+
 ## 2026-12-15 ボス出現の WARNING 演出を 3秒 → 2秒にした（newbattle ブランチ）
 
 ### 変更したファイル

@@ -1,7 +1,7 @@
 import 'server-only';
 import { Timestamp, type DocumentData, type Transaction } from 'firebase-admin/firestore';
 import { getAdminServices } from './firebaseAdmin';
-import { ROOM_CAPACITY, RoomError, type TurnResult, validateFields, validateRoomId } from '../roomContracts';
+import { BATTLE_INTRO_MS, ROOM_CAPACITY, RoomError, type TurnResult, validateFields, validateRoomId } from '../roomContracts';
 import { createOnlineBattle, nextOnlineQuestion, settleOnlineBattle } from './onlineBattle';
 import type { OnlineBattle } from '../roomContracts';
 import type { QuizQuestion } from '@/types';
@@ -41,12 +41,14 @@ export async function loadMemberRoom(tx: Transaction, uid: string, roomId: strin
   return { roomRef, data };
 }
 
-function publicTurn(question: PrivateQuestion, index: number, now: Timestamp, timeLimitSec: number, battle?: OnlineBattle | null) {
+function publicTurn(question: PrivateQuestion, index: number, now: Timestamp, timeLimitSec: number, battle?: OnlineBattle | null, introMs = 0) {
+  // 開始演出がある問題は、回答の開始（回答時間の起点）と締切を演出の長さだけ遅らせる
+  const startedAt = Timestamp.fromMillis(now.toMillis() + introMs);
   // プロパティを明示して、correctIndexやevidenceの混入を防ぐ。
   return { index, status: 'answering', question: {
     id: question.id, prompt: question.prompt, choices: question.choices,
     shortHint: battle ? '' : question.shortHint, stage: question.stage,
-  }, startedAt: now, deadlineAt: Timestamp.fromMillis(now.toMillis() + timeLimitSec * 1000), answeredUids: [],
+  }, startedAt, deadlineAt: Timestamp.fromMillis(startedAt.toMillis() + timeLimitSec * 1000), answeredUids: [],
     ...(battle ? { battleAtStart: { enemy: battle.enemy, teamHp: battle.teamHp } } : {}) };
 }
 
@@ -99,7 +101,7 @@ export async function startGame(uid: string, roomId: string, raw: unknown) {
     const battle = data.battleVersion === 2 ? createOnlineBattle(data.difficulty, participantUids) : null;
     const first = battle ? questions.find(q => q.stage === 'mob') : questions[0];
     if (!first) throw new RoomError(409, '雑魚戦の問題を準備してください。');
-    tx.create(roomRef.collection('turns').doc('0'), publicTurn(first, 0, now, secret.data()!.timeLimitSec, battle));
+    tx.create(roomRef.collection('turns').doc('0'), publicTurn(first, 0, now, secret.data()!.timeLimitSec, battle, battle ? BATTLE_INTRO_MS : 0));
     if (battle) tx.update(secret.ref, { askedIds: [first.id], missedIds: [] });
     tx.update(roomRef, { status: 'answering', currentTurn: 0,
       participantUids, questionCount: questions.length, ...(battle ? { battle } : {}) });

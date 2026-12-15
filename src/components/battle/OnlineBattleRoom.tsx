@@ -28,6 +28,7 @@ import {
   MOB_SLIDE_DURATION_MS,
 } from './FloorTransitionOverlay';
 import { PlayerCard } from './PlayerCard';
+import { RaidStartOverlay } from './RaidStartOverlay';
 import { Mob2DImage } from './Mob2DImage';
 import { DelayedHpBar } from './DelayedHpBar';
 import { computeEnemyStageLayout, estimateTextEm } from './enemyStageLayout';
@@ -77,6 +78,14 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   const stopSirenRef = useRef<() => void>(() => {});
   const updateTurn = useCallback((turn: PublicTurn | null, ownChoice: number | null) => setView({ turn, ownChoice }), []);
   const turn = view.turn?.index === room.currentTurn ? view.turn : null;
+  // レイド開始演出：1問目の回答開始（サーバーが演出の分だけ遅らせた startedAt）より前に画面を開いたときだけ1回出す
+  const [raidIntroKey, setRaidIntroKey] = useState<number | null>(null);
+  const raidIntroPlayedRef = useRef(false);
+  useEffect(() => {
+    if (raidIntroPlayedRef.current || !turn || turn.index !== 0 || turn.status !== 'answering') return;
+    raidIntroPlayedRef.current = true;
+    if (Date.now() < turn.startedAtMs) setRaidIntroKey(turn.startedAtMs);
+  }, [turn]);
   const revealed = turn?.status === 'result';
   const settling = revealed || room.status === 'result' || room.status === 'finished';
   // 結果表示中は、その問で戦った敵を残す。次の敵はサーバーの次問開始で表示する。
@@ -270,6 +279,10 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   return <main className="mx-auto max-w-7xl space-y-4 px-4 pb-4 pt-14" aria-label="オンラインバトル">
     {/* クイズ中はバトルBGMをループで流す（解説中は小さくし、ボス撃破の発光開始で止める） */}
     <BattleBgm enabled={soundEnabled && !isBossDefeated} quiet={revealed} />
+    {/* レイド開始：メンバーが上下交互に集まり、ステージとクイズ欄にまたがる画面中央に RAID START */}
+    {raidIntroKey !== null && (
+      <RaidStartOverlay key={raidIntroKey} members={players} onDone={() => setRaidIntroKey(null)} />
+    )}
     <header className="rpg-wood-panel flex flex-wrap items-center justify-between gap-3 p-4 text-amber-50">
       <div><h1 className="text-lg font-black">{room.lectureTitle}</h1><p className="text-sm">オンライン · {members.length}人 · 第{room.currentTurn + 1}問</p></div>
       <Link href={back} className="text-sm text-amber-200 underline">資料・グループ管理</Link>

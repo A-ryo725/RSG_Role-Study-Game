@@ -1,4 +1,6 @@
 export const ROOM_CAPACITY = 4;
+/** オンラインバトル開始時のレイド開始演出（メンバー集合 → RAID START）の長さ。1問目だけ回答開始と締切をこの分遅らせる */
+export const BATTLE_INTRO_MS = 1500;
 export const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
 export type RoomStatus = 'waiting' | 'answering' | 'result' | 'finished';
 export type GameAction = 'prepare-demo' | 'start' | 'answer' | 'advance' | 'ready';

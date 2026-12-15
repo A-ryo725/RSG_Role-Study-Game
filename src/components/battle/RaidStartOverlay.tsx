@@ -8,23 +8,23 @@ import { RpgRoleAvatarIcon } from '@/components/RpgIcons';
 // 参加メンバーのカードが上下交互の方向からバネで集まり、全員そろったら中央に「RAID START」を出す。
 // 動きは「開始からの経過秒 t の純粋な関数」で決め、毎コマ DOM の style を直接書きかえる（再レンダーしない）。
 
+/** 演出全体の長さ（秒）。メンバー数によらず一定（オンラインは BATTLE_INTRO_MS と同じ長さ） */
+export const RAID_START_DURATION_S = 1.5;
 /** 1人目のカードが入り始める時刻（秒） */
-const ENTER_START_S = 0.15;
+const ENTER_START_S = 0.1;
 /** メンバーごとの登場のずれ（秒） */
-const ENTER_STEP_S = 0.12;
+const ENTER_STEP_S = 0.08;
 /** 最後のメンバーが入り始めてから RAID START を出すまで（秒） */
-const GO_AFTER_LAST_S = 0.45;
-/** RAID START を出してからフェードアウトを始めるまで（秒） */
-const HOLD_S = 0.85;
-/** フェードアウトの長さ（秒） */
-const OUT_S = 0.3;
+const GO_AFTER_LAST_S = 0.35;
+/** フェードアウトの長さ（秒）。RAID START はフェードアウトまで出したまま */
+const OUT_S = 0.25;
 /** カードが入ってくる距離（画面の高さに対する割合）。上下どちらから来るかはメンバーごとに交互 */
 const ENTER_DISTANCE_RATIO = 0.6;
 /** RAID START が出た瞬間にカードが跳ねる高さ（px） */
 const HOP_PX = 8;
 /** バネの硬さ・減衰（少しだけ行き過ぎて止まる） */
-const SPRING_K = 260;
-const SPRING_C = 20;
+const SPRING_K = 360;
+const SPRING_C = 24;
 
 const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const outExpo = (x: number) => (x >= 1 ? 1 : 1 - 2 ** (-10 * x));
@@ -67,14 +67,14 @@ export function RaidStartOverlay({
   useEffect(() => {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const go = goTime(count);
-    const end = go + HOLD_S + OUT_S;
+    const end = RAID_START_DURATION_S;
     const startAt = performance.now();
     const distance = window.innerHeight * ENTER_DISTANCE_RATIO;
     let raf = 0;
     let done = false;
 
     const draw = (t: number) => {
-      const out = seg(t, go + HOLD_S, end, inCubic);
+      const out = seg(t, end - OUT_S, end, inCubic);
       if (rootRef.current) rootRef.current.style.opacity = String(1 - out);
       const hop = -HOP_PX * Math.sin(seg(t, go - 0.05, go + 0.2) * Math.PI);
       for (let i = 0; i < count; i++) {
@@ -87,7 +87,7 @@ export function RaidStartOverlay({
           card.style.transform = `translateY(${(1 - v) * dir * distance + hop}px)`;
         }
         const ready = readyRefs.current[i];
-        if (ready) ready.style.opacity = String(seg(t, t0 + 0.3, t0 + 0.45));
+        if (ready) ready.style.opacity = String(seg(t, t0 + 0.2, t0 + 0.3));
       }
       const s = seg(t, go, go + 0.22, outExpo);
       const ex = seg(t, go + 0.05, go + 0.45, outExpo);
