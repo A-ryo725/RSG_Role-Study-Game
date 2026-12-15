@@ -285,12 +285,12 @@ body {
 .boss-warn-tint { animation-name: bossWarnTint; }
 .boss-warn-text { animation-name: bossWarnText; }
 .boss-warn-stripes {
-  background-color: #dc2626; /* red-600 */
+  background-color: #ff725e; /* 珊瑚色の赤 */
   background-image: linear-gradient(
     -45deg,
-    #0f172a 25%, transparent 25%, transparent 50%,
-    #0f172a 50%, #0f172a 75%, transparent 75%, transparent
-  );
+    #0d1320 25%, transparent 25%, transparent 50%,
+    #0d1320 50%, #0d1320 75%, transparent 75%, transparent
+  ); /* 紺のしま */
   background-size: 34px 34px;
   animation: bossWarnStripes 0.5s linear infinite;
 }

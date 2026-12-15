@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -1545,39 +1546,42 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             </div>
           )}
 
-          {/* ボス出現：上下のしま模様の帯が反対方向から入って画面を囲み、中央に WARNING を出す */}
-          {bossWarningKey !== null && (
+          {/* ボス出現：上下のしま模様の帯が反対方向から入って画面全体を囲み、中央に WARNING を出す。
+              バトル枠の外まで出すため body 直下に描く（端末を縦にしたときの案内 z-[60] よりは下） */}
+          {bossWarningKey !== null &&
+            createPortal(
             <div
               key={bossWarningKey}
-              className="pointer-events-none absolute inset-0 z-30 overflow-hidden"
+              className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
               role="alert"
               aria-label="WARNING BOSS APPROACHING"
             >
               {/* 画面全体をうすく赤くする */}
-              <div className="boss-warn-tint absolute inset-0 bg-red-600/10" />
+              <div className="boss-warn-tint absolute inset-0 bg-[#ff725e]/10" />
               {/* 上の帯（左から入って右へ抜ける） */}
               <div className="boss-warn-band-top absolute inset-x-0 top-[13%]">
-                <div className="boss-warn-stripes h-5 border-y-2 border-slate-900 sm:h-7" />
-                <div className="mt-1.5 h-0.5 bg-red-600" />
+                <div className="boss-warn-stripes h-5 sm:h-7" />
+                <div className="mt-1.5 h-0.5 bg-[#ff725e]" />
               </div>
               {/* 下の帯（右から入って左へ抜ける） */}
               <div className="boss-warn-band-bottom absolute inset-x-0 bottom-[12%]">
-                <div className="mb-1.5 h-0.5 bg-red-600" />
-                <div className="boss-warn-stripes h-5 border-y-2 border-slate-900 sm:h-7" />
+                <div className="mb-1.5 h-0.5 bg-[#ff725e]" />
+                <div className="boss-warn-stripes h-5 sm:h-7" />
               </div>
               {/* 中央の文字（中心から左右へ開く） */}
               <div
                 className="boss-warn-text absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 sm:gap-2"
                 aria-hidden="true"
               >
-                <span className="text-5xl font-black tracking-wider text-red-600 [-webkit-text-stroke:3px_#0f172a] [paint-order:stroke_fill] sm:text-7xl lg:text-8xl">
+                <span className="text-5xl font-black tracking-wider text-[#ff725e] [-webkit-text-stroke:3px_#0d1320] [paint-order:stroke_fill] sm:text-7xl lg:text-8xl">
                   WARNING
                 </span>
-                <span className="font-mono text-sm font-bold tracking-[0.3em] text-white [-webkit-text-stroke:3px_#0f172a] [paint-order:stroke_fill] sm:text-lg lg:text-xl">
+                <span className="font-mono text-sm font-bold tracking-[0.3em] text-white [-webkit-text-stroke:3px_#0d1320] [paint-order:stroke_fill] sm:text-lg lg:text-xl">
                   BOSS APPROACHING
                 </span>
               </div>
-            </div>
+            </div>,
+            document.body
           )}
 
           {/* チームが受けたダメージ（背景なし・赤文字の数値だけ） */}
