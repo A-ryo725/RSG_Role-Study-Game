@@ -236,15 +236,72 @@ body {
   animation-fill-mode: forwards;
 }
 
-/* ボス出現の WARNING 帯：同じ文字を2周分並べ、半分ずらすと切れ目なく右から左へ流れる */
-@keyframes warningMarquee {
-  0% { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
+/*
+ * ボス出現の WARNING 演出（全体 2.8秒。% は 2.8秒に対する位置）
+ *   0.30〜0.70秒：上の帯は左から、下の帯は右から入って画面を上下から囲む（画面もうすく赤くなる）
+ *   0.75〜1.05秒：中央の「WARNING / BOSS APPROACHING」が中心から左右へ開く
+ *   2.25〜2.40秒：文字が中心へ閉じる
+ *   2.30〜2.55秒：上の帯は右へ、下の帯は左へ抜ける
+ * 区間ごとのイージングは、その区間の始まりのキーフレームに書く
+ */
+@keyframes bossWarnBandTop {
+  0%, 10.71% { transform: translateX(-100%); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+  25% { transform: translateX(0); }
+  82.14% { transform: translateX(0); animation-timing-function: cubic-bezier(0.7, 0, 0.84, 0); }
+  91.07%, 100% { transform: translateX(100%); }
 }
-.animate-warning-marquee {
-  animation-name: warningMarquee;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
+@keyframes bossWarnBandBottom {
+  0%, 10.71% { transform: translateX(100%); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+  25% { transform: translateX(0); }
+  82.14% { transform: translateX(0); animation-timing-function: cubic-bezier(0.7, 0, 0.84, 0); }
+  91.07%, 100% { transform: translateX(-100%); }
+}
+@keyframes bossWarnTint {
+  0%, 10.71% { opacity: 0; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+  25% { opacity: 1; }
+  82.14% { opacity: 1; animation-timing-function: cubic-bezier(0.7, 0, 0.84, 0); }
+  91.07%, 100% { opacity: 0; }
+}
+@keyframes bossWarnText {
+  0%, 26.79% { clip-path: inset(-50% 50%); animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
+  37.5% { clip-path: inset(-50% 0%); }
+  80.36% { clip-path: inset(-50% 0%); animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+  85.71%, 100% { clip-path: inset(-50% 50%); }
+}
+/* 帯のしま模様：1枚分（34px）ずらすと切れ目なく流れる。上は右へ、下は左へ */
+@keyframes bossWarnStripes {
+  0% { background-position: 0 0; }
+  100% { background-position: 34px 0; }
+}
+.boss-warn-band-top,
+.boss-warn-band-bottom,
+.boss-warn-tint,
+.boss-warn-text {
+  animation-duration: 2800ms;
+  animation-fill-mode: both;
+}
+.boss-warn-band-top { animation-name: bossWarnBandTop; }
+.boss-warn-band-bottom { animation-name: bossWarnBandBottom; }
+.boss-warn-tint { animation-name: bossWarnTint; }
+.boss-warn-text { animation-name: bossWarnText; }
+.boss-warn-stripes {
+  background-color: #ff725e; /* 珊瑚色の赤 */
+  background-image: linear-gradient(
+    -45deg,
+    #0d1320 25%, transparent 25%, transparent 50%,
+    #0d1320 50%, #0d1320 75%, transparent 75%, transparent
+  ); /* 紺のしま */
+  background-size: 34px 34px;
+  animation: bossWarnStripes 0.5s linear infinite;
+}
+.boss-warn-band-bottom .boss-warn-stripes { animation-direction: reverse; }
+/* 動きを減らす設定では、帯と文字が出そろった状態を止めたまま見せる */
+@media (prefers-reduced-motion: reduce) {
+  .boss-warn-band-top,
+  .boss-warn-band-bottom,
+  .boss-warn-tint,
+  .boss-warn-text,
+  .boss-warn-stripes { animation: none; }
 }
 
 /* ホーム画面の背景：同じ画像2枚の帯を、画像1枚分（帯の半分）右から左へ流して繰り返す */
