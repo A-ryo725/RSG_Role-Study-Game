@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useMemo } from 'react';
-import { Canvas } from '@react-three/fiber';
+import React, { useMemo, useRef } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
+import * as THREE from 'three';
 import { BossStyle } from '@/types';
 import { BOSS_MODELS, CHIBI_MODELS, GlbModelSpec } from './bossModels';
 import { FittedGlb } from './GlbModel';
@@ -12,11 +13,99 @@ import { FittedGlb } from './GlbModel';
 // ゆっくり自動で回り、interactive のときはドラッグで向きを変えられる
 // ==========================================
 
+function DexGoldenCrown({ y, scale }: { y: number; scale: number }) {
+  const crownRef = useRef<THREE.Group>(null);
+
+  useFrame((state, delta) => {
+    if (!crownRef.current) return;
+    crownRef.current.rotation.y += delta * 0.55;
+    crownRef.current.position.y =
+      y + Math.sin(state.clock.elapsedTime * 2.8) * 0.025;
+  });
+
+  return (
+    <group ref={crownRef} position={[0, y, 0]} scale={scale}>
+      {/* 金色のベースリング */}
+      <mesh>
+        <cylinderGeometry args={[0.31, 0.27, 0.14, 16]} />
+        <meshStandardMaterial
+          color="#facc15"
+          metalness={0.78}
+          roughness={0.2}
+          emissive="#f59e0b"
+          emissiveIntensity={0.28}
+        />
+      </mesh>
+      {/* 下部の細い縁取りリング */}
+      <mesh position={[0, -0.065, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.275, 0.025, 8, 20]} />
+        <meshStandardMaterial
+          color="#fef08a"
+          metalness={0.82}
+          roughness={0.18}
+        />
+      </mesh>
+
+      {/* 王冠の5本の尖り＋先端の金玉 */}
+      {[0, 1, 2, 3, 4].map((idx) => {
+        const angle = (idx * Math.PI * 2) / 5;
+        const r = 0.26;
+        const x = Math.cos(angle) * r;
+        const z = Math.sin(angle) * r;
+        return (
+          <group key={idx} position={[x, 0.15, z]}>
+            <mesh>
+              <coneGeometry args={[0.075, 0.22, 4]} />
+              <meshStandardMaterial
+                color="#facc15"
+                metalness={0.78}
+                roughness={0.2}
+                emissive="#f59e0b"
+                emissiveIntensity={0.3}
+              />
+            </mesh>
+            <mesh position={[0, 0.125, 0]}>
+              <sphereGeometry args={[0.038, 8, 8]} />
+              <meshStandardMaterial
+                color="#fef9c3"
+                metalness={0.85}
+                roughness={0.15}
+                emissive="#fde047"
+                emissiveIntensity={0.4}
+              />
+            </mesh>
+          </group>
+        );
+      })}
+
+      {/* 赤いルビー宝石アクセント（3方向） */}
+      {[0, 1, 2].map((idx) => {
+        const angle = (idx * Math.PI * 2) / 3 + Math.PI / 2;
+        return (
+          <mesh
+            key={idx}
+            position={[Math.cos(angle) * 0.305, 0, Math.sin(angle) * 0.305]}
+          >
+            <octahedronGeometry args={[0.055, 0]} />
+            <meshStandardMaterial
+              color="#ef4444"
+              emissive="#dc2626"
+              emissiveIntensity={0.65}
+              roughness={0.2}
+            />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
 export function DexModelViewer({
   style,
   form,
   silhouette = false,
   interactive = false,
+  crowned = false,
 }: {
   style: BossStyle;
   form: 'boss' | 'chibi';
@@ -24,6 +113,8 @@ export function DexModelViewer({
   silhouette?: boolean;
   /** ドラッグで回せるようにする（一覧カードではクリックを邪魔しないよう false） */
   interactive?: boolean;
+  /** なつき度MAX（Lv.5）のゆるキャラに黄金の王冠を装着して表示する */
+  crowned?: boolean;
 }) {
   // 回転の中心がずれないよう、バトル用の前後ずらし・浮かせは使わない
   const spec: GlbModelSpec | undefined = useMemo(() => {
@@ -36,14 +127,18 @@ export function DexModelViewer({
   // モデルの高さから、全身がちょうど収まるカメラ位置を決める
   const h = spec.height;
   const isBoss = form === 'boss';
-  const target: [number, number, number] = [0, h * 0.48, 0];
+  const showCrown = !isBoss && crowned && !silhouette;
+  const target: [number, number, number] = [0, h * (showCrown ? 0.56 : 0.48), 0];
 
   return (
     <Canvas
       dpr={[1, 1.5]}
       gl={{ alpha: true, antialias: true }}
       style={{ background: 'transparent' }}
-      camera={{ position: [0, h * 0.75, h * 2.35], fov: 35 }}
+      camera={{
+        position: [0, h * (showCrown ? 0.82 : 0.75), h * (showCrown ? 2.6 : 2.35)],
+        fov: 35,
+      }}
     >
       <hemisphereLight args={['#fff7ed', '#3f2412', isBoss ? 1.5 : 0.9]} />
       <ambientLight intensity={isBoss ? 1.2 : 0.6} />
@@ -54,6 +149,7 @@ export function DexModelViewer({
       <directionalLight position={[-3, 2, -3]} intensity={isBoss ? 1.0 : 0.5} color="#fde68a" />
 
       <FittedGlb spec={spec} castShadow={false} silhouette={silhouette} />
+      {showCrown && <DexGoldenCrown y={h * 1.04} scale={h * 0.62} />}
 
       <OrbitControls
         target={target}

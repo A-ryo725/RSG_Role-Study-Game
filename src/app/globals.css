@@ -684,3 +684,304 @@ body {
 body:has([data-hide-navbar='true']) [data-navbar='true'] {
   display: none;
 }
+
+/* ホーム画面「レイド出撃」メインボタン：定期斜め光沢（シマー）＆ホバー黄金発光 */
+@keyframes raidCtaShimmer {
+  0% { transform: translateX(-160%) skewX(-24deg); opacity: 0; }
+  8% { opacity: 1; }
+  38% { transform: translateX(260%) skewX(-24deg); opacity: 1; }
+  45%, 100% { transform: translateX(260%) skewX(-24deg); opacity: 0; }
+}
+
+.rpg-raid-cta {
+  position: relative;
+  filter:
+    drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55))
+    drop-shadow(0 0 12px rgba(251, 191, 36, 0.32));
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease;
+}
+
+.rpg-raid-cta:hover {
+  filter:
+    drop-shadow(0 8px 14px rgba(0, 0, 0, 0.6))
+    drop-shadow(0 0 22px rgba(251, 191, 36, 0.72))
+    brightness(1.06);
+}
+
+.rpg-raid-cta:active {
+  filter:
+    drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65))
+    drop-shadow(0 0 14px rgba(251, 191, 36, 0.5));
+}
+
+.rpg-raid-cta-shimmer {
+  position: absolute;
+  inset: 7% 3%;
+  border-radius: 14px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rpg-raid-cta-shimmer::after {
+  content: '';
+  position: absolute;
+  top: -15%;
+  bottom: -15%;
+  left: 0;
+  width: 34%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 245, 196, 0.14) 22%,
+    rgba(255, 250, 220, 0.56) 50%,
+    rgba(255, 245, 196, 0.14) 78%,
+    transparent 100%
+  );
+  animation: raidCtaShimmer 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rpg-raid-cta-shimmer::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* ==========================================
+   ホーム中央：ギルド学習作戦ボード（重厚ファンタジー掲示板UI）
+   ========================================== */
+.guild-quest-board {
+  position: relative;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 218, 158, 0.03) 0px,
+      rgba(255, 218, 158, 0.03) 2px,
+      transparent 2px,
+      transparent 14px
+    ),
+    linear-gradient(180deg, #5c371b 0%, #442611 45%, #301909 100%);
+  border: 3px solid #d7a84c;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 2px #231106,
+    0 10px 0 rgba(28, 13, 5, 0.85),
+    0 18px 34px rgba(10, 18, 30, 0.55),
+    inset 0 2px 0 rgba(255, 236, 184, 0.42),
+    inset 0 -3px 0 rgba(18, 8, 2, 0.8);
+}
+
+/* ボード四隅のアンティークゴールドL字装飾 */
+.guild-corner-ornament {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: #f3ca6b;
+  pointer-events: none;
+  z-index: 15;
+}
+.guild-corner-tl {
+  top: 5px;
+  left: 5px;
+  border-top: 3px solid #f3ca6b;
+  border-left: 3px solid #f3ca6b;
+  border-top-left-radius: 7px;
+}
+.guild-corner-tr {
+  top: 5px;
+  right: 5px;
+  border-top: 3px solid #f3ca6b;
+  border-right: 3px solid #f3ca6b;
+  border-top-right-radius: 7px;
+}
+.guild-corner-bl {
+  bottom: 5px;
+  left: 5px;
+  border-bottom: 3px solid #f3ca6b;
+  border-left: 3px solid #f3ca6b;
+  border-bottom-left-radius: 7px;
+}
+.guild-corner-br {
+  bottom: 5px;
+  right: 5px;
+  border-bottom: 3px solid #f3ca6b;
+  border-right: 3px solid #f3ca6b;
+  border-bottom-right-radius: 7px;
+}
+
+/* トップの立体クリムゾンリボン（左右折り返しテール付き） */
+.guild-ribbon-banner {
+  position: relative;
+  background: linear-gradient(180deg, #b82c2c 0%, #8e1919 55%, #6a1010 100%);
+  border: 2.5px solid #ecc05e;
+  border-radius: 8px;
+  box-shadow:
+    0 4px 0 #2b0909,
+    0 8px 14px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 232, 194, 0.45);
+}
+.guild-ribbon-banner::before,
+.guild-ribbon-banner::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  width: 24px;
+  height: 26px;
+  background: linear-gradient(180deg, #8b1818 0%, #5c0d0d 100%);
+  border: 2px solid #d9ab4c;
+  box-shadow: 0 3px 0 #240707;
+  z-index: -1;
+}
+.guild-ribbon-banner::before {
+  left: -17px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 36% 50%);
+}
+.guild-ribbon-banner::after {
+  right: -17px;
+  clip-path: polygon(0 0, 100% 0, 64% 50%, 100% 100%, 0 100%);
+}
+
+/* 左カラム：濃茶の木製インセット枠 */
+.guild-dark-inset {
+  position: relative;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 166, 0.025) 0px,
+      rgba(255, 224, 166, 0.025) 2px,
+      transparent 2px,
+      transparent 12px
+    ),
+    linear-gradient(180deg, #4b2d16 0%, #371f0e 60%, #2a1609 100%);
+  border: 2px solid #b88b3d;
+  border-radius: 12px;
+  box-shadow:
+    inset 0 2px 10px rgba(15, 7, 2, 0.65),
+    0 2px 0 rgba(255, 228, 174, 0.22);
+}
+
+/* 斜めカットの見出しプレート */
+.guild-tab-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #6b4322 0%, #4b2c14 100%);
+  border: 1.5px solid #d7a84c;
+  border-bottom-width: 2px;
+  color: #fef3c7;
+  padding: 3px 22px 3px 12px;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 100%, 0 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 184, 0.35);
+}
+
+/* 立体的な赤グラデーション＆縁取りの「あと〇日！」数字 */
+.guild-countdown-num {
+  background: linear-gradient(180deg, #ff7a45 0%, #dc2626 48%, #991b1b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #fff7e6) drop-shadow(0 3px 3px rgba(127, 29, 29, 0.45));
+}
+
+/* 右上：週間学習カレンダーの「盾（シールド）型」プレート */
+.guild-shield-wrap {
+  filter: drop-shadow(0 3px 0 rgba(74, 44, 20, 0.65));
+}
+.guild-shield-today-wrap {
+  filter:
+    drop-shadow(0 3px 0 rgba(120, 53, 15, 0.8))
+    drop-shadow(0 0 10px rgba(250, 204, 21, 0.78));
+}
+.guild-shield-plate {
+  clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%);
+  background: linear-gradient(180deg, #8f5c2b 0%, #5c3718 100%);
+  padding: 2.5px;
+}
+.guild-shield-plate-today {
+  clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%);
+  background: linear-gradient(180deg, #fff3a6 0%, #eab308 50%, #b45309 100%);
+  padding: 3px;
+}
+.guild-shield-inner {
+  clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%);
+  background: linear-gradient(180deg, #fffaf0 0%, #f3e2bc 75%, #e5cb94 100%);
+}
+.guild-shield-inner-today {
+  clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%);
+  background: linear-gradient(180deg, #fffdf0 0%, #fde68a 60%, #f59e0b 100%);
+}
+
+/* 黄金のシーリングワックス風達成スタンプ */
+.guild-wax-stamp {
+  background: radial-gradient(
+    circle at 35% 30%,
+    #fff7c2 0%,
+    #f6c744 45%,
+    #c88416 88%,
+    #8c5209 100%
+  );
+  border: 1.5px solid #8c5209;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 245, 200, 0.65),
+    0 2px 3px rgba(74, 44, 20, 0.45);
+}
+
+/* 科目別・記憶定着度の金属フレーム立体光沢プログレスバー */
+.guild-meter-shell {
+  position: relative;
+  height: 12px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #24150a 0%, #3d2412 60%, #2a170a 100%);
+  border: 2px solid #9e7434;
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.78),
+    0 1px 0 rgba(255, 240, 195, 0.55);
+  overflow: hidden;
+}
+.guild-meter-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.guild-meter-fill::after {
+  content: '';
+  position: absolute;
+  inset: 1px 2px 50% 2px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+  pointer-events: none;
+}
+
+/* 科目行の小さなRPGアクションボタン（ブロンズ／クリムゾン） */
+.guild-mini-btn-bronze {
+  background: linear-gradient(180deg, #8f5c2c 0%, #683f1b 58%, #4d2c11 100%);
+  border: 1.5px solid #e7be62;
+  border-radius: 8px;
+  color: #fff9e6;
+  box-shadow:
+    0 2px 0 #261407,
+    inset 0 1px 0 rgba(255, 232, 180, 0.4);
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+.guild-mini-btn-bronze:hover {
+  filter: brightness(1.1);
+}
+.guild-mini-btn-crimson {
+  background: linear-gradient(180deg, #cf3530 0%, #991b1b 58%, #701010 100%);
+  border: 1.5px solid #f3ca6b;
+  border-radius: 8px;
+  color: #fff9ec;
+  box-shadow:
+    0 2px 0 #330808,
+    0 0 8px rgba(220, 38, 38, 0.45),
+    inset 0 1px 0 rgba(255, 224, 185, 0.45);
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+.guild-mini-btn-crimson:hover {
+  filter: brightness(1.1);
+}

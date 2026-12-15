@@ -11,7 +11,14 @@ import { FittedGlb } from './GlbModel';
 import { PondAndWaterfall, POND_BASIN_RADIUS, POND_CENTER_LOCAL_X, WATERFALL_ANGLE } from './RanchPondWaterfall';
 import { RANCH_MODELS, WINDMILL_HUB } from './ranchModels';
 import type { GlbModelSpec } from './bossModels';
+import type { RanchFoodType } from '@/lib/ranchFood';
 import { BossStyle, RanchMonster, RanchMotion, RanchWordItem } from '@/types';
+
+export interface RanchFeedingEffect {
+  monsterId: string;
+  foodType: RanchFoodType;
+  timestamp: number;
+}
 
 const preloadedGlbUrls = new Set<string>();
 
@@ -713,6 +720,270 @@ function EscapeLetterSpot({
   );
 }
 
+// なつき度MAX（leitnerBox >= 5）で頭上に装着される「👑 黄金の王冠」
+function GoldenCrown3D() {
+  const crownRef = useRef<THREE.Group>(null);
+
+  useFrame((state, delta) => {
+    if (!crownRef.current) return;
+    crownRef.current.rotation.y += delta * 0.65;
+    crownRef.current.position.y =
+      1.62 + Math.sin(state.clock.elapsedTime * 3.0) * 0.03;
+  });
+
+  return (
+    <group ref={crownRef} position={[0, 1.62, 0]}>
+      {/* 金色のベースリング */}
+      <mesh castShadow>
+        <cylinderGeometry args={[0.31, 0.27, 0.14, 16]} />
+        <meshStandardMaterial
+          color="#facc15"
+          metalness={0.78}
+          roughness={0.2}
+          emissive="#f59e0b"
+          emissiveIntensity={0.28}
+        />
+      </mesh>
+      {/* 下部の細い縁取りリング */}
+      <mesh position={[0, -0.065, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.275, 0.025, 8, 20]} />
+        <meshStandardMaterial
+          color="#fef08a"
+          metalness={0.82}
+          roughness={0.18}
+        />
+      </mesh>
+
+      {/* 王冠の5本の尖り＋先端の金玉 */}
+      {[0, 1, 2, 3, 4].map((idx) => {
+        const angle = (idx * Math.PI * 2) / 5;
+        const r = 0.26;
+        const x = Math.cos(angle) * r;
+        const z = Math.sin(angle) * r;
+        return (
+          <group key={idx} position={[x, 0.15, z]}>
+            <mesh castShadow>
+              <coneGeometry args={[0.075, 0.22, 4]} />
+              <meshStandardMaterial
+                color="#facc15"
+                metalness={0.78}
+                roughness={0.2}
+                emissive="#f59e0b"
+                emissiveIntensity={0.3}
+              />
+            </mesh>
+            <mesh position={[0, 0.125, 0]}>
+              <sphereGeometry args={[0.038, 8, 8]} />
+              <meshStandardMaterial
+                color="#fef9c3"
+                metalness={0.85}
+                roughness={0.15}
+                emissive="#fde047"
+                emissiveIntensity={0.4}
+              />
+            </mesh>
+          </group>
+        );
+      })}
+
+      {/* 赤いルビー宝石アクセント（3方向） */}
+      {[0, 1, 2].map((idx) => {
+        const angle = (idx * Math.PI * 2) / 3 + Math.PI / 2;
+        return (
+          <mesh
+            key={idx}
+            position={[Math.cos(angle) * 0.305, 0, Math.sin(angle) * 0.305]}
+          >
+            <octahedronGeometry args={[0.055, 0]} />
+            <meshStandardMaterial
+              color="#ef4444"
+              emissive="#dc2626"
+              emissiveIntensity={0.65}
+              roughness={0.2}
+            />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+// えさをあげたときの3D「もぐもぐ演出」（落下するえさメッシュ＋舞い上がるハート＆星）
+function FeedingEffect3D({ effect }: { effect: RanchFeedingEffect }) {
+  const rootRef = useRef<THREE.Group>(null);
+  const foodRef = useRef<THREE.Group>(null);
+  const particleRefs = useRef<(THREE.Mesh | null)[]>([]);
+
+  const particles = useMemo(
+    () =>
+      Array.from({ length: 8 }, (_, idx) => {
+        const angle = (idx * Math.PI * 2) / 8;
+        return {
+          angle,
+          radius: 0.48 + (idx % 2) * 0.24,
+          isHeart: idx % 2 === 0,
+          speed: 0.85 + (idx % 3) * 0.18,
+          delay: (idx % 4) * 0.05,
+        };
+      }),
+    []
+  );
+
+  useFrame(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const elapsedMs = Date.now() - effect.timestamp;
+    const progress = elapsedMs / 2500;
+    if (progress < 0 || progress >= 1) {
+      root.visible = false;
+      return;
+    }
+    root.visible = true;
+
+    // 1. 落下してキャラに吸い込まれるえさメッシュ（0 〜 0.38）
+    if (foodRef.current) {
+      if (progress < 0.38) {
+        foodRef.current.visible = true;
+        const fallT = progress / 0.38;
+        foodRef.current.position.y = THREE.MathUtils.lerp(2.45, 0.72, fallT * fallT);
+        foodRef.current.rotation.y = fallT * Math.PI * 2.2;
+        const s =
+          fallT > 0.72
+            ? THREE.MathUtils.lerp(1, 0.05, (fallT - 0.72) / 0.28)
+            : 1;
+        foodRef.current.scale.setScalar(s);
+      } else {
+        foodRef.current.visible = false;
+      }
+    }
+
+    // 2. 周囲に舞い上がるピンクハート＆金色星パーティクル（0.22 〜 1.0）
+    particleRefs.current.forEach((mesh, idx) => {
+      if (!mesh) return;
+      const p = particles[idx];
+      const localP = (progress - 0.22 - p.delay) / 0.72;
+      if (localP <= 0 || localP >= 1) {
+        mesh.visible = false;
+        return;
+      }
+      mesh.visible = true;
+      const spread = p.radius * (0.65 + localP * 0.85);
+      const a = p.angle + localP * 2.2;
+      mesh.position.set(
+        Math.cos(a) * spread,
+        0.65 + localP * 1.85 * p.speed,
+        Math.sin(a) * spread
+      );
+      mesh.rotation.y = localP * 5;
+      const scalePop =
+        localP < 0.2
+          ? localP / 0.2
+          : localP > 0.75
+          ? (1 - localP) / 0.25
+          : 1;
+      mesh.scale.setScalar(Math.max(0.01, scalePop));
+    });
+  });
+
+  return (
+    <group ref={rootRef} visible={false}>
+      {/* 落ちてくるえさ3Dメッシュ */}
+      <group ref={foodRef} position={[0, 2.45, 0]}>
+        {effect.foodType === 'apple' && (
+          <group>
+            <mesh castShadow>
+              <sphereGeometry args={[0.24, 12, 10]} />
+              <meshStandardMaterial color="#ef4444" roughness={0.35} />
+            </mesh>
+            <mesh position={[0, 0.25, 0]}>
+              <cylinderGeometry args={[0.025, 0.03, 0.12, 6]} />
+              <meshStandardMaterial color="#78350f" roughness={0.85} />
+            </mesh>
+            <mesh position={[0.09, 0.27, 0]} rotation={[0, 0, -0.5]}>
+              <boxGeometry args={[0.14, 0.05, 0.07]} />
+              <meshStandardMaterial color="#22c55e" roughness={0.5} />
+            </mesh>
+          </group>
+        )}
+
+        {effect.foodType === 'honey' && (
+          <group>
+            <mesh castShadow>
+              <cylinderGeometry args={[0.2, 0.23, 0.34, 12]} />
+              <meshStandardMaterial
+                color="#f59e0b"
+                emissive="#d97706"
+                emissiveIntensity={0.25}
+                roughness={0.35}
+              />
+            </mesh>
+            <mesh position={[0, 0.16, 0]}>
+              <cylinderGeometry args={[0.21, 0.21, 0.09, 12]} />
+              <meshStandardMaterial color="#fde047" roughness={0.25} />
+            </mesh>
+            <mesh position={[0, 0.22, 0]}>
+              <cylinderGeometry args={[0.18, 0.19, 0.06, 12]} />
+              <meshStandardMaterial color="#fffbeb" roughness={0.7} />
+            </mesh>
+          </group>
+        )}
+
+        {effect.foodType === 'pancake' && (
+          <group>
+            <mesh castShadow position={[0, -0.08, 0]}>
+              <cylinderGeometry args={[0.28, 0.29, 0.1, 14]} />
+              <meshStandardMaterial color="#d97706" roughness={0.75} />
+            </mesh>
+            <mesh castShadow position={[0, 0.03, 0]}>
+              <cylinderGeometry args={[0.26, 0.27, 0.1, 14]} />
+              <meshStandardMaterial color="#f59e0b" roughness={0.72} />
+            </mesh>
+            <mesh position={[0, 0.12, 0]}>
+              <sphereGeometry args={[0.11, 10, 8]} />
+              <meshStandardMaterial color="#fffbeb" roughness={0.45} />
+            </mesh>
+            <mesh position={[0, 0.22, 0]}>
+              <sphereGeometry args={[0.075, 8, 8]} />
+              <meshStandardMaterial color="#ef4444" roughness={0.35} />
+            </mesh>
+          </group>
+        )}
+      </group>
+
+      {/* 舞い上がるピンクハート＆金色星パーティクル */}
+      {particles.map((p, idx) => (
+        <mesh
+          key={idx}
+          ref={(el) => {
+            particleRefs.current[idx] = el;
+          }}
+          visible={false}
+        >
+          {p.isHeart ? (
+            <>
+              <sphereGeometry args={[0.11, 8, 8]} />
+              <meshStandardMaterial
+                color="#fb7185"
+                emissive="#f43f5e"
+                emissiveIntensity={0.65}
+              />
+            </>
+          ) : (
+            <>
+              <octahedronGeometry args={[0.11, 0]} />
+              <meshStandardMaterial
+                color="#fde047"
+                emissive="#facc15"
+                emissiveIntensity={0.75}
+              />
+            </>
+          )}
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function RanchMonsterActor({
   monster,
   basePosition,
@@ -723,6 +994,7 @@ function RanchMonsterActor({
   onSelect,
   onOrbitLockChange,
   islandRef,
+  feedingEffect,
 }: {
   monster: RanchMonster;
   basePosition: [number, number, number];
@@ -733,6 +1005,7 @@ function RanchMonsterActor({
   onSelect: () => void;
   onOrbitLockChange: (locked: boolean) => void;
   islandRef: React.RefObject<THREE.Group | null>;
+  feedingEffect?: RanchFeedingEffect | null;
 }) {
   const { camera, gl } = useThree();
   const actorRef = useRef<THREE.Group>(null);
@@ -955,7 +1228,23 @@ function RanchMonsterActor({
         );
       }
 
-      if (monster.state === 'walk') {
+      const feedElapsedMs =
+        feedingEffect && feedingEffect.monsterId === monster.id
+          ? Date.now() - feedingEffect.timestamp
+          : -1;
+      const isFeedingNow = feedElapsedMs >= 0 && feedElapsedMs < 2500;
+
+      if (isFeedingNow) {
+        // もぐもぐ演出：2〜3回ピョンピョン跳ね＆もぐもぐ揺れ
+        const ft = feedElapsedMs / 1000;
+        actor.position.x = THREE.MathUtils.lerp(actor.position.x, ax, Math.min(1, delta * 10));
+        actor.position.z = THREE.MathUtils.lerp(actor.position.z, az, Math.min(1, delta * 10));
+        lift.position.y = Math.abs(Math.sin(ft * 6.8)) * 0.65;
+        g.position.x = 0;
+        g.rotation.z = Math.sin(ft * 14) * 0.14;
+        const chew = Math.sin(ft * 18) * 0.06;
+        g.scale.set(1 + chew, 1 - chew, 1);
+      } else if (monster.state === 'walk') {
         const walkT =
           walkOriginTimeRef.current !== null
             ? elapsed - walkOriginTimeRef.current
@@ -1044,6 +1333,17 @@ function RanchMonsterActor({
             <Suspense fallback={null}>
               <ChibiModel3D style={monster.style} state={monster.state} />
             </Suspense>
+
+            {/* なつき度MAX（leitnerBox >= 5）の「👑 黄金の王冠」デコレーション */}
+            {monster.leitnerBox >= 5 && !isGone && <GoldenCrown3D />}
+
+            {/* えさをあげたときの3Dもぐもぐ演出（落下えさ＋ハート＆星） */}
+            {feedingEffect && feedingEffect.monsterId === monster.id && (
+              <FeedingEffect3D
+                key={feedingEffect.timestamp}
+                effect={feedingEffect}
+              />
+            )}
 
             {/* 喜び：3D黄金星 */}
             {isHappy && (
@@ -2646,6 +2946,7 @@ function FloatingIslandRig({
   onSelectMonster,
   onOpenEscapeLetter,
   onOrbitLockChange,
+  feedingEffect,
 }: {
   monsters: RanchMonster[];
   selectedId: string;
@@ -2654,6 +2955,7 @@ function FloatingIslandRig({
   onSelectMonster: (id: string) => void;
   onOpenEscapeLetter?: (monsterId: string) => void;
   onOrbitLockChange: (locked: boolean) => void;
+  feedingEffect?: RanchFeedingEffect | null;
 }) {
   const islandRef = useRef<THREE.Group>(null);
 
@@ -2689,6 +2991,7 @@ function FloatingIslandRig({
             onSelect={() => onSelectMonster(monster.id)}
             onOrbitLockChange={onOrbitLockChange}
             islandRef={islandRef}
+            feedingEffect={feedingEffect}
           />
         )
       )}
@@ -2703,6 +3006,7 @@ export const RanchDioramaScene = React.memo(function RanchDioramaScene({
   onNextSpeech,
   onSelectMonster,
   onOpenEscapeLetter,
+  feedingEffect,
 }: {
   monsters: RanchMonster[];
   selectedId: string;
@@ -2710,6 +3014,7 @@ export const RanchDioramaScene = React.memo(function RanchDioramaScene({
   onNextSpeech?: () => void;
   onSelectMonster: (id: string) => void;
   onOpenEscapeLetter?: (monsterId: string) => void;
+  feedingEffect?: RanchFeedingEffect | null;
 }) {
   const [orbitLocked, setOrbitLocked] = useState(false);
   const orbitRef = useRef<React.ComponentRef<typeof OrbitControls>>(null);
@@ -2753,6 +3058,7 @@ export const RanchDioramaScene = React.memo(function RanchDioramaScene({
         onSelectMonster={onSelectMonster}
         onOpenEscapeLetter={onOpenEscapeLetter}
         onOrbitLockChange={handleOrbitLockChange}
+        feedingEffect={feedingEffect}
       />
 
       <OrbitControls
