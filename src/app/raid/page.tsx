@@ -1069,7 +1069,7 @@ export default function RaidCreatePage() {
 
                   <button
                     type="submit"
-                    className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2.5 text-sm font-black"
+                    className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2.5 text-sm font-black !shadow-none !transform-none"
                   >
                     <KeyRound className="h-4 w-4" />
                     このグループに参加する

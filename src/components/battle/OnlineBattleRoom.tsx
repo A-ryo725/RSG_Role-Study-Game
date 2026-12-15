@@ -239,7 +239,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
       warningTimersRef.current.forEach((id) => window.clearTimeout(id));
       warningTimersRef.current = [window.setTimeout(() => setFloorTransition(null), MOB_SLIDE_DURATION_MS)];
     } else if (prev.kind === 'mob' && enemy.kind === 'boss') {
-      // 次がボス：「NEXT FLOOR › BOSS」を出し、少しあとに WARNING 演出と警報サイレン
+      // 次がボス：「NEXT FLOOR › BOSS」と同時に WARNING 演出と警報サイレン
       playSfx('floorSlide', soundEnabledRef.current);
       setFloorTransition({ key: room.currentTurn, kind: 'mob-slide', floorLabel: 'BOSS' });
       warningTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -512,7 +512,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
                   <p className="text-xs font-black uppercase tracking-wider text-amber-200">{room.lectureTitle} · オンライン {members.length}人</p>
                   <h1 className="text-xl font-black sm:text-2xl">{victory ? 'RAID CLEAR！' : '惜敗…再履修の危機！'}</h1>
                 </div>
-                <div className="flex h-14 w-14 flex-col items-center justify-center rounded-2xl border-[3px] border-[#f0c96d] bg-[#fbf1d8] text-[#2d1807] shadow-[0_3px_0_#1c0f05]">
+                <div className="flex h-14 w-14 flex-col items-center justify-center rounded-2xl border-[3px] border-[#f0c96d] bg-[#fbf1d8] text-[#2d1807]">
                   <span className="text-[9px] font-black leading-none">RANK</span>
                   <span className="text-2xl font-black leading-tight text-[#8f1d1d]">{computeRank(victory, accuracy)}</span>
                 </div>

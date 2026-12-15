@@ -1,5 +1,18 @@
 # 変更履歴
 
+## 2026-12-15 ボス出現のWARNINGを「NEXT FLOOR › BOSS」と同時に、RANKバッジ・参加ボタンの影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/components/battle/FloorTransitionOverlay.tsx`（`BOSS_WARNING_DELAY_MS` を 500 → 0）
+- `src/app/room/[roomId]/page.tsx` / `src/components/battle/OnlineBattleRoom.tsx`
+- `src/app/raid/page.tsx`
+### 変更内容
+- ボス出現時、WARNING 演出と警報サイレンを「NEXT FLOOR › BOSS」の表示と同じタイミングで出す（ソロ・オンライン）
+- リザルトの「RANK」バッジの影を削除（ソロ・オンライン）
+- レイド準備画面の「このグループに参加する」ボタンの影・浮く動きを削除
+- サーバー側のボス出現の待ち時間 `BOSS_INTRO_MS`（2500ms、`src/lib/roomContracts.ts`）は変更なし。オンラインでは WARNING が終わってから回答開始まで約0.5秒あく
+### 確認したこと
+- `npm run build` 成功、`npm test` 137件成功
+
 ## 2026-12-15 リザルトの勝利見出しを「RAID CLEAR！」に変更（newbattle ブランチ）
 ### 変更したファイル
 - `src/app/room/[roomId]/page.tsx`（1人モード）

@@ -5,8 +5,8 @@ import { ChevronRight } from 'lucide-react';
 
 /** 階層移動（NEXT FLOOR）の演出の長さ。次がボスのときも同じ演出を出す */
 export const MOB_SLIDE_DURATION_MS = 1000;
-/** 次がボスのとき、NEXT FLOOR を出し始めてから WARNING を出すまでの時間 */
-export const BOSS_WARNING_DELAY_MS = 500;
+/** 次がボスのとき、NEXT FLOOR を出し始めてから WARNING を出すまでの時間（0：「NEXT FLOOR › BOSS」と同時に出す） */
+export const BOSS_WARNING_DELAY_MS = 0;
 /** ボス出現の WARNING 演出の長さ（globals.css の .boss-warn-* の animation-duration と合わせる） */
 export const BOSS_WARNING_DURATION_MS = 2000;
 
