@@ -477,7 +477,10 @@ function HomePageContent() {
       <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col justify-between gap-2.5 px-4 pt-3 md:flex-row md:items-start">
         {/* 左上：木枠プレイヤー情報 ＋ えんじ垂れ幕戦績 */}
         <div className="space-y-1.5">
-          <div className="rpg-wood-panel flex items-center gap-2.5 px-3.5 py-2 text-amber-50">
+          <div
+            className="rpg-wood-panel flex items-center gap-2.5 px-3.5 py-2 text-[#2d1807]"
+            style={{ background: '#F6E6CC', boxShadow: 'none' }}
+          >
             {avatarImage ? (
               <div
                 className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#f0c96d] shadow-[0_2px_0_#1c0f05]"
@@ -510,7 +513,7 @@ function HomePageContent() {
                 )}
               </div>
 
-              <h1 className="mt-0.5 truncate text-base font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+              <h1 className="mt-0.5 truncate text-base font-black text-[#2d1807]">
                 {profile.nickname}
               </h1>
             </div>
