@@ -40,11 +40,6 @@ import {
 import { resolveMobForFloor } from '@/lib/battle/enemyRoster';
 import { pickNextQuestion, updateMissedQueue } from '@/lib/battle/questionQueue';
 import {
-  getAdvanceDeadlineMs,
-  secondsUntilAdvance,
-  shouldAdvance,
-} from '@/lib/battle/advance';
-import {
   COMBO_BONUS_PER,
   computeAccuracy,
   computeEarnedPoints,
@@ -116,15 +111,9 @@ const ELEMENT_STYLES = [
 // 1画面レイアウト用：固定ホームボタンの横に配置するため上部バー高さの初期値は 0
 const DEFAULT_NAV_HEIGHT_PX = 0;
 
-// 解答解説の表示後は「次へ」の条件（全員押した／最初の1人から10秒／30秒）で進む
-// 進む条件を判定する間隔
-const ADVANCE_CHECK_INTERVAL_MS = 250;
+// 1人モードは解答解説の表示後、自分が「次へ」を押す（または何かキー）まで待つ（自動では進まない）
 // 解説が出てすぐのキー入力（回答時の押しっぱなし等）は無視する時間
 const REVEAL_READY_GUARD_MS = 800;
-// NPC仲間が「次へ」を押すまでの時間（最短＋人数ごとの間隔＋ランダム幅）
-const NPC_READY_BASE_MS = 1500;
-const NPC_READY_STEP_MS = 600;
-const NPC_READY_JITTER_MS = 1200;
 // ダメージ表示を消すまでの時間
 const DAMAGE_POPUP_MS = 1700;
 // ボス撃破から最後の問題の解説を出すまでの時間
@@ -383,11 +372,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [wrongQuestions, setWrongQuestions] = useState<QuizQuestion[]>([]);
   const [correctCount, setCorrectCount] = useState(0);
 
-  // 解答解説後の「次へ」待ち：押した人のID、最初に押された時刻、解説を出した時刻、次の問題へ進む処理
+  // 解答解説後の「次へ」待ち：押した人のID、次の問題へ進む処理
   const [readyIds, setReadyIds] = useState<string[]>([]);
-  const [firstReadyAt, setFirstReadyAt] = useState<number | null>(null);
-  const [revealAt, setRevealAt] = useState<number>(0);
-  const [nowMs, setNowMs] = useState<number>(0);
   const advanceRef = useRef<(() => void) | null>(null);
   const revealStartRef = useRef<number>(0);
   const revealTokenRef = useRef<number>(0);
@@ -632,10 +618,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     };
   }, [phase, turn, room.timeLimitSec, currentQuestion, npcAccuracy, inputLocked]);
 
-  // 「次へ」を押した人を記録する（最初に押された時刻も残す）
+  // 「次へ」を押した人を記録する
   const markReady = useCallback((playerId: string) => {
     setReadyIds((prev) => (prev.includes(playerId) ? prev : [...prev, playerId]));
-    setFirstReadyAt((prev) => prev ?? Date.now());
   }, []);
 
   // 回答公開処理（全員揃うか時間切れで自動発動）
@@ -729,14 +714,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         })
       );
 
-      const token = revealTokenRef.current + 1;
-      revealTokenRef.current = token;
-      const now = Date.now();
-      revealStartRef.current = now;
-      setRevealAt(now);
-      setNowMs(now);
+      revealTokenRef.current += 1;
+      revealStartRef.current = Date.now();
       setReadyIds([]);
-      setFirstReadyAt(null);
 
       // ボス撃破：次へ待ちをせず、撃破演出 → 最後の問題の解説（何かキーでリザルト）
       if (bossDefeated) {
@@ -760,18 +740,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         timersRef.current.push(t);
         return;
       }
-
-      // NPC仲間は少し時間をおいて自動で「次へ」を押す
-      snapshotPlayers
-        .filter((p) => !p.isSelf)
-        .forEach((p, idx) => {
-          const delay =
-            NPC_READY_BASE_MS + idx * NPC_READY_STEP_MS + Math.random() * NPC_READY_JITTER_MS;
-          setTimeout(() => {
-            if (revealTokenRef.current !== token) return;
-            markReady(p.id);
-          }, delay);
-        });
 
       advanceRef.current = () => {
         setDamagePopup(null);
@@ -944,29 +912,15 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     );
   }, [phase, soundEnabled, titleFx]);
 
-  // 次へ進む条件（全員押した／最初の1人から10秒／解説から30秒）を一定間隔で判定する
+  // 1人モード：自分が「次へ」を押したら（何かキーでも）すぐ次へ進む。時間では進まない
   useEffect(() => {
-    if (phase !== 'reveal') return;
-    const check = () => {
-      const now = Date.now();
-      setNowMs(now);
-      if (!advanceRef.current) return;
-      const ok = shouldAdvance({
-        readyCount: readyIds.length,
-        playerCount: players.length,
-        nowMs: now,
-        revealAtMs: revealAt,
-        firstReadyAtMs: firstReadyAt,
-      });
-      if (!ok) return;
-      const advance = advanceRef.current;
-      advanceRef.current = null;
-      advance();
-    };
-    check();
-    const id = setInterval(check, ADVANCE_CHECK_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [phase, readyIds, players.length, revealAt, firstReadyAt]);
+    if (phase !== 'reveal' || !advanceRef.current) return;
+    const self = players.find((p) => p.isSelf);
+    if (!self || !readyIds.includes(self.id)) return;
+    const advance = advanceRef.current;
+    advanceRef.current = null;
+    advance();
+  }, [phase, readyIds, players]);
 
   // キーボード：回答中は 1〜4 で回答、解説中は何かキーで「次へ」、撃破後の解説では何かキーでリザルト
   useEffect(() => {
@@ -1011,7 +965,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     revealedTurnRef.current = -1;
     revealTokenRef.current += 1;
     setReadyIds([]);
-    setFirstReadyAt(null);
     setEnemy(createInitialEnemy(plan));
     setCurrentQuestion(first.question);
     setCurrentFromMissed(first.fromMissed);
@@ -1301,15 +1254,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   // 答え合わせの表示（〇✕・正解の色）を出す段階か
   const isRevealed = phase === 'reveal' || phase === 'finalReveal';
   const selfId = players.find((p) => p.isSelf)?.id ?? '';
-  const advanceSecondsLeft = secondsUntilAdvance(
-    getAdvanceDeadlineMs(revealAt, firstReadyAt),
-    nowMs
-  );
   // 正解・解説を出すか（ボス撃破のときも演出を待たずにすぐ出す。「次へ」は演出のあと）
   const showRevealPanel = isRevealed;
   // 回答中と解説中で問題パネル（＝ステージ）の高さをそろえる余白
   const revealSpace = computeRevealSpace({ revealSlotHeight, answeringOnlyHeight });
-  // 「次へ」ボタン（全員が押す／最初の1人から10秒／解説から30秒で次へ）。最後の問題はリザルトへ
+  // 「次へ」ボタン（自分が押すか何かキーで次へ。時間では進まない）。最後の問題はリザルトへ
   const advanceControls = bossDefeatPending ? null : phase === 'finalReveal' ? (
       <button
         type="button"
@@ -1319,22 +1268,18 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       >
         次へ
       </button>
-    ) : readyIds.length < players.length ? (
+    ) : !readyIds.includes(selfId) ? (
       <div className="flex items-center gap-2 sm:flex-col sm:gap-0.5">
-        {readyIds.includes(selfId) ? (
-          <span className="text-xs font-black text-[#2d6a36]">準備OK</span>
-        ) : (
-          <button
-            type="button"
-            onClick={handleSelfReady}
-            title="何かキーを押しても次へ進めます"
-            className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5"
-          >
-            次へ
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={handleSelfReady}
+          title="何かキーを押しても次へ進めます"
+          className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5"
+        >
+          次へ
+        </button>
         <span className="whitespace-nowrap text-[10px] font-bold text-[#78350f]">
-          全員で次へ {readyIds.length}/{players.length}・あと{advanceSecondsLeft}秒
+          何かキーでも次へ
         </span>
       </div>
     ) : null;
