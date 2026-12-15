@@ -554,10 +554,9 @@ function HomePageContent() {
               className="inline-flex items-center gap-1 rounded-md border-2 border-[#3a210d] px-3 py-1 text-[11px] font-black text-[#2d1807] transition hover:brightness-105 active:brightness-95"
             >
               <span aria-hidden="true">💰</span>
-              <span title="ソロ用Pt">{profile.unitPoints.toLocaleString()}</span>
+              <span title="ソロ用Pt">{profile.unitPoints.toLocaleString()}Pt</span>
               <span aria-hidden="true" className="text-[#7c4d21]">│</span>
-              <span title="オンライン用Pt">{onlineWallet ? onlineWallet.points.toLocaleString() : '-'}</span>
-              <span className="text-[10px]">単位Pt</span>
+              <span title="オンライン用Pt">{onlineWallet ? `${onlineWallet.points.toLocaleString()}Pt` : '-'}</span>
             </button>
           </div>
         </div>
@@ -1189,7 +1188,7 @@ function HomePageContent() {
                         type="button"
                         disabled={!canAfford}
                         onClick={() => handleBuy(item.id, helperItemText(item).name)}
-                        className={`mt-3 w-full py-2 text-xs font-black ${
+                        className={`mt-3 w-full py-2 text-xs font-black !shadow-none !transform-none ${
                           canAfford
                             ? 'rpg-btn-gold'
                             : 'cursor-not-allowed rounded-xl border-2 border-slate-400 bg-slate-200 text-slate-500 opacity-75'
@@ -1247,7 +1246,7 @@ function HomePageContent() {
                           type="button"
                           disabled={!canAfford}
                           onClick={() => handleBuyFood(food)}
-                          className={`mt-3 w-full py-2 text-xs font-black ${
+                          className={`mt-3 w-full py-2 text-xs font-black !shadow-none !transform-none ${
                             canAfford
                               ? 'rpg-btn-gold'
                               : 'cursor-not-allowed rounded-xl border-2 border-slate-400 bg-slate-200 text-slate-500 opacity-75'
