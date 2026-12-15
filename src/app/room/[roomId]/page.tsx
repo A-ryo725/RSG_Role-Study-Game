@@ -1429,12 +1429,12 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                         : 'animate-float-slow'
                     }`}
                   >
-                    {/* 雑魚は3D表示と同じ敵（pickMobModel）の絵。ボス・ゆるキャラはボスのテーマの絵 */}
+                    {/* 雑魚・ボス・ゆるキャラとも3D表示と同じ見た目の絵（public/sprites）。雑魚は pickMobModel で選ぶ */}
                     {enemy.kind === 'mob' && !showChibi ? (
                       <Mob2DImage src={mobModel.image2d} alt={mobModel.name} />
                     ) : (
                       <Image
-                        src={showChibi ? assets.chibi : assets.boss}
+                        src={showChibi ? assets.sprite2dChibi : assets.sprite2dBoss}
                         alt={showChibi ? theme.chibiName : room.boss.name}
                         width={240}
                         height={240}

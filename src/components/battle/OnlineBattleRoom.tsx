@@ -219,7 +219,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
             {layout.image && <div className={`absolute inset-x-0 flex justify-center transition-all duration-500 ${enemy.kind === 'mob' && motion === 'defeat' ? 'scale-75 opacity-0' : ''}`} style={{ top: layout.image.top, height: layout.image.height }}>
               {enemy.kind === 'mob'
                 ? <Mob2DImage src={mobModel.image2d} alt={mobModel.name} />
-                : <Image src={showChibi ? assets.chibi : assets.boss} alt={showChibi ? BOSS_THEMES[boss.style].chibiName : boss.name} width={280} height={280} className="h-full w-auto object-contain" />}
+                : <Image src={showChibi ? assets.sprite2dChibi : assets.sprite2dBoss} alt={showChibi ? BOSS_THEMES[boss.style].chibiName : boss.name} width={280} height={280} className="h-full w-auto object-contain" />}
             </div>}
           </>}
           <div className="absolute inset-x-2 top-2 flex justify-between gap-2 text-xs font-black text-amber-50">

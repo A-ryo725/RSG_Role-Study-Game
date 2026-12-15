@@ -66,8 +66,7 @@
 - ソロ・オンラインとも3D表示で使用。3D表示では雑魚の名前もモデル名（例：「B2F スケルトン」）
 - 2D表示（軽量2D）でも3D表示と同じ敵を出す（ソロ・オンライン共通）
   - 背景：3D表示と同じ床と壁だけの静止画（柱・小物・奥の飾りなし）。`public/bosses/{ボス}/bg-2d-mob.jpg`・`bg-2d-boss.jpg`
-  - 雑魚：同じモデルの2D画像（`public/mobs/mob_*.png`。対応は `MOB_MODELS` の `image2d`）。画像がまだ無いときは「？」のシルエット
-  - ボス・ゆるキャラ：`public/bosses/{ボス}/boss.png`・`chibi.png`
+  - 雑魚・ボス・ゆるキャラ：3Dモデルと同じ見た目の透過PNG（`public/sprites/`。雑魚の対応は `MOB_MODELS` の `image2d`）。読み込めないときは「？」のシルエット（雑魚のみ）
   - 敵の上に名前、下に体力バー（ゆるキャラが出たら両方消す）
 
 ### ランク・獲得ポイント（`src/lib/battle/result.ts`）
