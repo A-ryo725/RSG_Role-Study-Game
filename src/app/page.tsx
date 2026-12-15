@@ -763,7 +763,7 @@ function HomePageContent() {
                     playSfx('click', soundEnabled);
                     setActiveModal('exams');
                   }}
-                  className="rpg-cmd-btn rpg-cmd-gold flex w-full items-center justify-center gap-1.5 py-1.5 text-xs font-black"
+                  className="rpg-cmd-btn rpg-cmd-gold flex w-full items-center justify-center gap-1.5 py-1.5 text-xs font-black !shadow-none !transform-none"
                 >
                   <span aria-hidden="true" className="text-[10px] text-[#7c4d21]">
                     ◆
@@ -1045,7 +1045,7 @@ function HomePageContent() {
             }}
             className="flex flex-col items-center gap-1 group"
           >
-            <div className="rpg-medallion flex h-12 w-12 items-center justify-center p-1 sm:h-14 sm:w-14">
+            <div className="rpg-medallion flex h-12 w-12 items-center justify-center p-1 sm:h-14 sm:w-14 !shadow-none !transform-none">
               <RpgCrystalShopIcon className="h-9 w-9 sm:h-11 sm:w-11" />
             </div>
             <span className="rounded-md border border-[#d4a64a] bg-[#2a170a]/90 px-2 py-0.5 text-[11px] font-black text-amber-100">
@@ -1058,7 +1058,7 @@ function HomePageContent() {
             onClick={() => playSfx('click', soundEnabled)}
             className="flex flex-col items-center gap-1 group"
           >
-            <div className="rpg-medallion flex h-12 w-12 items-center justify-center p-1 sm:h-14 sm:w-14">
+            <div className="rpg-medallion flex h-12 w-12 items-center justify-center p-1 sm:h-14 sm:w-14 !shadow-none !transform-none">
               <RpgGrimoireIcon className="h-9 w-9 sm:h-11 sm:w-11" />
             </div>
             <span className="rounded-md border border-[#d4a64a] bg-[#2a170a]/90 px-2 py-0.5 text-[11px] font-black text-amber-100">
