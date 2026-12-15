@@ -114,12 +114,8 @@ const NPC_READY_STEP_MS = 600;
 const NPC_READY_JITTER_MS = 1200;
 // ダメージ表示を消すまでの時間
 const DAMAGE_POPUP_MS = 1700;
-// ボス出現の WARNING 帯：はっきり見せる時間と、そのあとフェードで消える時間
-const WARNING_SHOW_MS = 1600;
-const WARNING_FADE_MS = 500;
-// ボス出現の WARNING 帯：文字が右から左へ1周流れる時間（長いほどゆっくり）と、1周分に並べる文字の数
-const WARNING_MARQUEE_LOOP_MS = 3300;
-const WARNING_MARQUEE_REPEAT = 6;
+// ボス出現の WARNING 演出の長さ（globals.css の .boss-warn-* の animation-duration と合わせる）
+const WARNING_TOTAL_MS = 2800;
 // ボス撃破から最後の問題の解説を出すまでの時間
 // 3D表示はボクセル崩壊→ゆるキャラ登場の演出（約3.5秒）を見せるため長めに待つ
 const DEFEAT_TO_RESULT_MS = 1900;
@@ -352,9 +348,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const [renderMode, setRenderMode] = useState<'ui' | '3d'>('3d');
   const [purifiedUi, setPurifiedUi] = useState(false);
   const [cutInText, setCutInText] = useState<string | null>('レイドバトル開始！');
-  // ボス出現時の赤い WARNING 帯（値は再生のたびに変わるキー。null で非表示）
+  // ボス出現時の WARNING 演出（値は再生のたびに変わるキー。null で非表示）
   const [bossWarningKey, setBossWarningKey] = useState<number | null>(null);
-  const [bossWarningFading, setBossWarningFading] = useState(false);
   // 攻撃が当たった（白い斬撃）・味方の被ダメージ（中央に赤い -N）・回復（緑の +N）
   const [damagePopup, setDamagePopup] = useState<{
     enemyHit: boolean;
@@ -773,11 +768,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           // ボス階は WARNING バナーを出す（雑魚の階は左上のタグの B{n}F が変わるだけ）
           if (nextEnemy.kind === 'boss') {
             setBossWarningKey(nextTurn);
-            setBossWarningFading(false);
-            timersRef.current.push(
-              setTimeout(() => setBossWarningFading(true), WARNING_SHOW_MS),
-              setTimeout(() => setBossWarningKey(null), WARNING_SHOW_MS + WARNING_FADE_MS)
-            );
+            timersRef.current.push(setTimeout(() => setBossWarningKey(null), WARNING_TOTAL_MS));
           }
         }
 
@@ -1554,27 +1545,37 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             </div>
           )}
 
-          {/* ボス出現：赤い帯の上を「！WARNING！」の太文字が右から左へ流れる */}
+          {/* ボス出現：上下のしま模様の帯が反対方向から入って画面を囲み、中央に WARNING を出す */}
           {bossWarningKey !== null && (
             <div
               key={bossWarningKey}
-              className={`pointer-events-none absolute inset-x-0 top-1/2 z-30 -translate-y-1/2 overflow-hidden border-y-4 border-slate-900 bg-red-600/95 py-4 shadow-arcade sm:py-6 transition-opacity ease-out ${
-                bossWarningFading ? 'opacity-0' : 'opacity-100'
-              }`}
-              style={{ transitionDuration: `${WARNING_FADE_MS}ms` }}
+              className="pointer-events-none absolute inset-0 z-30 overflow-hidden"
               role="alert"
-              aria-label="WARNING"
+              aria-label="WARNING BOSS APPROACHING"
             >
+              {/* 画面全体をうすく赤くする */}
+              <div className="boss-warn-tint absolute inset-0 bg-red-600/10" />
+              {/* 上の帯（左から入って右へ抜ける） */}
+              <div className="boss-warn-band-top absolute inset-x-0 top-[13%]">
+                <div className="boss-warn-stripes h-5 border-y-2 border-slate-900 sm:h-7" />
+                <div className="mt-1.5 h-0.5 bg-red-600" />
+              </div>
+              {/* 下の帯（右から入って左へ抜ける） */}
+              <div className="boss-warn-band-bottom absolute inset-x-0 bottom-[12%]">
+                <div className="mb-1.5 h-0.5 bg-red-600" />
+                <div className="boss-warn-stripes h-5 border-y-2 border-slate-900 sm:h-7" />
+              </div>
+              {/* 中央の文字（中心から左右へ開く） */}
               <div
-                className="animate-warning-marquee flex w-max whitespace-nowrap text-3xl font-black italic tracking-wider text-black [-webkit-text-stroke:3px_#fff] [paint-order:stroke_fill] sm:text-5xl lg:text-6xl"
-                style={{ animationDuration: `${WARNING_MARQUEE_LOOP_MS}ms` }}
+                className="boss-warn-text absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 sm:gap-2"
                 aria-hidden="true"
               >
-                {Array.from({ length: WARNING_MARQUEE_REPEAT * 2 }, (_, i) => (
-                  <span key={i} className="px-4 sm:px-6">
-                    ！WARNING！
-                  </span>
-                ))}
+                <span className="text-5xl font-black tracking-wider text-red-600 [-webkit-text-stroke:3px_#0f172a] [paint-order:stroke_fill] sm:text-7xl lg:text-8xl">
+                  WARNING
+                </span>
+                <span className="font-mono text-sm font-bold tracking-[0.3em] text-white [-webkit-text-stroke:3px_#0f172a] [paint-order:stroke_fill] sm:text-lg lg:text-xl">
+                  BOSS APPROACHING
+                </span>
               </div>
             </div>
           )}
