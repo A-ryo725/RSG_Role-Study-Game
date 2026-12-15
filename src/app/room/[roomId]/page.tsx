@@ -1226,21 +1226,21 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   <button
                     type="button"
                     onClick={resetBattle}
-                    className="rpg-btn-gold flex items-center justify-center px-4 py-2.5 text-sm font-black"
+                    className="flex items-center justify-center rounded-xl bg-[#d4962a] px-4 py-2.5 text-sm font-black text-[#2d1807] transition-colors hover:bg-[#c2861f]"
                   >
                     同じレイドに再挑戦
                   </button>
                   <Link
                     href="/"
                     onClick={() => playSfx('click', soundEnabled)}
-                    className="arcade-btn flex items-center justify-center bg-white px-6 py-2.5 text-sm font-black text-slate-900"
+                    className="flex items-center justify-center rounded-xl border border-[#a88240] bg-white px-6 py-2.5 text-sm font-black text-slate-900 transition-colors hover:bg-amber-50"
                   >
                     ホームに戻る
                   </Link>
                   <Link
                     href="/ranch"
                     onClick={() => playSfx('click', soundEnabled)}
-                    className="rpg-btn-forest flex items-center justify-center px-4 py-2.5 text-sm font-black"
+                    className="flex items-center justify-center rounded-xl bg-[#246334] px-4 py-2.5 text-sm font-black text-white transition-colors hover:bg-[#1d5229]"
                   >
                     ボス牧場へ行く
                   </Link>
