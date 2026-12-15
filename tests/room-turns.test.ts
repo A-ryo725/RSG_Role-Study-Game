@@ -96,10 +96,11 @@ test('新ルールは個人コンボと敵体力を同期し、全員の次へ�
   assert.equal((await api(game.host, 'answer', { turnIndex: 0, choiceIndex: 0 }, game.roomId)).status, 200);
   assert.equal((await api(game.guest, 'answer', { turnIndex: 0, choiceIndex: 0 }, game.roomId)).status, 200);
   const room = (await roomRef(game.roomId).get()).data()!;
-  assert.equal(room.battle.enemy.hp, 4);
+  // 鬼の雑魚の体力は3（BATTLE_PLANS.hard.mobHp）。全員正解で1減る
+  assert.equal(room.battle.enemy.hp, 2);
   assert.equal(room.battle.players[game.host.uid].maxCombo, 1);
   assert.equal(room.battle.teamHp, 1000);
-  assert.equal((await turnRef(game.roomId).get()).data()!.battleAtStart.enemy.hp, 5);
+  assert.equal((await turnRef(game.roomId).get()).data()!.battleAtStart.enemy.hp, 3);
   assert.equal((await api(game.host, 'advance', { turnIndex: 0 }, game.roomId)).status, 409);
   for (const user of [game.host, game.guest]) assert.equal((await api(user, 'ready', { turnIndex: 0 }, game.roomId)).status, 200);
   // 次の敵がボスで、ボス問題が未生成なら雑魚用を流用しない。
@@ -149,11 +150,16 @@ test('勝利時の最高コンボ報酬は一度だけ加算し、再送・再�
   const receipt = ref.collection('rewards').doc(game.roomId);
   assert.equal((await ref.get()).data()!.points, 375); // 150 + 5正解×35 + 最大5コンボ×10
   assert.equal((await receipt.get()).data()!.maxCombo, 5);
+  // EXPはステージクリア時、獲得単位Ptと同じ量。付与前の値も記録する
+  assert.equal((await ref.get()).data()!.exp, 375);
+  assert.equal((await receipt.get()).data()!.expGained, 375);
+  assert.equal((await receipt.get()).data()!.expBefore, 0);
   for (let i = 0; i < 3; i++) {
     await api(game.host, 'answer', { turnIndex: 0, choiceIndex: game.choiceIndex }, game.roomId);
     await api(game.guest, 'advance', { turnIndex: 0 }, game.roomId);
   }
   assert.equal((await ref.get()).data()!.points, 375);
+  assert.equal((await ref.get()).data()!.exp, 375);
   assert.equal((await ref.collection('rewards').get()).size, 1);
   assert.equal((await clientRead(`onlineWallets/${game.host.uid}`, game.host)).status, 200);
   assert.equal((await clientRead(`onlineWallets/${game.host.uid}`, game.guest)).status, 403);
@@ -170,6 +176,9 @@ test('敗北時はコンボ追加報酬を付与しない', async () => {
   assert.equal(battle.outcome, 'defeat');
   assert.equal(battle.players[game.host.uid].maxCombo, 4);
   assert.equal((await getAdminServices().db.doc(`onlineWallets/${game.host.uid}`).get()).data()!.points, 40);
+  // 敗北ではEXPは入らない
+  assert.equal((await getAdminServices().db.doc(`onlineWallets/${game.host.uid}`).get()).data()!.exp, 0);
+  assert.equal((await getAdminServices().db.doc(`onlineWallets/${game.host.uid}/rewards/${game.roomId}`).get()).data()!.expGained, 0);
 });
 
 test('同じ参加者が別ルームで同時クリアしても残高の加算を失わない', async () => {
@@ -177,6 +186,7 @@ test('同じ参加者が別ルームで同時クリアしても残高の加算�
   await Promise.all([finalBattle('victory', host), finalBattle('victory', host)]);
   const wallet = getAdminServices().db.doc(`onlineWallets/${host.uid}`);
   assert.equal((await wallet.get()).data()!.points, 750);
+  assert.equal((await wallet.get()).data()!.exp, 750);
   assert.equal((await wallet.collection('rewards').get()).size, 2);
 });
 
@@ -481,4 +491,57 @@ test('実クライアントSDKが回答を復元し、全員回答後の結果�
     if (timer) clearTimeout(timer);
     stop?.(); await terminate(db); await deleteApp(app);
   }
+});
+
+test('終了したルームから同じ問題の新しい集合ルームを作り、元メンバーは同じルームへ入る', async () => {
+  const game = await onlineGame();
+  const outsider = await actor();
+  // 終了前・メンバー以外・余分な入力は拒否する
+  assert.equal((await api(game.host, 'rematch', { nickname: 'ホスト' }, game.roomId)).status, 409);
+  await roomRef(game.roomId).update({ status: 'finished' });
+  assert.equal((await api(outsider, 'rematch', { nickname: '部外者' }, game.roomId)).status, 403);
+  assert.equal((await api(game.host, 'rematch', { nickname: 'ホスト', extra: 1 }, game.roomId)).status, 400);
+
+  // 最初に押した人（ゲスト）がホストの新ルームができる
+  const first = await api(game.guest, 'rematch', { nickname: 'ゲスト' }, game.roomId);
+  assert.equal(first.status, 200);
+  const next = await first.json() as { roomId: string; inviteToken: string };
+  assert.match(next.roomId, /^[a-f0-9]{32}$/);
+  assert.match(next.inviteToken, /^[\w-]{43}$/);
+  assert.notEqual(next.roomId, game.roomId);
+  const [oldRoom, newRoom] = await Promise.all([roomRef(game.roomId).get(), roomRef(next.roomId).get()]);
+  const created = newRoom.data()!;
+  assert.equal(created.status, 'waiting');
+  assert.equal(created.hostUid, game.guest.uid);
+  assert.equal(created.memberCount, 1);
+  assert.equal(created.currentTurn, -1);
+  assert.equal(created.quizReady, true);
+  assert.equal(created.lectureTitle, oldRoom.data()!.lectureTitle);
+  assert.equal(created.difficulty, oldRoom.data()!.difficulty);
+  assert.equal(created.battleVersion, 2);
+  assert.equal('battle' in created, false);
+  const [oldSecret, newSecret] = await Promise.all([
+    getAdminServices().db.doc(`roomSecrets/${game.roomId}`).get(),
+    getAdminServices().db.doc(`roomSecrets/${next.roomId}`).get(),
+  ]);
+  assert.deepEqual(newSecret.data()!.questions, oldSecret.data()!.questions);
+  assert.equal(created.questionCount, oldSecret.data()!.questions.length);
+  assert.equal(newSecret.data()!.timeLimitSec, oldSecret.data()!.timeLimitSec);
+  assert.equal('rematchInviteToken' in created, false);
+
+  // 2人目以降は同じ新ルームに招待なしで入り、押し直しても人数は増えない
+  for (let i = 0; i < 2; i++) {
+    const again = await api(game.host, 'rematch', { nickname: 'ホスト' }, game.roomId);
+    assert.equal(again.status, 200);
+    assert.deepEqual(await again.json(), next);
+  }
+  assert.equal((await roomRef(next.roomId).get()).data()!.memberCount, 2);
+  assert.equal((await roomRef(next.roomId).collection('members').doc(game.host.uid).get()).exists, true);
+
+  // 新ルームはホストが開始でき、開始後に元メンバー以外は同じ操作で入れない
+  assert.equal((await api(game.host, 'start', {}, next.roomId)).status, 403);
+  assert.equal((await api(game.guest, 'start', {}, next.roomId)).status, 200);
+  const late = await actor();
+  await roomRef(game.roomId).collection('members').doc(late.uid).set({ nickname: '遅刻', joinedAt: Timestamp.now() });
+  assert.equal((await api(late, 'rematch', { nickname: '遅刻' }, game.roomId)).status, 409);
 });

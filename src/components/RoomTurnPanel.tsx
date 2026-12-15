@@ -1,11 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { gameRequest, RoomRequestError, subscribeToTurn, subscribeOnlineWallet } from '@/lib/firebase/rooms';
-import type { GameAction, LobbyMember, LobbyRoom, PublicTurn } from '@/lib/roomContracts';
-import { subscribeOnlineItemEffects, requestOnlineItemUse } from '@/lib/firebase/rooms';
+import { useEffect, useState } from 'react';
+import type { LobbyMember, LobbyRoom, PublicTurn } from '@/lib/roomContracts';
 import { useOnlineWallet } from '@/lib/firebase/useOnlineWallet';
-import { ONLINE_ITEMS, type OnlineItemEffects, type OnlineItemId } from '@/lib/onlineItems';
+import { useOnlineTurn } from '@/lib/firebase/useOnlineTurn';
+import { ONLINE_ITEMS, type OnlineItemId } from '@/lib/onlineItems';
 import { useAppStore } from '@/lib/appStore';
 import { useTimerTick } from '@/lib/useTimerTick';
 
@@ -13,17 +12,9 @@ export function RoomTurnPanel({ room, members, uid, onTurnUpdate }: {
   room: LobbyRoom; members: LobbyMember[]; uid: string;
   onTurnUpdate?: (turn: PublicTurn | null, ownChoice: number | null) => void;
 }) {
-  const [turn, setTurn] = useState<PublicTurn | null>(null);
-  const [ownChoice, setOwnChoice] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [now, setNow] = useState(Date.now());
+  const { turn, ownChoice, busy, error, now, effects, onlinePoints, act, advance, applyItem } = useOnlineTurn(room, uid);
   const [limit, setLimit] = useState(10);
-  const [onlinePoints, setOnlinePoints] = useState<number | null>(null);
-  const advancing = useRef(false);
   const { wallet } = useOnlineWallet();
-  const [itemState, setItemState] = useState<{ index: number; effects: OnlineItemEffects }>({ index: -1, effects: {} });
-  const effects = itemState.index === room.currentTurn ? itemState.effects : {};
   const host = room.hostUid === uid;
   const emulator = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
 
@@ -31,73 +22,8 @@ export function RoomTurnPanel({ room, members, uid, onTurnUpdate }: {
 
   // 自分が未回答のまま残り5秒を切ったら、タイマー音をループで鳴らす（回答・締切・結果表示で止まる）
   const { soundEnabled } = useAppStore();
-  const remainingMs = turn && turn.index === room.currentTurn && turn.status === 'answering' ? turn.deadlineAtMs - now : null;
+  const remainingMs = turn && turn.status === 'answering' ? turn.deadlineAtMs - now : null;
   useTimerTick(soundEnabled && ownChoice === null && remainingMs !== null && remainingMs > 0 && remainingMs < 5000);
-
-  useEffect(() => {
-    setItemState({ index: -1, effects: {} });
-    if (!room.battle || room.currentTurn < 0) return;
-    return subscribeOnlineItemEffects(room.roomId, room.currentTurn, uid,
-      value => setItemState({ index: room.currentTurn, effects: value }),
-      () => setError('アイテムの使用状態を読み取れません。Firestoreルールと接続を確認してください。'));
-  }, [room.roomId, room.currentTurn, uid, !!room.battle]);
-
-  async function useItem(id: OnlineItemId) {
-    if (busy) return;
-    setBusy(true); setError('');
-    try { await requestOnlineItemUse(room.roomId, room.currentTurn, id); }
-    catch (err) { setError(err instanceof Error ? err.message : '使用を確認できませんでした。'); }
-    finally { setBusy(false); }
-  }
-
-  useEffect(() => {
-    if (!room.battle) return;
-    return subscribeOnlineWallet(uid, setOnlinePoints, () => setError('オンライン獲得Ptを読み取れません。'));
-  }, [uid, !!room.battle]);
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    setTurn(null); setOwnChoice(null); setError('');
-    if (room.currentTurn < 0) return;
-    const stop = subscribeToTurn(room.roomId, room.currentTurn, uid,
-      (value) => { if (active) setTurn(value); },
-      (value) => { if (active) setOwnChoice(value); },
-      () => { if (active) setError('問題を読み取れません。参加権限やFirestoreルールを確認してください。'); });
-    return () => { active = false; stop(); };
-  }, [room.roomId, room.currentTurn, uid]);
-
-  const advance = useCallback(async () => {
-    if (advancing.current || room.status === 'finished' || room.currentTurn < 0) return;
-    advancing.current = true;
-    try { await gameRequest(room.roomId, 'advance', { turnIndex: room.currentTurn }); }
-    catch (err) {
-      // 表示用の端末時計とサーバー時刻の差があっても、サーバーの締切を優先する。
-      if (!(err instanceof RoomRequestError && err.status === 409)) setError('進行を確認できません。接続を確認して再試行してください。');
-    } finally { advancing.current = false; }
-  }, [room.roomId, room.currentTurn, room.status]);
-
-  useEffect(() => {
-    if (!turn || turn.index !== room.currentTurn || room.status === 'waiting' || room.status === 'finished') return;
-    const target = turn.status === 'answering' ? turn.deadlineAtMs : turn.advanceAtMs;
-    if (target === null) return;
-    const check = () => { if (Date.now() >= target) void advance(); };
-    check();
-    const timer = setInterval(check, 2000);
-    return () => clearInterval(timer);
-  }, [turn, room.currentTurn, room.status, advance]);
-
-  async function act(action: GameAction, input: unknown) {
-    if (busy) return;
-    setBusy(true); setError('');
-    try { await gameRequest(room.roomId, action, input); }
-    catch (err) { setError(err instanceof Error ? err.message : '操作に失敗しました。'); }
-    finally { setBusy(false); }
-  }
 
   const button = 'rounded-lg bg-amber-400 px-4 py-3 font-bold text-slate-950 disabled:opacity-40';
   return <section className="space-y-4 rounded-2xl border border-amber-700 bg-slate-900/95 p-6 text-amber-50" aria-label="ターン同期">
@@ -136,7 +62,7 @@ export function RoomTurnPanel({ room, members, uid, onTurnUpdate }: {
             const used = id === 'item-cut2' ? !!effects.cutIndices : id === 'item-hint' ? effects.hint !== undefined : !!turn.shieldActive;
             return <button key={id} className="rounded-lg border border-amber-400 p-2 text-sm disabled:opacity-40"
               disabled={busy || !wallet || !(wallet.items[id]! > 0) || used || ownChoice !== null || now >= turn.deadlineAtMs || (id === 'item-cut2' && turn.question.choices.length <= 2)}
-              onClick={() => void useItem(id)}>{ONLINE_ITEMS[id].name}（{wallet?.items[id] ?? '—'}）{used ? ' 使用済み' : ''}</button>;
+              onClick={() => void applyItem(id)}>{ONLINE_ITEMS[id].name}（{wallet?.items[id] ?? '—'}）{used ? ' 使用済み' : ''}</button>;
           })}</div>
           {effects.hint !== undefined && <p className="text-amber-200" role="status">{effects.hint}</p>}
         </div>}

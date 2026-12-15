@@ -818,7 +818,7 @@ function RanchPageContent() {
   const affectionLevel = Math.max(1, Math.min(5, selectedMonster.leitnerBox));
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-b from-sky-400 via-sky-200 to-emerald-100 lg:h-screen lg:overflow-hidden">
+    <div className="flat-ui relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-b from-sky-400 via-sky-200 to-emerald-100 lg:h-screen lg:overflow-hidden">
       {/* CSS装飾：青空にふんわり浮かぶ白い雲 */}
       <div
         aria-hidden="true"
@@ -869,9 +869,9 @@ function RanchPageContent() {
       {/* HUD 1：左上 パーティ・ポートレートHUD（縦並びキャラ切替・検索・お気に入り） */}
       {/* ======================================================= */}
       <aside className="pointer-events-none absolute left-3 top-16 z-20 flex flex-col gap-1.5">
-        <div className="pointer-events-auto inline-flex items-center justify-center gap-1 self-start rounded-full border-2 border-[#d9ab50] bg-[#2a1609]/92 px-2.5 py-0.5 text-[9px] font-black tracking-[0.16em] text-amber-200 shadow-[0_2px_0_#160b04]">
+        <div className="pointer-events-auto inline-flex items-center justify-center gap-1 self-start rounded-full border-2 border-[#d9ab50] bg-[#F6E6CC] px-2.5 py-0.5 text-[9px] font-black tracking-[0.16em] text-[#5c3314]">
           <span>仲間</span>
-          <span className="text-[#ffe28a]">{monsters.length}</span>
+          <span className="text-[#8f1d1d]">{monsters.length}</span>
         </div>
 
         <div className="pointer-events-auto flex w-[84px] flex-col gap-1">
@@ -886,12 +886,12 @@ function RanchPageContent() {
             className={`flex items-center justify-center gap-1 rounded-lg border-2 px-1.5 py-1 text-[9px] font-black shadow-[0_2px_0_#160b04] transition-all ${
               favoritesOnly
                 ? 'border-[#3a210d] bg-gradient-to-b from-amber-200 to-amber-400 text-[#2d1807]'
-                : 'border-[#8a6533] bg-[#2a1609]/92 text-amber-100 hover:bg-[#3e220f]'
+                : 'border-[#8a6533] bg-[#F6E6CC] text-[#2d1807] hover:bg-[#ecd6b0]'
             }`}
           >
             <Star
               className={`h-3 w-3 shrink-0 ${
-                favoritesOnly ? 'fill-amber-600 text-[#2d1807]' : 'text-amber-300'
+                favoritesOnly ? 'fill-amber-600 text-[#2d1807]' : 'text-[#a16207]'
               }`}
             />
             <span className="truncate">お気に入り {favoriteCount}</span>
@@ -904,14 +904,15 @@ function RanchPageContent() {
               setConfirmDeleteId(null);
               setManageOpen(true);
             }}
-            className="flex items-center justify-center gap-1 rounded-lg border-2 border-[#8a6533] bg-[#2a1609]/92 px-1.5 py-1 text-[9px] font-black text-amber-100 shadow-[0_2px_0_#160b04] hover:bg-[#3e220f]"
+            className="flex items-center justify-center gap-1 rounded-lg border-2 border-[#8a6533] bg-[#F6E6CC] px-1.5 py-1 text-[9px] font-black text-[#2d1807] hover:bg-[#ecd6b0]"
           >
-            <Search className="h-3 w-3 shrink-0 text-amber-300" />
+            <Search className="h-3 w-3 shrink-0 text-[#a16207]" />
             <span className="truncate">検索・管理</span>
           </button>
         </div>
 
-        <div className="flex max-h-[44vh] flex-col gap-2 overflow-y-auto pr-1 pt-1">
+        {/* スクロールバーは出さない（ホイール・スワイプでは動かせる）。PCは画面の高さいっぱいまで伸ばし、5体ならスクロールなしで見える。左の選択ポインタが切れないよう左に余白を取り、その分だけ左へずらす */}
+        <div className="scrollbar-hidden -ml-3 flex max-h-[44vh] lg:max-h-[calc(100vh-10rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden pl-3 pr-1 pt-1">
           {favoritesOnly && sidebarMonsters.length === 0 ? (
             <div className="pointer-events-auto w-[76px] rounded-xl border-2 border-[#8a6533] bg-[#2a1609]/90 px-1.5 py-2 text-center text-[9px] font-bold leading-snug text-amber-200">
               お気に入り
@@ -1379,7 +1380,7 @@ function RanchPageContent() {
       {/* ======================================================= */}
       {/* HUD 3：右下 ステータス＆コマンドHUD（飼育カルテ・お世話） */}
       {/* ======================================================= */}
-      <aside className="relative z-20 mx-auto w-[312px] pb-3 sm:w-[326px] lg:pointer-events-auto lg:absolute lg:bottom-3 lg:right-3 lg:mx-0 lg:w-[312px] xl:w-[326px] lg:p-0">
+      <aside className="relative z-20 mx-auto w-[340px] max-w-[calc(100vw-1rem)] pb-3 sm:w-[360px] lg:pointer-events-auto lg:absolute lg:bottom-3 lg:right-3 lg:mx-0 lg:w-[350px] xl:w-[370px] lg:p-0">
         <div className="rpg-hud-wood p-2">
           <BrassRivets />
           <div className="rpg-hud-parchment space-y-2 p-3">

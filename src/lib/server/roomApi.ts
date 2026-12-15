@@ -1,6 +1,6 @@
 import 'server-only';
 import { getAdminServices } from './firebaseAdmin';
-import { consumeRoomQuota, createLobby, joinLobby } from './roomService';
+import { consumeRoomQuota, createLobby, joinLobby, rematchLobby } from './roomService';
 import { RoomError, type RoomAction, validateRoomId } from '../roomContracts';
 import { isSameRoomOrigin } from '../roomOrigin';
 import { answerTurn, advanceGame, assertDemoPreparationAllowed, prepareDemoQuiz, startGame, readyForNext } from './turnService';
@@ -48,6 +48,7 @@ export async function handleRoomRequest(request: Request, action: RoomAction, ro
     await consumeRoomQuota(uid, action);
     const result = await ({
       create: () => createLobby(uid, body), join: () => joinLobby(uid, roomId!, body),
+      rematch: () => rematchLobby(uid, roomId!, body),
       'prepare-demo': () => prepareDemoQuiz(uid, roomId!, body), start: () => startGame(uid, roomId!, body),
       answer: () => answerTurn(uid, roomId!, body), advance: () => advanceGame(uid, roomId!, body),
       ready: () => readyForNext(uid, roomId!, body),

@@ -32,6 +32,8 @@ import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { AuthForm } from '@/components/AuthForm';
 import { OnlineShopSection } from '@/components/OnlineShopSection';
+import { LevelBar } from '@/components/LevelBar';
+import { useOnlineWallet } from '@/lib/firebase/useOnlineWallet';
 import {
   RpgCrestIcon,
   RpgCrystalShopIcon,
@@ -98,19 +100,14 @@ function formatDisplayDate(dateStr: string): string {
   return `${y}/${m}/${d}（${WEEKDAY_JA[dt.getDay()]}）`;
 }
 
-function createDefaultExams(today: Date): ExamSchedule[] {
-  return [
-    {
-      id: 'exam-default-1',
-      subject: 'データベース論 期末試験',
-      date: formatLocalDate(addDays(today, 5)),
-    },
-    {
-      id: 'exam-default-2',
-      subject: 'アルゴリズムとデータ構造 試験',
-      date: formatLocalDate(addDays(today, 12)),
-    },
-  ];
+// 以前は初回表示時にデモ用の試験日程（id が exam-default- で始まる2件）を自動で入れていた。
+// 自動投入はやめ、保存済みのデモ用データも読み込み時に取り除く。
+const LEGACY_DEFAULT_EXAM_ID_PREFIX = 'exam-default-';
+
+function removeLegacyDefaultExams(exams: ExamSchedule[]): ExamSchedule[] {
+  return exams.filter(
+    (exam) => !String(exam?.id ?? '').startsWith(LEGACY_DEFAULT_EXAM_ID_PREFIX)
+  );
 }
 
 function normalizeSubjectCore(text: string): string {
@@ -198,6 +195,8 @@ function HomePageContent() {
     soundEnabled,
     toggleSound,
   } = useAppStore();
+  // レベルはオンライン対戦のEXP（Firestore）から計算する。読めない間（未ログイン等）は表示しない。
+  const { wallet: onlineWallet } = useOnlineWallet();
 
   const today = useMemo(() => {
     const now = new Date();
@@ -227,7 +226,7 @@ function HomePageContent() {
   }, []);
 
   // 試験日程（profile.uid ごとに localStorage 永続化）
-  const [exams, setExams] = useState<ExamSchedule[]>(() => createDefaultExams(today));
+  const [exams, setExams] = useState<ExamSchedule[]>([]);
   const [examsLoadedUid, setExamsLoadedUid] = useState<string>('');
   const [newExamSubject, setNewExamSubject] = useState('');
   const [newExamDate, setNewExamDate] = useState(() =>
@@ -241,23 +240,18 @@ function HomePageContent() {
       if (raw) {
         const parsed = JSON.parse(raw) as ExamSchedule[];
         if (Array.isArray(parsed)) {
-          setExams(parsed);
+          setExams(removeLegacyDefaultExams(parsed));
           setExamsLoadedUid(profile.uid);
           return;
         }
       }
-      const defaults = createDefaultExams(today);
-      setExams(defaults);
-      localStorage.setItem(
-        `${EXAM_STORAGE_PREFIX}${profile.uid}`,
-        JSON.stringify(defaults)
-      );
+      setExams([]);
       setExamsLoadedUid(profile.uid);
     } catch {
-      setExams(createDefaultExams(today));
+      setExams([]);
       setExamsLoadedUid(profile.uid);
     }
-  }, [profile.uid, today]);
+  }, [profile.uid]);
 
   useEffect(() => {
     if (!profile.uid || examsLoadedUid !== profile.uid) return;
@@ -477,7 +471,10 @@ function HomePageContent() {
       <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col justify-between gap-2.5 px-4 pt-3 md:flex-row md:items-start">
         {/* 左上：木枠プレイヤー情報 ＋ えんじ垂れ幕戦績 */}
         <div className="space-y-1.5">
-          <div className="rpg-wood-panel flex items-center gap-2.5 px-3.5 py-2 text-amber-50">
+          <div
+            className="rpg-wood-panel flex items-center gap-2.5 px-3.5 py-2 text-[#2d1807]"
+            style={{ background: '#F6E6CC', boxShadow: 'none' }}
+          >
             {avatarImage ? (
               <div
                 className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#f0c96d] shadow-[0_2px_0_#1c0f05]"
@@ -491,7 +488,7 @@ function HomePageContent() {
                 <RpgCrestIcon className="h-12 w-12" />
               </div>
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-200/85">
                 <span className="rounded border border-[#a88240] bg-[#2a170a] px-1.5 py-0.5">
                   ID: {profile.uid}
@@ -510,15 +507,19 @@ function HomePageContent() {
                 )}
               </div>
 
-              <h1 className="mt-0.5 truncate text-base font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
-                {profile.nickname}
-              </h1>
+              <div className="mt-0.5 flex min-w-0 items-center gap-4">
+                <h1 className="truncate text-base font-black text-[#2d1807]">
+                  {profile.nickname}
+                </h1>
+                {/* 経験値バー（左にLv、右に%）。オンラインの経験値を読めたときだけ出す */}
+                {onlineWallet && <LevelBar exp={onlineWallet.exp} className="min-w-[7rem] flex-1" />}
+              </div>
             </div>
             {/* 設定（BGM・効果音の大きさ、名前変更、ログアウト） */}
             <button
               type="button"
               onClick={openSettings}
-              className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#f0c96d] bg-[#4a2c14] text-amber-200 shadow-[0_2px_0_#1c0f05] transition-transform hover:-translate-y-0.5 hover:bg-[#613b1c]"
+              className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F6E6CC] text-[#4a2c14] transition-colors hover:bg-[#ecd6b0]"
               title="設定"
               aria-label="設定"
             >
@@ -528,11 +529,17 @@ function HomePageContent() {
 
           {/* 垂れ幕風戦績ステータス ＋ 所持単位Pt */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="rpg-ribbon-crimson rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-amber-50">
+            <div
+              className="rpg-ribbon-crimson rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-amber-50"
+              style={{ boxShadow: 'none' }}
+            >
               <Flame className="mr-1 inline h-3.5 w-3.5 text-amber-300" />
-              連続防衛 <span className="text-xs text-amber-300">{profile.streakDays}</span> 日
+              連続レイド <span className="text-xs text-amber-300">{profile.streakDays}</span> 日
             </div>
-            <div className="rpg-ribbon-crimson rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-amber-50">
+            <div
+              className="rpg-ribbon-crimson rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-amber-50"
+              style={{ boxShadow: 'none' }}
+            >
               <Trophy className="mr-1 inline h-3.5 w-3.5 text-amber-300" />
               討伐ボス <span className="text-xs text-amber-300">{profile.totalVictories}</span> 体
             </div>
@@ -542,12 +549,14 @@ function HomePageContent() {
                 playSfx('click', soundEnabled);
                 setActiveModal('shop');
               }}
-              title="単位Pt 交換所を開く"
-              className="rpg-btn-gold inline-flex items-center gap-1 rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-[#2d1807]"
+              title="単位Pt 交換所を開く（左：ソロ用Pt／右：オンライン用Pt）"
+              style={{ background: 'linear-gradient(180deg, #f3c458 0%, #d4962a 65%, #b37517 100%)' }}
+              className="inline-flex items-center gap-1 rounded-md border-2 border-[#3a210d] px-3 py-1 text-[11px] font-black text-[#2d1807] transition hover:brightness-105 active:brightness-95"
             >
               <span aria-hidden="true">💰</span>
-              <span>{profile.unitPoints.toLocaleString()}</span>
-              <span className="text-[10px]">単位Pt</span>
+              <span title="ソロ用Pt">{profile.unitPoints.toLocaleString()}Pt</span>
+              <span aria-hidden="true" className="text-[#7c4d21]">│</span>
+              <span title="オンライン用Pt">{onlineWallet ? `${onlineWallet.points.toLocaleString()}Pt` : '-'}</span>
             </button>
           </div>
         </div>
@@ -598,7 +607,7 @@ function HomePageContent() {
         <div className="relative w-full overflow-visible drop-shadow-[0_12px_20px_rgba(12,18,32,0.58)] md:aspect-[996/415]">
           {/* PC背景：木枠＋赤いリボン＋左右パネル一体イラスト */}
           <Image
-            src="/images/ui/guild-board-bg.png"
+            src="/images/ui/guild-board-bg-v2.webp"
             alt=""
             fill
             priority
@@ -708,7 +717,8 @@ function HomePageContent() {
                     );
                   })()
                 ) : (
-                  <div className="text-xs font-bold text-[#694322]">
+                  // PCでは背景イラストの羊皮紙枠の真ん中に置く（カードは下の暗い部分まで伸びるため位置を指定）
+                  <div className="text-xs font-bold text-[#694322] md:absolute md:inset-x-0 md:top-[11.6%] md:flex md:h-[42.7%] md:flex-col md:items-center md:justify-center">
                     試験日程がまだ登録されていません。
                     <br />
                     下のボタンから追加しよう！
@@ -755,7 +765,7 @@ function HomePageContent() {
                     playSfx('click', soundEnabled);
                     setActiveModal('exams');
                   }}
-                  className="rpg-cmd-btn rpg-cmd-gold flex w-full items-center justify-center gap-1.5 py-1.5 text-xs font-black"
+                  className="rpg-cmd-btn rpg-cmd-gold flex w-full items-center justify-center gap-1.5 py-1.5 text-xs font-black !shadow-none !transform-none"
                 >
                   <span aria-hidden="true" className="text-[10px] text-[#7c4d21]">
                     ◆
@@ -779,7 +789,7 @@ function HomePageContent() {
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#b88b3d] bg-gradient-to-r from-amber-100 to-amber-200 px-2.5 py-0.5 text-[10px] font-black text-[#7c2d12] shadow-sm">
                   <Flame className="h-3 w-3 text-rose-600" />
-                  連続防衛 {profile.streakDays}日達成中！
+                  連続レイド {profile.streakDays}日達成中！
                 </span>
               </div>
 
@@ -999,7 +1009,7 @@ function HomePageContent() {
                             </span>
                           </span>
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 text-[9px] font-black lg:text-[10px] ${
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 text-[9px] font-black lg:text-[10px] !shadow-none !transform-none ${
                               isRampage || isGone
                                 ? 'guild-mini-btn-crimson'
                                 : 'guild-mini-btn-bronze'
@@ -1037,7 +1047,7 @@ function HomePageContent() {
             }}
             className="flex flex-col items-center gap-1 group"
           >
-            <div className="rpg-medallion flex h-12 w-12 items-center justify-center p-1 sm:h-14 sm:w-14">
+            <div className="rpg-medallion flex h-12 w-12 items-center justify-center p-1 sm:h-14 sm:w-14 !shadow-none !transform-none">
               <RpgCrystalShopIcon className="h-9 w-9 sm:h-11 sm:w-11" />
             </div>
             <span className="rounded-md border border-[#d4a64a] bg-[#2a170a]/90 px-2 py-0.5 text-[11px] font-black text-amber-100">
@@ -1050,7 +1060,7 @@ function HomePageContent() {
             onClick={() => playSfx('click', soundEnabled)}
             className="flex flex-col items-center gap-1 group"
           >
-            <div className="rpg-medallion flex h-12 w-12 items-center justify-center p-1 sm:h-14 sm:w-14">
+            <div className="rpg-medallion flex h-12 w-12 items-center justify-center p-1 sm:h-14 sm:w-14 !shadow-none !transform-none">
               <RpgGrimoireIcon className="h-9 w-9 sm:h-11 sm:w-11" />
             </div>
             <span className="rounded-md border border-[#d4a64a] bg-[#2a170a]/90 px-2 py-0.5 text-[11px] font-black text-amber-100">
@@ -1122,7 +1132,7 @@ function HomePageContent() {
               <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-3">
                 <div>
                   <h2 className="text-xl font-black text-[#2d1807]">
-                    単位Pt 交換所 ── ソロ用: {profile.unitPoints.toLocaleString()} Pt
+                    単位Pt交換所
                   </h2>
                 </div>
                 <button
@@ -1140,7 +1150,10 @@ function HomePageContent() {
                 </div>
               )}
 
-              <p className="mt-3 text-xs font-bold">ソロ用のPt・道具はこのブラウザに保存されます。</p>
+              <p className="mt-3 text-lg font-black text-[#2d1807]">
+                ソロ用Pt：{profile.unitPoints.toLocaleString()}Pt
+              </p>
+              <p className="mt-1 text-xs font-bold">ソロ用のPt・道具はこのブラウザに保存されます。</p>
               <div className="mt-4 grid gap-3 sm:grid-cols-3">
                 {helperItems.map((item) => {
                   const canAfford = profile.unitPoints >= item.cost;
@@ -1175,7 +1188,7 @@ function HomePageContent() {
                         type="button"
                         disabled={!canAfford}
                         onClick={() => handleBuy(item.id, helperItemText(item).name)}
-                        className={`mt-3 w-full py-2 text-xs font-black ${
+                        className={`mt-3 w-full py-2 text-xs font-black !shadow-none !transform-none ${
                           canAfford
                             ? 'rpg-btn-gold'
                             : 'cursor-not-allowed rounded-xl border-2 border-slate-400 bg-slate-200 text-slate-500 opacity-75'
@@ -1233,7 +1246,7 @@ function HomePageContent() {
                           type="button"
                           disabled={!canAfford}
                           onClick={() => handleBuyFood(food)}
-                          className={`mt-3 w-full py-2 text-xs font-black ${
+                          className={`mt-3 w-full py-2 text-xs font-black !shadow-none !transform-none ${
                             canAfford
                               ? 'rpg-btn-gold'
                               : 'cursor-not-allowed rounded-xl border-2 border-slate-400 bg-slate-200 text-slate-500 opacity-75'

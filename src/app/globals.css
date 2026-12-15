@@ -237,7 +237,7 @@ body {
 }
 
 /*
- * ボス出現の WARNING 演出（全体 2.8秒。% は 2.8秒に対する位置）
+ * ボス出現の WARNING 演出（全体 2秒。% は全体に対する位置。下の秒数は 2.8秒だったときの値で、今は約0.71倍）
  *   0.30〜0.70秒：上の帯は左から、下の帯は右から入って画面を上下から囲む（画面もうすく赤くなる）
  *   0.75〜1.05秒：中央の「WARNING / BOSS APPROACHING」が中心から左右へ開く
  *   2.25〜2.40秒：文字が中心へ閉じる
@@ -277,7 +277,7 @@ body {
 .boss-warn-band-bottom,
 .boss-warn-tint,
 .boss-warn-text {
-  animation-duration: 2800ms;
+  animation-duration: 2000ms;
   animation-fill-mode: both;
 }
 .boss-warn-band-top { animation-name: bossWarnBandTop; }
@@ -304,7 +304,7 @@ body {
   .boss-warn-stripes { animation: none; }
 }
 
-/* 雑魚→雑魚の階層移動：軽快な横スライドワイプ＋NEXT FLOORプレート */
+/* 階層移動：軽快な横スライドワイプ＋NEXT FLOORプレート（次がボスのときも同じ） */
 @keyframes floorSlideSweep {
   0% { transform: translateX(105%); opacity: 0.9; }
   45% { transform: translateX(0%); opacity: 1; }
@@ -325,44 +325,6 @@ body {
 .animate-floor-badge-glide {
   animation-name: floorBadgeGlide;
   animation-timing-function: ease-in-out;
-  animation-fill-mode: forwards;
-}
-
-/* ボス戦突入：重厚な両開きボス扉（素早く閉じて→中央紋章発光→左右に開く） */
-@keyframes bossDoorLeft {
-  0% { transform: translateX(-100%); }
-  18% { transform: translateX(0%); }
-  46% { transform: translateX(0%); }
-  100% { transform: translateX(-105%); }
-}
-.animate-boss-door-left {
-  animation-name: bossDoorLeft;
-  animation-timing-function: cubic-bezier(0.32, 0.08, 0.24, 1);
-  animation-fill-mode: forwards;
-}
-
-@keyframes bossDoorRight {
-  0% { transform: translateX(100%); }
-  18% { transform: translateX(0%); }
-  46% { transform: translateX(0%); }
-  100% { transform: translateX(105%); }
-}
-.animate-boss-door-right {
-  animation-name: bossDoorRight;
-  animation-timing-function: cubic-bezier(0.32, 0.08, 0.24, 1);
-  animation-fill-mode: forwards;
-}
-
-@keyframes bossDoorCrest {
-  0% { transform: translate(-50%, -50%) scale(0.75); opacity: 0; }
-  20% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; }
-  46% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
-  75% { transform: translate(-50%, -50%) scale(1.22); opacity: 0; }
-  100% { transform: translate(-50%, -50%) scale(1.28); opacity: 0; }
-}
-.animate-boss-door-crest {
-  animation-name: bossDoorCrest;
-  animation-timing-function: ease-out;
   animation-fill-mode: forwards;
 }
 
@@ -1103,4 +1065,36 @@ body:has([data-hide-navbar='true']) [data-navbar='true'] {
 }
 .guild-mini-btn-crimson:hover {
   filter: brightness(1.1);
+}
+
+/* 経験値バー：レベルの数字が下からせり上がる（LevelBar.tsx） */
+@keyframes level-roll-in {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.level-roll-in { animation: level-roll-in 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+/* 経験値バー：満了した瞬間に白く光って消える */
+@keyframes level-bar-flash {
+  from { opacity: 0.7; }
+  to { opacity: 0; }
+}
+.level-bar-flash { animation: level-bar-flash 350ms ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .level-roll-in, .level-bar-flash { animation: none; }
+  .level-bar-flash { opacity: 0; }
+}
+
+/* スクロールはできるが、スクロールバーは表示しない */
+.scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}
+
+/* 影なしの画面（ボス図鑑・牧場）：中の枠・カード・ボタンの影（box-shadow）をすべて消す。文字の影は残す */
+.flat-ui,
+.flat-ui * {
+  box-shadow: none !important;
 }

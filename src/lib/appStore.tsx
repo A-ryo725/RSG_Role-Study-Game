@@ -931,7 +931,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
 
     setMonsters((prev) => {
-      const existing = prev.find((m) => m.lectureTitle === room.lectureTitle);
+      // 同じ講義でもボスの種類が違えば別の仲間として足す（図鑑に新しい種類を記録するため）
+      const existing = prev.find(
+        (m) => m.lectureTitle === room.lectureTitle && m.style === room.boss.style
+      );
       if (existing) {
         return prev.map((m) =>
           m.id === existing.id

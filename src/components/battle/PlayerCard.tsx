@@ -50,7 +50,7 @@ export function PlayerCard({
   return (
     <div
       data-player-card={side ?? 'row'}
-      className={`pointer-events-none z-10 flex items-center rounded-lg border-2 shadow-[0_2px_0_rgb(0_0_0/45%)] sm:rounded-xl ${
+      className={`pointer-events-none z-10 flex items-center rounded-lg border-2 sm:rounded-xl ${
         cards ? 'absolute' : 'relative h-full min-w-0'
       } ${showName ? 'gap-1 px-0.5 sm:gap-2 sm:px-2' : 'justify-center'} ${
         p.isSelf
@@ -79,7 +79,7 @@ export function PlayerCard({
       {/* 一斉公開時の〇/✕バッジ（カードの内側の右端） */}
       {isRevealed && (
         <div
-          className={`absolute right-0.5 top-1/2 z-10 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#2d1807] text-[10px] font-black shadow-[0_2px_0_#1c0f05] sm:right-2 sm:h-7 sm:w-7 sm:text-sm pl:right-1 pl:h-5 pl:w-5 pl:text-[10px] ${
+          className={`absolute right-0.5 top-1/2 z-10 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#2d1807] text-[10px] font-black sm:right-2 sm:h-7 sm:w-7 sm:text-sm pl:right-1 pl:h-5 pl:w-5 pl:text-[10px] ${
             isCorrect ? 'bg-emerald-400 text-slate-900' : 'bg-rose-500 text-white'
           }`}
         >

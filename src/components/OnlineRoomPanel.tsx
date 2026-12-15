@@ -61,11 +61,26 @@ export function OnlineRoomPanel({
     if (room?.quizReady) void import('@/components/three/BattleDungeonScene').catch(() => {});
   }, [room?.quizReady]);
 
+  // 管理画面（#manage=1）として開いたか。開始後もバトル画面へは移らず、進行パネルを出す
+  const readManage = () =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.hash.slice(1)).get('manage') === '1';
+  const [manageMode, setManageMode] = useState(readManage);
   useEffect(() => {
-    if (!hasBattle || !room || room.status === 'waiting' || error) return;
-    const manage = new URLSearchParams(window.location.hash.slice(1)).get('manage') === '1';
-    if (!manage) router.replace('/room/' + roomId);
-  }, [hasBattle, room?.status, roomId, router, error]);
+    const update = () => setManageMode(readManage());
+    update();
+    window.addEventListener('hashchange', update);
+    return () => window.removeEventListener('hashchange', update);
+  }, [roomId]);
+  // 開始したらすぐバトル画面へ移る（レイド開始演出はバトル画面で、敵・問題が出てから流す）
+  const goBattle = () => router.replace('/room/' + roomId);
+  useEffect(() => {
+    router.prefetch('/room/' + roomId);
+  }, [router, roomId]);
+  useEffect(() => {
+    if (!hasBattle || !room || room.status === 'waiting' || error || manageMode) return;
+    goBattle();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasBattle, room?.status, roomId, error, manageMode]);
 
   async function runLobbyAction(action: GameAction, input: unknown) {
     if (!room || actionBusy) return;
@@ -134,6 +149,11 @@ export function OnlineRoomPanel({
     resolvedFormat ? (resolvedFormat === 'ox' ? '〇×' : '4択') : null,
     resolvedTimeLimit ? `${resolvedTimeLimit}秒` : null,
   ].filter((part): part is string => Boolean(part));
+
+  // 開始後（管理画面以外）は進行パネルを出さず、バトル画面への移動を待つだけにする（黒い画面は出さない）
+  if (room.status !== 'waiting' && hasBattle && !manageMode) {
+    return <div role="status" aria-label="バトル画面へ移動しています" />;
+  }
 
   if (room.status !== 'waiting') {
     return (
@@ -302,7 +322,7 @@ export function OnlineRoomPanel({
 
               <button
                 type="button"
-                className="rpg-btn-gold flex w-full items-center justify-center gap-1.5 px-4 py-2 text-sm font-black"
+                className="rpg-btn-gold flex w-full !shadow-[inset_0_1px_0_rgba(255,248,215,0.7)] active:!translate-y-0 items-center justify-center gap-1.5 px-4 py-2 text-sm font-black"
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(inviteUrl);

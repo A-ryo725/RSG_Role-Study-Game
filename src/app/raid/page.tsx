@@ -636,9 +636,9 @@ export default function RaidCreatePage() {
 
       <div className="relative z-10 mx-auto w-full max-w-6xl space-y-2.5">
         {/* 上部クエストヘッダー（1行コンパクト） */}
-        <div className="rpg-wood-panel flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-amber-50">
+        <div className="rpg-wood-panel flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-amber-50 !shadow-none">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="rpg-ribbon-crimson inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-black text-amber-100">
+            <div className="rpg-ribbon-crimson inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-black text-amber-100 !shadow-none">
               <Swords className="h-3.5 w-3.5 text-amber-200" />
               QUEST BOARD
             </div>
@@ -656,7 +656,7 @@ export default function RaidCreatePage() {
         {/* メインのクエストボード（ホームの「ギルド学習作戦ボード」と同じ木枠＋羊皮紙） */}
         <div className="guild-board-frame p-3.5 sm:p-[18px]">
           {activeRoom ? (
-            <div className="rpg-parchment p-3.5 sm:p-4">
+            <div className="rpg-parchment p-3.5 sm:p-4 !shadow-none">
               <OnlineRoomPanel
                 key={activeRoom.roomId}
                 roomId={activeRoom.roomId}
@@ -687,7 +687,7 @@ export default function RaidCreatePage() {
               />
             </div>
           ) : (
-          <div className="rpg-parchment grid gap-3.5 p-3.5 sm:p-4 lg:grid-cols-12">
+          <div className="rpg-parchment grid gap-3.5 p-3.5 sm:p-4 lg:grid-cols-12 !shadow-none">
             {/* 左カラム：作成／参加パネル（背景はボードの羊皮紙） */}
             <section className="space-y-2.5 lg:col-span-7 lg:max-h-[calc(100vh-160px)] lg:overflow-y-auto lg:pb-1 lg:pr-1">
               {/* タブ切り替え */}
@@ -700,7 +700,7 @@ export default function RaidCreatePage() {
                   }}
                   className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-black transition-all ${
                     tab === 'create'
-                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d1807] shadow-[0_2px_0_#1c0f05]'
+                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d1807]'
                       : 'text-amber-100/80 hover:text-white'
                   }`}
                 >
@@ -715,7 +715,7 @@ export default function RaidCreatePage() {
                   }}
                   className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-black transition-all ${
                     tab === 'join'
-                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d1807] shadow-[0_2px_0_#1c0f05]'
+                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#2d1807]'
                       : 'text-amber-100/80 hover:text-white'
                   }`}
                 >
@@ -1007,7 +1007,7 @@ export default function RaidCreatePage() {
                       type="button"
                       disabled={isBusy || !canSubmit || !firebaseEnabled || !!activeRoom}
                       onClick={() => void handleCreateRoom()}
-                      className="rpg-btn-crimson flex w-full items-center justify-center gap-2 px-2 py-2.5 text-sm font-black leading-tight disabled:cursor-not-allowed disabled:opacity-60"
+                      className="rpg-btn-crimson flex w-full items-center justify-center gap-2 px-2 py-2.5 text-sm font-black leading-tight disabled:cursor-not-allowed disabled:opacity-60 !shadow-none !transform-none"
                     >
                       <Users className="h-4 w-4 shrink-0 text-amber-200" />
                       {isGenerating
@@ -1027,7 +1027,7 @@ export default function RaidCreatePage() {
                       type="button"
                       disabled={isBusy || !canSubmit || !!activeRoom}
                       onClick={() => void handleStartSolo()}
-                      className="rpg-btn-gold flex w-full items-center justify-center gap-2 px-2 py-2.5 text-sm font-black leading-tight disabled:cursor-not-allowed disabled:opacity-60"
+                      className="rpg-btn-gold flex w-full items-center justify-center gap-2 px-2 py-2.5 text-sm font-black leading-tight disabled:cursor-not-allowed disabled:opacity-60 !shadow-none !transform-none"
                     >
                       <Swords className="h-4 w-4 shrink-0" />
                       {isGenerating
@@ -1069,7 +1069,7 @@ export default function RaidCreatePage() {
 
                   <button
                     type="submit"
-                    className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2.5 text-sm font-black"
+                    className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2.5 text-sm font-black !shadow-none !transform-none"
                   >
                     <KeyRound className="h-4 w-4" />
                     このグループに参加する

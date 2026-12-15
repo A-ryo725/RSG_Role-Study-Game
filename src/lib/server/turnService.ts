@@ -1,7 +1,7 @@
 import 'server-only';
 import { Timestamp, type DocumentData, type Transaction } from 'firebase-admin/firestore';
 import { getAdminServices } from './firebaseAdmin';
-import { ROOM_CAPACITY, RoomError, type TurnResult, validateFields, validateRoomId } from '../roomContracts';
+import { BATTLE_INTRO_MS, BOSS_INTRO_MS, ROOM_CAPACITY, RoomError, type TurnResult, validateFields, validateRoomId } from '../roomContracts';
 import { createOnlineBattle, nextOnlineQuestion, settleOnlineBattle } from './onlineBattle';
 import type { OnlineBattle } from '../roomContracts';
 import type { QuizQuestion } from '@/types';
@@ -9,6 +9,7 @@ import { getAdvanceDeadlineMs, shouldAdvance } from '../battle/advance';
 import { updateMissedQueue } from '../battle/questionQueue';
 import { buildOnlineMonster, onlineMonsterId } from './onlineRanch';
 import type { RanchMonster } from '@/types';
+import { computeEarnedExp } from '../level';
 
 // サーバー内の問題型。正解・根拠を含むのでクライアントの型と分離する。
 interface PrivateQuestion {
@@ -41,12 +42,14 @@ export async function loadMemberRoom(tx: Transaction, uid: string, roomId: strin
   return { roomRef, data };
 }
 
-function publicTurn(question: PrivateQuestion, index: number, now: Timestamp, timeLimitSec: number, battle?: OnlineBattle | null) {
+function publicTurn(question: PrivateQuestion, index: number, now: Timestamp, timeLimitSec: number, battle?: OnlineBattle | null, introMs = 0) {
+  // 開始演出がある問題は、回答の開始（回答時間の起点）と締切を演出の長さだけ遅らせる
+  const startedAt = Timestamp.fromMillis(now.toMillis() + introMs);
   // プロパティを明示して、correctIndexやevidenceの混入を防ぐ。
   return { index, status: 'answering', question: {
     id: question.id, prompt: question.prompt, choices: question.choices,
     shortHint: battle ? '' : question.shortHint, stage: question.stage,
-  }, startedAt: now, deadlineAt: Timestamp.fromMillis(now.toMillis() + timeLimitSec * 1000), answeredUids: [],
+  }, startedAt, deadlineAt: Timestamp.fromMillis(startedAt.toMillis() + timeLimitSec * 1000), answeredUids: [],
     ...(battle ? { battleAtStart: { enemy: battle.enemy, teamHp: battle.teamHp } } : {}) };
 }
 
@@ -99,7 +102,7 @@ export async function startGame(uid: string, roomId: string, raw: unknown) {
     const battle = data.battleVersion === 2 ? createOnlineBattle(data.difficulty, participantUids) : null;
     const first = battle ? questions.find(q => q.stage === 'mob') : questions[0];
     if (!first) throw new RoomError(409, '雑魚戦の問題を準備してください。');
-    tx.create(roomRef.collection('turns').doc('0'), publicTurn(first, 0, now, secret.data()!.timeLimitSec, battle));
+    tx.create(roomRef.collection('turns').doc('0'), publicTurn(first, 0, now, secret.data()!.timeLimitSec, battle, battle ? BATTLE_INTRO_MS : 0));
     if (battle) tx.update(secret.ref, { askedIds: [first.id], missedIds: [] });
     tx.update(roomRef, { status: 'answering', currentTurn: 0,
       participantUids, questionCount: questions.length, ...(battle ? { battle } : {}) });
@@ -122,9 +125,12 @@ async function loadTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentRefe
   const wallets = data.battle ? await Promise.all(uids.map(async uid => {
     const wallet = db.collection('onlineWallets').doc(uid);
     const receipt = wallet.collection('rewards').doc(roomRef.id);
-    const monster = db.doc(`onlineRanches/${uid}/monsters/${onlineMonsterId(data.lectureTitle)}`);
-    return { uid, wallet, receipt, monster, previousMonster: (await tx.get(monster)).data()?.monster as RanchMonster | undefined,
-      balance: (await tx.get(wallet)).data()?.points ?? 0, granted: (await tx.get(receipt)).exists };
+    const monster = db.doc(`onlineRanches/${uid}/monsters/${onlineMonsterId(data.lectureTitle, roomRef.id)}`);
+    const previousMonster = (await tx.get(monster)).data()?.monster as RanchMonster | undefined;
+    const walletData = (await tx.get(wallet)).data();
+    return { uid, wallet, receipt, monster, previousMonster,
+      balance: walletData?.points ?? 0, exp: typeof walletData?.exp === 'number' ? walletData.exp : 0,
+      granted: (await tx.get(receipt)).exists };
   })) : [];
   return { ref, turn: turn.data()!, secret: secret.data()!, uids, answers: answerMap, wallets };
 }
@@ -148,9 +154,11 @@ function finishTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentReferenc
     if (final) for (const wallet of state.wallets) {
       if (wallet.granted) continue;
       const player = battle.players[wallet.uid];
+      // EXPはステージクリア時だけ、獲得単位Ptと同じ量を加算する。付与前の値も残し、リザルトのレベルアップ表示に使う。
+      const expGained = computeEarnedExp(battle.outcome === 'victory', player.earnedPoints);
       tx.create(wallet.receipt, { roomId: roomRef.id, points: player.earnedPoints,
-        maxCombo: player.maxCombo, outcome: battle.outcome, grantedAt: now });
-      tx.set(wallet.wallet, { points: wallet.balance + player.earnedPoints, updatedAt: now }, { merge: true });
+        maxCombo: player.maxCombo, outcome: battle.outcome, expGained, expBefore: wallet.exp, grantedAt: now });
+      tx.set(wallet.wallet, { points: wallet.balance + player.earnedPoints, exp: wallet.exp + expGained, updatedAt: now }, { merge: true });
       if (battle.outcome === 'victory') {
         const asked = (state.secret.askedIds ?? []) as string[];
         const mistakes = (playerMistakes[wallet.uid] ?? []).filter(id => asked.includes(id));
@@ -224,7 +232,9 @@ export async function advanceGame(uid: string, roomId: string, raw: unknown) {
       if (!question) throw new RoomError(409, data.generationComplete ? 'この段階の問題を補充してください。' : '次の問題を生成しています。');
       tx.update(db.doc(`roomSecrets/${roomId}`), { askedIds: [...new Set([...(state.secret.askedIds ?? []), question.id])] });
     }
-    tx.create(roomRef.collection('turns').doc(String(nextIndex)), publicTurn(question, nextIndex, now, state.secret.timeLimitSec, data.battle));
+    // 雑魚からボスへ移る問題は、ボス出現演出の分だけ回答開始と締切を遅らせる
+    const toBoss = !!data.battle && state.turn.battleAtStart?.enemy?.kind === 'mob' && (data.battle as OnlineBattle).enemy.kind === 'boss';
+    tx.create(roomRef.collection('turns').doc(String(nextIndex)), publicTurn(question, nextIndex, now, state.secret.timeLimitSec, data.battle, toBoss ? BOSS_INTRO_MS : 0));
     tx.update(roomRef, { status: 'answering', currentTurn: nextIndex });
     return { changed: true, status: 'answering', currentTurn: nextIndex };
   });

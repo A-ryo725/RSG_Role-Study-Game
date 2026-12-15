@@ -1,5 +1,516 @@
 # 変更履歴
 
+## 2026-12-15 倒したボスが図鑑に記録されないことがある問題を修正（newbattle ブランチ）
+### 変更したファイル
+- `src/lib/appStore.tsx`（`recordBattleOutcome`：既存の仲間を探す条件に「ボスの種類」を追加。既存関数の仕様変更だが依頼により変更）
+- `src/lib/server/onlineRanch.ts` / `src/lib/server/turnService.ts`（オンライン牧場の仲間のIDを「講義タイトル＋ボスの種類」から作るように変更）
+- `src/app/dex/page.tsx`（`useOnlineRanch` を使い、オンライン牧場の仲間も図鑑に合わせて表示）
+### 変更内容
+- 同じ講義で別の種類のボス（例：1回目ドラゴン→2回目ゴーレム）を倒しても、撃破回数が増えるだけで新しい種類が図鑑に出なかった → 種類が違えば別の仲間として追加
+- オンライン対戦の勝利は Firestore にしか保存されず図鑑に出なかった → 図鑑でオンライン牧場も読む
+- 以前のオンライン仲間（タイトルだけのID）はそのまま残り、図鑑にも出る。同じ講義・同じ種類を再び倒すと新しいIDで別の仲間になる（初回のみ）
+### 確認したこと
+- `npm test` 137件成功、`npm run build` 成功
+
+## 2026-12-15 牧場：左のモンスター一覧を5体スクロールなしで表示、左上のボタンをクリーム色に（newbattle ブランチ）
+### 変更したファイル
+- `src/app/ranch/page.tsx`（担当外ファイル。依頼により見た目のみ変更）
+### 変更内容
+- PC（lg 以上）では左のモンスター一覧の高さ上限を 44vh → 画面の高さ−10rem に広げ、5体ならスクロールなしで全員見えるようにした（スマホは下の飼育カルテと重ならないよう従来どおり）
+- 左上の「仲間 ○」「お気に入り」「検索・管理」の背景を濃い茶色 → `#F6E6CC` に変更し、文字・アイコンを濃い茶色系に。お気に入り表示中（ON）の金色はそのまま
+### 確認したこと
+- `npm run build` 成功
+- 5体のデータで 1300×750・1366×680 の両方で一覧がスクロールなしに収まることを確認（scrollHeight = clientHeight）
+
+## 2026-12-15 ボス図鑑・牧場の影をすべて削除、牧場の飼育カルテを少し大きく（newbattle ブランチ）
+### 変更したファイル
+- `src/app/globals.css`（`.flat-ui` を追加：中の要素の box-shadow をすべて消す。文字の影は残す）
+- `src/app/dex/page.tsx` / `src/app/ranch/page.tsx`（画面全体に `flat-ui` を付与。牧場は担当外ファイルだが依頼により変更）
+- `src/components/Navbar.tsx`（牧場で出る「ボス図鑑」ボタンの影・浮く動きを削除）
+### 変更内容
+- ボス図鑑：見出し・カード・「詳細を見る」「レイドで新ボスに挑む」などの影を削除
+- 牧場：左のモンスター一覧、飼育カルテ、下のセリフ欄、上部の試験・緊急バナーなどの影を削除（選択中モンスターの光る演出も影の一種のため消える）
+- 牧場の右下の飼育カルテの幅を広げた（312/326px → 340/360px、PCは350/370px）。名前が省略されにくくなる
+### 確認したこと
+- `npm run build` 成功
+- 図鑑・牧場で影の付いた要素が0件であることを確認、1300×750 で飼育カルテがセリフ欄と重ならないことを確認
+
+## 2026-12-15 牧場の左のモンスター一覧のスクロールバーを非表示（newbattle ブランチ）
+### 変更したファイル
+- `src/app/ranch/page.tsx`（担当外ファイル。依頼により見た目のみ変更）
+- `src/app/globals.css`（`.scrollbar-hidden` を追加）
+### 変更内容
+- 牧場の左側の縦並びモンスター一覧で、縦・横のスクロールバーを表示しないようにした（数が多いときはホイール・スワイプで縦に動かせる）
+- 横方向のスクロールをなくした。選択中の左の黄色いポインタが切れないよう、左に余白を取ってその分だけ左へずらした
+### 確認したこと
+- `npm run build` 成功、牧場画面でスクロールバーが出ず、ポインタが切れないことを確認
+
+## 2026-12-15 交換所の交換ボタンの影を削除、単位Ptボタンを「○○Pt │ ○○Pt」表記に（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx`
+- `src/components/OnlineShopSection.tsx`
+### 変更内容
+- 交換所の「○○ Pt で交換」「○○ 単位Pt で購入」ボタン（Pt不足時の灰色ボタンも）の影・浮く動きを削除
+- オンラインPt交換所の「○○ オンラインPtで交換」「交換を再確認」ボタンの影・浮く動きを削除
+- ホームの単位Ptボタンを「💰 5,235Pt │ 770Pt」の表記に変更（末尾の「単位Pt」をなくし、各数字に「Pt」を付けた）
+### 確認したこと
+- `npm run build` 成功、交換所のボタンの box-shadow がなくなっていることを確認
+
+## 2026-12-15 ホームの学習作戦ボードの背景画像を差し替え（newbattle ブランチ）
+### 変更したファイル
+- `public/images/ui/guild-board-bg-v2.webp`（新規・2000×834）
+- `src/app/page.tsx`（背景画像の参照先を変更）
+### 変更内容
+- ボード背景を `guild-board-bg.png` → `guild-board-bg-v2.webp` に変更
+- 新旧で縦横比（約2.40）と各枠の位置がほぼ同じ（差1%未満）なので、文字や部品の配置はそのまま
+- 旧画像 `public/images/ui/guild-board-bg.png` は削除せず残している（参照はなし）
+### 確認したこと
+- `npm run build` 成功、1300×800 でホーム画面を撮影し、枠の中に各部品が収まることを確認
+
+## 2026-12-15 オンラインのレイド開始演出をバトル画面で敵・問題が出てから流す／黒い画面を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/components/OnlineRoomPanel.tsx`（集合画面）
+- `src/components/battle/OnlineBattleRoom.tsx`
+- `src/components/battle/onlinePlayers.ts`（使わなくなった `raidIntroPlayedKey` を削除）
+- `src/components/battle/RaidStartOverlay.tsx`（コメントのみ）
+### 変更内容
+- 集合画面で「全員で開始」したあと、黒い全画面の上で開始演出を流してから移動していたのをやめ、すぐバトル画面へ移動する
+- バトル画面で、1問目の問題を受け取り、3D表示の部品の読み込みが終わってから（2D表示ならすぐ）、チームメンバーと「RAID START」の演出を出す
+- バトル画面の接続中に出していた黒い全画面も削除（背景のまま待つ）
+- 演出はこれまでどおり、1問目の回答開始時刻（サーバーが `BATTLE_INTRO_MS` = 3秒遅らせた時刻）より前に表示できたときだけ流す
+### 確認したこと
+- `npm run build` 成功、`npm test` 137件成功
+- オンライン対戦は Firebase が必要なため画面では未確認
+
+## 2026-12-15 オンラインのボス出現待ち時間を2.0秒に短縮（newbattle ブランチ）
+### 変更したファイル
+- `src/lib/roomContracts.ts`
+### 変更内容
+- `BOSS_INTRO_MS` を 2500 → 2000ms に変更。WARNING を「NEXT FLOOR › BOSS」と同時に出すようにしたため、WARNING（2秒）が終わるとすぐ回答開始になる
+- サーバー（`src/lib/server/turnService.ts`）がボス戦最初の問題の回答開始・締切をこの時間だけ遅らせる
+### 確認したこと
+- `npm run build` 成功、`npm test` 137件成功（ルームのエミュレーターテストは未実施）
+
+## 2026-12-15 ボス出現のWARNINGを「NEXT FLOOR › BOSS」と同時に、RANKバッジ・参加ボタンの影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/components/battle/FloorTransitionOverlay.tsx`（`BOSS_WARNING_DELAY_MS` を 500 → 0）
+- `src/app/room/[roomId]/page.tsx` / `src/components/battle/OnlineBattleRoom.tsx`
+- `src/app/raid/page.tsx`
+### 変更内容
+- ボス出現時、WARNING 演出と警報サイレンを「NEXT FLOOR › BOSS」の表示と同じタイミングで出す（ソロ・オンライン）
+- リザルトの「RANK」バッジの影を削除（ソロ・オンライン）
+- レイド準備画面の「このグループに参加する」ボタンの影・浮く動きを削除
+- サーバー側のボス出現の待ち時間 `BOSS_INTRO_MS`（2500ms、`src/lib/roomContracts.ts`）は変更なし。オンラインでは WARNING が終わってから回答開始まで約0.5秒あく
+### 確認したこと
+- `npm run build` 成功、`npm test` 137件成功
+
+## 2026-12-15 リザルトの勝利見出しを「RAID CLEAR！」に変更（newbattle ブランチ）
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`（1人モード）
+- `src/components/battle/OnlineBattleRoom.tsx`（オンライン）
+### 変更内容
+- リザルト画面の勝利時の見出し「レイドクリア！」→「RAID CLEAR！」
+
+## 2026-12-15 リザルトの罫線を端から離す・「次へ」下の文言変更・問題枠とプレイヤーカードの影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`（1人モード）
+- `src/components/battle/OnlineBattleRoom.tsx`（オンライン）
+- `src/components/battle/PlayerCard.tsx`
+### 変更内容
+- リザルト左の枠（正答数・獲得Pt・牧場加入）の区切り罫線を、枠の左右の端につなげず内側で止めるように変更（ソロ・オンライン）
+- 1人モードの「次へ」ボタン下の文言を「何かキーでも次へ」→「又はキーを押す」に変更
+- 問題文の枠の影を削除（ソロ・オンライン）
+- プレイヤーカードと、カード右の〇✕マークの影を削除
+### 確認したこと
+- `npm run build` 成功、`npm test` 成功
+- 1人モードを最後までプレイし、リザルトの罫線が端から離れていることをスクリーンショットで確認
+
+## 2026-12-15 試験未登録メッセージを羊皮紙枠の中央へ、ホームボタンの影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx`
+- `src/components/Navbar.tsx`
+### 変更内容
+- 「試験日程がまだ登録されていません。下のボタンから追加しよう！」を、PCでは背景イラストの羊皮紙枠の真ん中に表示（以前は枠の下寄りに出ていた）
+- 左上の「ホーム」ボタンの影と、ホバーで浮く動きを削除
+- 「試験日程を登録・編集」ボタンは前回の変更で影なし（`box-shadow` が none であることを確認）
+### 確認したこと
+- `npm run build` 成功
+- 1600×900・1024×768 でメッセージが枠の中央に出ることをスクリーンショットで確認
+
+## 2026-12-15 1人モード：「途中でやめますか？」の確認画面の間はタイマーを止める（newbattle ブランチ）
+### 変更したファイル
+- `src/lib/leaveGuard.ts`（確認画面を出しているかの状態 `leaveDialogOpen` を追加）
+- `src/components/Navbar.tsx`（確認画面の表示中を通知）
+- `src/app/room/[roomId]/page.tsx`
+### 変更内容
+- 確認画面の表示中は、制限時間のタイマーバー・残り秒数・タイマー音を止める。「続ける」で続きから再開
+- NPC仲間の回答も止める（回答予定は問題ごとに1回だけ決め、再開時は残り時間ぶんだけ待つ）
+- 自分の回答秒数（速答回復の判定に使う）から、止めていた時間を除く
+### 確認したこと
+- `npm run build` 成功、`npm test` 137件成功
+- Playwright：確認画面を15秒出しても残り時間（11.8秒）とNPCの回答数が変わらず、「続ける」後に再び減ることを確認
+
+## 2026-12-15 1人モードの途中離脱に警告、オンラインのクイズ中はホームボタンを非表示（newbattle ブランチ）
+### 変更したファイル
+- `src/lib/leaveGuard.ts`（新規：左上ホームボタンの警告文・非表示を画面から切り替える共有状態）
+- `src/components/Navbar.tsx`
+- `src/app/room/[roomId]/page.tsx`（1人モード）
+- `src/components/battle/OnlineBattleRoom.tsx`（オンライン）
+### 変更内容
+- 1人モードのバトル中に左上の「ホーム」を押すと、「途中でやめると記録（獲得Pt・討伐数・復習用の問題）は残りません」という確認ダイアログを表示。「続ける」で戻り、「やめてホームへ」でホームへ移動。リザルト画面では警告なし
+- ダイアログ表示中のキー入力はバトル画面（回答・次へ）に届かない
+- オンラインのクイズ中は左上の「ホーム」ボタンを表示しない（リザルト画面では表示）
+### 確認したこと
+- `npm run build` 成功
+- 1人モード：ホームボタンで警告が出る／ダイアログ中にキー「1」を押しても回答されない／解説は30秒以上待っても進まず、キーで次の問題へ進む（Playwright）
+- オンラインのホームボタン非表示は Firebase が必要なため画面では未確認
+
+## 2026-12-15 クイズの「次へ」ボタンの影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`（1人モード）
+- `src/components/battle/OnlineBattleRoom.tsx`（オンライン）
+### 変更内容
+- 解説画面の「次へ」ボタン（最後の問題のリザルトへ進む「次へ」も含む）の影と、ホバーで浮く動きを削除
+
+## 2026-12-15 1人モードの解説画面は自分で「次へ」を押すまで進まないように変更（newbattle ブランチ）
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`
+### 変更内容
+- 1人モード（NPCと協力）の解答解説後、時間（最初の1人から10秒／30秒）で自動的に次へ進む処理を削除
+- 自分が「次へ」ボタンを押すか、何かキーを押すとすぐ次の問題へ進む（NPC仲間の準備待ちもなし）
+- NPC仲間が自動で「次へ」を押す処理と、「全員で次へ x/y・あと○秒」の表示を削除し、「何かキーでも次へ」の案内に変更
+- オンライン対戦（`OnlineBattleRoom` / サーバー側の `src/lib/battle/advance.ts`）は変更なし
+### 確認したこと
+- `npm test` 137件成功、`npm run build` 成功
+
+## 2026-12-15 レイド準備画面の外枠・見出しの影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/app/raid/page.tsx`
+### 変更内容
+- 「レイド出撃準備」の見出し帯と「QUEST BOARD」の札の影を削除
+- 作成／参加パネルの白い角丸の枠（`rpg-parchment`）の影を削除（ルーム作成後の枠も同様）
+
+## 2026-12-15 単位Ptをソロ／オンラインで並べて表示、各ボタンの影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx`
+- `src/app/raid/page.tsx`
+### 変更内容
+- ホームの単位Ptボタンを「ソロPt │ オンラインPt 単位Pt」の表示に変更（オンラインPtが読めないときは「-」）
+- ホームの「牧場復習へ」「鎮静化」「奪還へ」の小ボタンの影・ホバーで浮く動きを削除
+- レイド準備画面の「グループを作成して出撃」「1人で出撃」ボタンの影・浮く動きを削除
+- レイド準備画面の「グループを作成／コードで参加」切り替えボタンの影を削除
+- 共通クラスは変えず、該当箇所だけ `!shadow-none !transform-none` で上書き
+
+## 2026-12-15 交換所・ボス図鑑・試験日程ボタンの影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx`
+### 変更内容
+- ホーム左下の「交換所」「ボス図鑑」の丸いボタンの影と、ホバーで浮く動きを削除
+- 「試験日程を登録・編集」ボタンの影と、ホバー／押下時の上下の動きを削除
+- 共通クラス（`rpg-medallion` / `rpg-cmd-gold`）は変えず、この3か所だけ `!shadow-none !transform-none` で上書き
+
+## 2026-12-15 「レイド準備へ」（新ルーム作成）のテストを追加（newbattle ブランチ）
+### 変更したファイル
+- `tests/room-turns.test.ts`
+### 変更内容
+- `rematch` のテストを追加：終了前・メンバー以外・余分な入力の拒否、最初に押した人がホストの新ルーム（待機中・同じ問題/難易度/制限時間・戦闘状態なし）、2人目以降は同じルームへ入り押し直しても人数が増えない、新ルームの開始、開始後の参加拒否
+- 既存テスト「新ルールは個人コンボと敵体力を同期し…」の期待値を、現在の鬼の雑魚体力（5→3、bf40424 で変更済み）に合わせて修正
+- `npm run test:rooms:emulator`：66件すべて成功
+
+## 2026-12-15 試験日程の初期データ（デモ用2件）を自動で入れないように変更（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx`
+### 変更内容
+- 初回表示時に「データベース論 期末試験」「アルゴリズムとデータ構造 試験」を自動登録していた処理（`createDefaultExams`）を削除。未登録なら0件で始まる
+- すでに localStorage に保存済みのデモ用2件（id が `exam-default-` で始まるもの）は読み込み時に取り除く。ユーザーが自分で追加した試験はそのまま
+
+## 2026-12-15 リザルトの「レイド準備へ」で同じ資料の集合画面へ戻る（newbattle ブランチ）
+### 変更したファイル
+- `src/components/battle/OnlineBattleRoom.tsx`
+- `src/lib/server/roomService.ts`（`rematchLobby` を追加）/ `src/lib/server/roomApi.ts`
+- `src/app/api/rooms/[roomId]/rematch/route.ts`（新規）
+- `src/lib/firebase/rooms.ts`（`rematchOnlineRoom` を追加）/ `src/lib/roomContracts.ts`（`RoomAction` に `rematch` を追加）
+### 変更内容
+- オンラインのリザルトで「レイド準備へ」を押すと、終了したルームと同じ問題・設定（難易度・形式・制限時間）で新しい集合ルームを作り、集合画面（参加コード・QR・全員で開始）を表示する
+- 最初に押した人がホスト。ほかの元メンバーが押すと、同じ新ルームに招待なしで入る（満員・開始済み・期限切れはエラー表示）
+- 新ルームは別ルームなので、そこでのバトルも Pt・EXP が通常どおり付与される
+- 作成回数の上限は1時間に10回（`consumeRoomQuota` の `rematch`）
+
+## 2026-12-15 リザルト画面の外枠の影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/components/battle/OnlineBattleRoom.tsx` / `src/app/room/[roomId]/page.tsx`
+### 変更内容
+- リザルト画面（ソロ・オンライン）の外枠の下に出ていた濃い影を削除（上端の光沢は残す。ほかの木枠パネルは変更なし）
+
+## 2026-12-15 オンラインのリザルトのチーム成績を横1列・3行表示に変更（newbattle ブランチ）
+### 変更したファイル
+- `src/components/battle/OnlineBattleRoom.tsx`
+### 変更内容
+- チーム成績を参加人数ぶん（最大4人）横1列に並べるように変更（スマホでも横1列）
+- 各枠を「名前」「正解数：○問」「最大コンボ：○」の3行表示にし、枠の高さを3行に合わせた。長い名前は省略（…）表示、マウスを乗せると全文
+
+## 2026-12-15 ソロのリザルト左列も1つの枠にまとめた（newbattle ブランチ）
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`
+### 変更内容
+- 正答数・獲得Pt・牧場加入の3つの枠を1つの枠にまとめ、項目の間を罫線（金色・やや透過）で区切った（オンラインと同じ形。3項目は均等な高さのまま）
+
+## 2026-12-15 オンラインのリザルト左列を1つの枠にまとめた（newbattle ブランチ）
+### 変更したファイル
+- `src/components/battle/OnlineBattleRoom.tsx`
+### 変更内容
+- 正答数・獲得Pt・EXP・牧場加入の4つの枠を1つの枠にまとめ、項目の間を罫線（金色・やや透過）で区切った
+
+## 2026-12-15 オンライン開始演出の流れ・ボス出現演出中の操作ロック・リザルト文言（newbattle ブランチ）
+### 変更したファイル
+- `src/components/OnlineRoomPanel.tsx` / `src/components/battle/OnlineBattleRoom.tsx` / `src/components/battle/onlinePlayers.ts`（新規）
+- `src/components/battle/RaidStartOverlay.tsx`（コメントのみ）/ `src/components/battle/ResultLevelPanel.tsx`
+- `src/app/room/[roomId]/page.tsx`
+- `src/lib/roomContracts.ts` / `src/lib/server/turnService.ts`
+### 変更内容
+- 「全員で開始」後、集合画面の進行パネル（クイズ・味方HPの枠）と「バトルに接続しています…」の枠を出さず、暗い画面でメンバーが上下から集まる RAID START 演出を流してからバトル画面へ移る（演出は集合画面で1回だけ。バトル画面では再生しない）
+- 1問目の回答開始の遅らせを 1.5秒 → 3秒に変更（演出＋画面移動・接続の時間を含める）
+- ボス出現演出（NEXT FLOOR › BOSS → WARNING）の再生中は、ソロ・オンラインとも回答・アイテムボタンを押せない（キー操作も無効）。ソロはその間タイマーとNPCの回答も止める。オンラインはボス戦の最初の問題だけ、サーバーが回答開始と締切を2.5秒遅らせる（`BOSS_INTRO_MS`）
+- オンラインのリザルトから「EXPはステージクリア時だけ獲得できます」の説明文を削除
+- 負けたときのリザルトの「牧場加入」を「牧場加入ならず...」に変更（ソロ・オンライン）
+
+## 2026-12-15 「リンクをコピー」ボタンの影を削除（newbattle ブランチ）
+### 変更したファイル
+- `src/components/OnlineRoomPanel.tsx`
+### 変更内容
+- 下に出ていた濃い茶色の影を消した（上端の光沢は残す）。押したときに沈む動きも止めた。他の金色ボタンは変更なし
+
+## 2026-12-15 オンラインのバトル画面・リザルト画面をソロと同じ見た目に統一（newbattle ブランチ）
+### 変更したファイル
+- `src/components/battle/OnlineBattleRoom.tsx`（バトル画面・リザルト画面を作り直し）
+- `src/lib/firebase/useOnlineTurn.ts`（新規：1ターン分の購読・回答・アイテム・進行確認のフック）
+- `src/components/RoomTurnPanel.tsx`（上のフックを使う形に整理。見た目・動作は変更なし）
+### 変更内容
+- バトル画面：ソロと同じ1画面レイアウト（ぼかした背景＋木枠、左にステージ・プレイヤー帯・COMBO・味方HPゲージ、右にタイマーバー・羊皮紙の問題文・色付き選択肢・アイテム3列）
+- タイマーバーはサーバーの締切（deadlineAtMs）に合わせて縮む。斬撃・被ダメージ/回復の数字・スマホ縦画面の案内・キー操作（1〜4で回答、解説中は何かキーで次へ）もソロと同じ
+- 解説中は「正解・チーム正解数・解説」と「次へ（全員で次へ x/y・あと○秒）」をソロと同じ位置に表示
+- 上部の「資料・グループ管理」ヘッダーとデバッグ用の数値欄・「進行を確認」リンクは削除（進行の確認は自動で継続）
+- リザルト：ソロと同じデザイン（ランク札・正答数・獲得Pt・牧場加入・弱点克服シート）。EXP/レベル欄とチーム成績を追加、ボタンは「レイド準備へ／ホームに戻る／ボス牧場へ行く」
+- 弱点克服シートは、この画面を開いてから結果が出た問題だけで作る（オンラインの問題にはスライドページ番号が無いので「第○問」と表示）
+
+## 2026-12-15 ホームの経験値バーの余白・長さ・%の大きさを調整（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx` / `src/components/LevelBar.tsx`
+### 変更内容
+- 名前とレベル表示の間を広げた（gap-2 → gap-4）
+- バーを固定幅（w-36）から、設定ボタンの手前まで伸びる幅に変更（最小 7rem）
+- 右の「○%」を 10px → text-sm に拡大
+
+## 2026-12-15 レベル表示を経験値バー（左にLv・右に%）に変更（newbattle ブランチ）
+### 変更したファイル
+- `src/components/LevelBadge.tsx` → `src/components/LevelBar.tsx`（名前変更・作り直し）
+- `src/components/battle/ResultLevelPanel.tsx` / `src/app/page.tsx` / `src/app/globals.css`
+- `src/lib/level.ts` / `src/lib/level.test.ts`
+### 変更内容
+- レベル表示を「Lv○ ＋ 今のレベルの経験値バー ＋ ○%」の横並びに変更。バーの色は `#2DA32D`
+- ホームの名前の横：小さい経験値バー（動きなし）
+- オンラインのリザルト：獲得前→獲得後へバーが伸び、100%で白く光る → レベルの数字がせり上がる → 余りを次のレベルのバーへ持ち越す（何レベル上がっても順に再生）。「LEVEL UP!」も表示
+- 演出の時間は `LevelBar.tsx` 先頭の定数。動きを減らす設定（prefers-reduced-motion）では最終状態だけ表示
+- バーの動きを区間に分ける純粋関数 `levelBarSegments` と `%` 計算 `levelProgressPct` を追加（テスト付き）
+
+## 2026-12-15 オンライン対戦に経験値（EXP）とプレイヤーレベルを追加（newbattle ブランチ）
+### 変更したファイル
+- `src/lib/level.ts`（新規）/ `src/lib/level.test.ts`（新規）
+- `src/lib/server/turnService.ts`
+- `src/lib/onlineItems.ts` / `src/lib/firebase/rooms.ts`
+- `src/components/LevelBadge.tsx`（新規）/ `src/components/battle/ResultLevelPanel.tsx`（新規）
+- `src/components/battle/OnlineBattleRoom.tsx` / `src/app/page.tsx` / `src/app/room/[roomId]/page.tsx`
+- `tests/room-turns.test.ts`
+### 変更内容
+- EXPはオンライン対戦のステージクリア（勝利）時だけ入る。量は獲得単位Ptと同じ。敗北・1人モードでは入らない
+- サーバーが単位Ptと同じトランザクションで `onlineWallets/{uid}.exp` に加算（再送でも二重付与しない）。付与記録 `rewards/{roomId}` に `expGained` と `expBefore` を残す
+- レベルはDBに保存せず累計EXPから計算（Lv1→2は300、以降1レベルごとに+150。最大Lv99。定数は `level.ts` 先頭）
+- オンラインのリザルトに「獲得EXP」「Lv.○ → Lv.○ / LEVEL UP!」「次のレベルまで」を表示
+- ホームの自分の名前の横に「Lv.○」を表示（Firebaseログイン中のみ）
+- 1人モードのリザルトに「EXP・レベルはオンライン対戦でステージクリアすると獲得できます」と案内
+- Firestoreのルール・インデックス・コンソール設定は変更なし。同じアカウントなら他端末でも引き継がれる
+
+## 2026-12-15 「連続防衛 ○日達成中！」も「連続レイド」に統一（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx`
+### 変更内容
+- 「連続防衛 ○日達成中！」→「連続レイド ○日達成中！」
+
+## 2026-12-15 設定ボタン・戦績の札の影を削除、「連続レイド」に名称変更（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx`
+### 変更内容
+- 設定（歯車）ボタン：背景を `#F6E6CC` にし、枠線・影・ホバーで浮く動きを削除（アイコンは濃い茶色）
+- 「連続防衛」の札を「連続レイド」に変更
+- 「連続レイド」「討伐ボス」の札の下に落ちる影を削除
+
+## 2026-12-15 ホームのプレイヤー情報枠を明るい背景・影なしに（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx`
+### 変更内容
+- アイコン・ID・名前が入った枠の背景を濃い茶色 → `#F6E6CC` に変更
+- 枠の下に落ちる影を消して、浮いて見えないようにした（金色の枠線はそのまま）
+- 背景が明るくなったので、名前の文字を白 → 濃い茶色にし、文字の影を外した
+
+## 2026-12-15 単位Ptボタンの背景色を元の金色グラデーションに戻す（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx`
+### 変更内容
+- 背景を元の `rpg-btn-gold` と同じ金色グラデーションに戻した（インラインstyleで指定）
+- 影・ホバーで浮く動きは付けないまま。ホバー時は少し明るくするだけ
+
+## 2026-12-15 交換所の見出しとPt表示を整理（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx`
+- `src/components/OnlineShopSection.tsx`
+### 変更内容
+- 見出しを「単位Pt交換所」だけにした
+- 見出しの下に「ソロ用Pt：○○Pt」、その下に注意書き（ソロ用のPt・道具はこのブラウザに保存されます。）を表示
+- オンライン側の見出しを「オンラインPt交換所 · ○○Pt」→「オンライン用Pt：○○Pt」に変更
+
+## 2026-12-15 ホームの単位Ptボタンを平らなボタンに変更（newbattle ブランチ）
+### 変更したファイル
+- `src/app/page.tsx`
+### 変更内容
+- 所持単位Ptボタン（交換所を開く）から `rpg-btn-gold` を外した
+  - 下に落ちる影・ホバーで浮く動き・グラデーションをやめ、単色＋枠線の角丸ボタンにした
+  - 他の場所の `rpg-btn-gold` はそのまま
+
+## 2026-12-15 リザルト画面の左の3つのボックスの角を直角に（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`：正答数・獲得Pt・牧場加入のボックスを `rounded-xl` → `rounded-none`（角90度）に
+
+### 確認したこと
+- `npm run build` 成功
+
+## 2026-12-15 リザルト画面の弱点シートの見出しを変更し、トロフィーマークを削除（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`：見出し「あなた専用の3行弱点チートシート（間違えた問題のみ抽出）」→「弱点克服シート（間違えた問題のみ抽出）」。見出し左のトロフィーアイコンを削除（全問正解時の見出しからも消える）。未使用になった `Trophy` の import も削除
+
+### 確認したこと
+- `npm run build` 成功
+
+## 2026-12-15 HP回復の「+N」表示が味方HPバーに被る問題を修正（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`：回復ポップアップの位置を `-top-3`（ゲージ上辺にまたがる）から `bottom-full mb-0.5`（ゲージの上、コンボ行の空きスペース）に変更
+
+### 確認したこと
+- `npm run build` 成功
+
+## 2026-12-15 リザルト画面の下のボタンを平らな普通のボタンに変更（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`：「同じレイドに再挑戦」「ホームに戻る」「ボス牧場へ行く」から立体の影・押し込み動作のクラス（`rpg-btn-gold` / `arcade-btn` / `rpg-btn-forest`）を外し、単色・角丸・影なしのボタンに（ホバーで少し色が変わるだけ）。共通クラスは他画面で使うため変更していない
+
+### 確認したこと
+- `npm run build` 成功
+
+## 2026-12-15 リザルト画面の背景色・見出し・重要ポイント枠を変更（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`：
+  - リザルトパネルの背景（濃い茶 #362111 相当）を `#EEDAAE` に変更（共通クラス `rpg-wood-panel` は他画面でも使うため、この画面だけ上書き）
+  - 勝利時の見出し「単位防衛成功！ボス浄化完了！」→「レイドクリア！」
+  - 重要ポイント3選（弱点チートシート）を囲む羊皮紙の大枠を削除（中の各カードとボタンはそのまま）
+
+### 確認したこと
+- `npm run build` 成功
+
+## 2026-12-15 敗北時に DEFEAT が崩れて消えるタイトル演出を追加（1人・オンライン共通、newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/VictoryTitleOverlay.tsx`：`variant`（`'victory' | 'defeat'`）を追加。defeat は「DEFEAT」が文字ごとに重さを失い、粒になって上へ消える（約2.25秒）。元デモの TRY AGAIN ボタンは入れず、文字を画面中央に配置。`DEFEAT_TITLE_SWITCH_MS`（1.15秒）でリザルトへ切り替え
+- `src/app/room/[roomId]/page.tsx`：味方HPが0になり「次へ」で進むとき、敗北タイトルを全画面に重ね、1.15秒後にリザルトへ。演出の状態を `titleFx`（勝利／敗北共通）にまとめた
+- `src/components/battle/OnlineBattleRoom.tsx`：「リザルトへ」で、勝利なら VICTORY、敗北なら DEFEAT を全画面に重ねてからリザルトへ
+
+### 確認したこと
+- `npm run build` 成功（型エラーなし）
+- `npm test`：pass 129 / fail 0
+- 描画関数を Playwright で 1280×720 に表示（t=0.5・1.3・1.8秒）。文字が中央に出て、左から順に崩れて粒になり消えることを確認
+
+## 2026-12-15 ボス撃破時の LEVEL COMPLETE! の帯を削除し、オンラインにも勝利タイトル演出を追加（newbattle ブランチ）
+
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`：ボス撃破時に出していた「LEVEL COMPLETE!」のカットイン帯（`cutInText`）を表示ごと削除（他では未使用）
+- `src/components/battle/OnlineBattleRoom.tsx`：勝利時に「リザルトへ」を押すと `VictoryTitleOverlay` を全画面に重ね、1.25秒後にリザルト画面へ切り替え。演出はリザルト画面の上でフェードアウト。敗北時はこれまでどおりすぐリザルト。演出中の二重押しは無視
+
+### 確認したこと
+- `npm run build` 成功（型エラーなし）
+- `npm test`：pass 129 / fail 0
+
+## 2026-12-15 オンライン対戦にもレイド開始演出を付け、演出を1.5秒にした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/RaidStartOverlay.tsx`：演出全体をメンバー数によらず1.5秒に固定（登場のずれ・バネ・READY・フェードを短縮）
+- `src/components/battle/OnlineBattleRoom.tsx`：1問目の回答開始前に画面を開いたときだけ、同じ演出を画面中央に1回出す（途中参加・再読み込みでは出さない）
+- `src/lib/roomContracts.ts`：`BATTLE_INTRO_MS`（1500ms）を追加
+- `src/lib/server/turnService.ts`（担当外・了承済み）：バトル開始時の1問目だけ、回答開始（`startedAt`、回答時間の起点）と締切を `BATTLE_INTRO_MS` 遅らせる。2問目以降と旧ルールのルームは変更なし
+
+### 確認したこと
+- `npm run build` 成功、`npm test` 129件すべて成功
+- `npm run test:rooms:emulator`：pass 64 / fail 1。失敗1件（新ルールは個人コンボと敵体力を同期し…：敵体力 2 !== 4）は変更前のコードでも同じく失敗
+- オンライン画面での実際の見え方は未確認（2人以上の参加が必要）
+
+## 2026-12-15 ボス出現の WARNING 演出を 3秒 → 2秒にした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/FloorTransitionOverlay.tsx`：`BOSS_WARNING_DURATION_MS` を 2000 にした（警報サイレンも2秒でフェードを始める）
+- `src/app/globals.css`：`.boss-warn-*` の animation-duration を 2000ms にした
+
+### 確認したこと
+- `npm test`・`npm run build` 成功
+- 実際の画面・音は未確認
+
+## 2026-12-15 RAID START 演出を敵ステージとクイズ欄にまたがる画面中央に出すようにした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/RaidStartOverlay.tsx`：敵ステージの中ではなく、ナビバーの下のバトル画面全体に固定表示（`topPx` でナビバーの高さを受け取る）。カードが入ってくる距離を画面の高さの6割にした
+- `src/app/room/[roomId]/page.tsx`：演出をステージの中からバトル画面の一番外側へ移し、ナビバーの高さを渡す
+
+### 確認したこと
+- `npm run build` 成功、`npm test` 129件すべて成功
+- 一時ページ（左に敵ステージ・右にクイズ欄の見立て）で 1280×720・390×700 を撮影し、両方にまたがる画面中央に出ることを確認（一時ページは削除済み）
+
+## 2026-12-15 レイド開始の帯をやめ、メンバー集合 → RAID START の演出にした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/RaidStartOverlay.tsx`（新規）：参加メンバーのカード（アバター・名前・色帯）が上下交互の方向からバネで集まり、READY が付いたあと、画面中央に「RAID START」と左右に伸びる線を出す。約2秒でフェードアウト。動きを減らす設定では静止画1枚
+- `src/app/room/[roomId]/page.tsx`：開始時の黄色い帯「レイドバトル開始！」を廃止し、上の演出に置きかえ。演出中はタイマー・NPCの回答・自分の回答を止める（回答時間は演出後から計測）。再挑戦でも再生する
+
+### 確認したこと
+- `npm run build` 成功（型エラーなし）
+- `npm test` 129件すべて成功
+- 演出コンポーネント単体を一時ページに置き、Playwright で 1280×720・390×700 を撮影。上下から集合 → 中央に RAID START → 消える ことを確認（一時ページは削除済み）
+- 実際のバトル画面の上での見え方は未確認（資料からのクイズ生成が必要なため）
+
+## 2026-12-15 ボス撃破後の勝利タイトル演出を追加（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/VictoryTitleOverlay.tsx`（新規）：広い字間の「VICTORY」が中央へまとまり、下線・サブタイトル・光の粒が出る全画面キャンバス演出（約2.4秒）。`document.body` へポータルで出し、開始時刻を渡すので画面が切り替わっても途中から続けて再生される。動きを減らす設定では静止画1枚
+- `src/app/room/[roomId]/page.tsx`：ボス撃破後の解説で「リザルトへ」を押すと勝利タイトルを全画面に重ね、1.25秒後（字がまとまったところ）にリザルト画面へ切り替え。演出はリザルト画面の上でフェードアウトする。演出中の二重入力は無視。再挑戦で状態をリセット
+
+### 確認したこと
+- `npm run build` 成功（型エラーなし）
+- `npm test`：pass 115 / fail 2（失敗2件は変更前から同じ。audioSettings・extractMaterials）
+- 描画関数だけを取り出して Playwright で 1280×720 に表示（t=0.3秒・1.3秒）。字間が広い状態 → 中央にまとまり下線・光の粒が出ることを確認
+
+## 2026-12-15 階層移動を1秒にし、ボス前は扉をやめて NEXT FLOOR › BOSS → WARNING（3秒）＋警報サイレンにした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/FloorTransitionOverlay.tsx`：階層移動（NEXT FLOOR）の演出を 0.62秒 → 1秒にした。ボス扉の演出を消し、次がボスのときも同じスライドで「NEXT FLOOR › BOSS」と出す。`BOSS_WARNING_DELAY_MS`（0.5秒）・`BOSS_WARNING_DURATION_MS`（3秒）を定数にした
+- `src/app/room/[roomId]/page.tsx`・`src/components/battle/OnlineBattleRoom.tsx`：次がボスのとき、NEXT FLOOR を出してから 0.5秒後に WARNING 演出を出す。WARNING は 2.8秒 → 3秒。画面を離れる・やり直すときはサイレンを止める
+- `src/app/globals.css`：WARNING の animation-duration を 3000ms にした。使わなくなったボス扉の CSS を消した
+- `src/lib/sound.ts`：警報音を音声ファイル（`public/audio/sfx-boss-warning.mp3`、2.04秒）に変えた。`playBossWarningSiren()` で WARNING の間ループし、終わったらすぐ 0.35秒でフェードして消す。読み込めないときは今までの合成サイレン。ボス扉の効果音を消した
+- `public/audio/sfx-boss-warning.mp3`：追加（受け取った Warning-Siren01-4L.mp3）
+
+### 確認したこと
+- `npm test` 129件すべて成功
+- `npm run build` 成功（型エラーなし）
+- 実際の画面・音は未確認
+
 ## 2026-12-15 ボス出現の WARNING の帯を文字に近づけた（newbattle ブランチ）
 
 ### 変更したファイル
