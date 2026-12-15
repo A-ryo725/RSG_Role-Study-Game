@@ -29,7 +29,7 @@ import {
 import { INITIAL_PARTY_BOTS } from '@/data/mockData';
 import { useAppStore } from '@/lib/appStore';
 import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
-import { playSfx, preloadBattleSfx } from '@/lib/sound';
+import { playBossWarningSiren, playSfx, preloadBattleSfx } from '@/lib/sound';
 import { useTimerTick } from '@/lib/useTimerTick';
 import { TEAM_MAX_HP, isFastAnswer, resolveTurn } from '@/lib/battle/rules';
 import {
@@ -62,8 +62,8 @@ import { computeRevealSpace } from '@/components/battle/revealSpace';
 import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
 import { AnimatedEarnedPoints } from '@/components/battle/AnimatedEarnedPoints';
 import {
-  BOSS_DOOR_DURATION_MS,
-  BOSS_DOOR_WARNING_DELAY_MS,
+  BOSS_WARNING_DELAY_MS,
+  BOSS_WARNING_DURATION_MS,
   FloorTransitionOverlay,
   type FloorTransitionState,
   MOB_SLIDE_DURATION_MS,
@@ -122,8 +122,6 @@ const NPC_READY_STEP_MS = 600;
 const NPC_READY_JITTER_MS = 1200;
 // ダメージ表示を消すまでの時間
 const DAMAGE_POPUP_MS = 1700;
-// ボス出現の WARNING 演出の長さ（globals.css の .boss-warn-* の animation-duration と合わせる）
-const WARNING_TOTAL_MS = 2800;
 // ボス撃破から最後の問題の解説を出すまでの時間
 // 3D表示はボクセル崩壊→ゆるキャラ登場の演出（約3.5秒）を見せるため長めに待つ
 const DEFEAT_TO_RESULT_MS = 1900;
@@ -381,6 +379,8 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   // 同じ問題で答え合わせを2回しないための印（時間切れと回答が重なったとき用）
   const revealedTurnRef = useRef<number>(-1);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // 鳴っている警報サイレンを止める関数（やり直し・画面を離れるときに止める）
+  const stopSirenRef = useRef<() => void>(() => {});
 
   // お助けアイテム使用状態
   const [eliminatedChoices, setEliminatedChoices] = useState<number[]>([]);
@@ -418,7 +418,11 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   // 画面を離れたら撃破演出などのタイマーを止める
   useEffect(() => {
     const timers = timersRef.current;
-    return () => timers.forEach(clearTimeout);
+    const stopSiren = stopSirenRef;
+    return () => {
+      timers.forEach(clearTimeout);
+      stopSiren.current();
+    };
   }, []);
 
   // ナビバーの実高さ（存在しない場合は 0）を測り、バトル画面を残りの高さに収める
@@ -775,35 +779,32 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
         const nextTurn = turn + 1;
         if (mobDefeated) {
           setEnemy(nextEnemy);
-          if (nextEnemy.kind === 'boss') {
-            // ボス階は両開きボス扉のあとに WARNING 演出＋警告音を出す
-            playSfx('bossDoor', soundEnabled);
-            setFloorTransition({
-              key: nextTurn,
-              kind: 'boss-door',
-              floorLabel: 'BOSS FLOOR',
-            });
+          // 階層移動は「NEXT FLOOR › B2F」のスライド演出。次がボスのときは「NEXT FLOOR › BOSS」を出し、
+          // 少しあとに WARNING 演出と警報サイレンを出す（サイレンは WARNING の終わりでフェードして消える）
+          const toBoss = nextEnemy.kind === 'boss';
+          playSfx('floorSlide', soundEnabled);
+          setFloorTransition({
+            key: nextTurn,
+            kind: 'mob-slide',
+            floorLabel: toBoss ? 'BOSS' : `B${nextEnemy.floor}F`,
+          });
+          timersRef.current.push(
+            setTimeout(() => setFloorTransition(null), MOB_SLIDE_DURATION_MS)
+          );
+          if (toBoss) {
             timersRef.current.push(
-              setTimeout(() => setFloorTransition(null), BOSS_DOOR_DURATION_MS),
               setTimeout(() => {
-                playSfx('bossWarning', soundEnabled);
+                stopSirenRef.current();
+                stopSirenRef.current = playBossWarningSiren(
+                  soundEnabled,
+                  BOSS_WARNING_DURATION_MS
+                );
                 setBossWarningKey(nextTurn);
-              }, BOSS_DOOR_WARNING_DELAY_MS),
+              }, BOSS_WARNING_DELAY_MS),
               setTimeout(
                 () => setBossWarningKey(null),
-                BOSS_DOOR_WARNING_DELAY_MS + WARNING_TOTAL_MS
+                BOSS_WARNING_DELAY_MS + BOSS_WARNING_DURATION_MS
               )
-            );
-          } else {
-            // 雑魚→雑魚の移動は軽快な横スライド演出
-            playSfx('floorSlide', soundEnabled);
-            setFloorTransition({
-              key: nextTurn,
-              kind: 'mob-slide',
-              floorLabel: `B${nextEnemy.floor}F`,
-            });
-            timersRef.current.push(
-              setTimeout(() => setFloorTransition(null), MOB_SLIDE_DURATION_MS)
             );
           }
         }
@@ -1008,6 +1009,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     setDamagePopup(null);
     setFloorTransition(null);
     setBossWarningKey(null);
+    stopSirenRef.current();
     setMotion('idle');
     setPlayers((prev) =>
       prev.map((p) => ({
@@ -1583,7 +1585,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             </div>
           )}
 
-          {/* 階層移動演出（雑魚→雑魚スライド / 雑魚→ボス扉） */}
+          {/* 階層移動演出（NEXT FLOOR › B2F / BOSS） */}
           <FloorTransitionOverlay transition={floorTransition} />
 
           {/* ボス出現：上下のしま模様の帯が反対方向から入って画面全体を囲み、中央に WARNING を出す。

@@ -15,14 +15,14 @@ import { BOSS_THEMES, getBossAssetUrls } from '@/lib/bossAssets';
 import { resolveAvatarImage } from '@/lib/avatar';
 import { COMBO_BONUS_PER, computeAccuracy, computeRank } from '@/lib/battle/result';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
-import { playSfx, preloadBattleSfx } from '@/lib/sound';
+import { playBossWarningSiren, playSfx, preloadBattleSfx } from '@/lib/sound';
 import { BattleBgm, ResultBgm } from '@/components/HomeBgm';
 import { DEFEAT_CHIBI_2D_AT_MS, DEFEAT_CHIBI_AT_MS, DEFEAT_CRUMBLE_AT_MS } from '@/components/three/defeatTiming';
 import { pickMobModel } from '@/components/three/bossModels';
 import { AnimatedEarnedPoints } from './AnimatedEarnedPoints';
 import {
-  BOSS_DOOR_DURATION_MS,
-  BOSS_DOOR_WARNING_DELAY_MS,
+  BOSS_WARNING_DELAY_MS,
+  BOSS_WARNING_DURATION_MS,
   FloorTransitionOverlay,
   type FloorTransitionState,
   MOB_SLIDE_DURATION_MS,
@@ -59,8 +59,6 @@ export function OnlineBattleRoom({ roomId }: { roomId: string }) {
   return <OnlineBattleView key={`${roomId}:${profile.uid}`} room={room} battle={room.battle} members={members} uid={profile.uid} selfAvatarImage={resolveAvatarImage(profile.avatarImage) ?? undefined} />;
 }
 
-const WARNING_TOTAL_MS = 2800;
-
 function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   room: LobbyRoom; battle: OnlineBattle; members: LobbyMember[]; uid: string; selfAvatarImage?: string;
 }) {
@@ -75,6 +73,8 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
   const warningTimersRef = useRef<number[]>([]);
+  // 鳴っている警報サイレンを止める関数（画面を離れるときに止める）
+  const stopSirenRef = useRef<() => void>(() => {});
   const updateTurn = useCallback((turn: PublicTurn | null, ownChoice: number | null) => setView({ turn, ownChoice }), []);
   const turn = view.turn?.index === room.currentTurn ? view.turn : null;
   const revealed = turn?.status === 'result';
@@ -100,29 +100,36 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
         window.setTimeout(() => setFloorTransition(null), MOB_SLIDE_DURATION_MS),
       ];
     } else if (prev.kind === 'mob' && enemy.kind === 'boss') {
-      playSfx('bossDoor', soundEnabledRef.current);
+      // 次がボス：「NEXT FLOOR › BOSS」を出し、少しあとに WARNING 演出と警報サイレン
+      playSfx('floorSlide', soundEnabledRef.current);
       setFloorTransition({
         key: room.currentTurn,
-        kind: 'boss-door',
-        floorLabel: 'BOSS FLOOR',
+        kind: 'mob-slide',
+        floorLabel: 'BOSS',
       });
       warningTimersRef.current.forEach((id) => window.clearTimeout(id));
       warningTimersRef.current = [
-        window.setTimeout(() => setFloorTransition(null), BOSS_DOOR_DURATION_MS),
+        window.setTimeout(() => setFloorTransition(null), MOB_SLIDE_DURATION_MS),
         window.setTimeout(() => {
-          playSfx('bossWarning', soundEnabledRef.current);
+          stopSirenRef.current();
+          stopSirenRef.current = playBossWarningSiren(
+            soundEnabledRef.current,
+            BOSS_WARNING_DURATION_MS
+          );
           setBossWarningKey(room.currentTurn);
-        }, BOSS_DOOR_WARNING_DELAY_MS),
+        }, BOSS_WARNING_DELAY_MS),
         window.setTimeout(
           () => setBossWarningKey(null),
-          BOSS_DOOR_WARNING_DELAY_MS + WARNING_TOTAL_MS
+          BOSS_WARNING_DELAY_MS + BOSS_WARNING_DURATION_MS
         ),
       ];
     }
   }, [enemy.kind, enemy.floor, room.currentTurn]);
   useEffect(() => {
+    const stopSiren = stopSirenRef;
     return () => {
       warningTimersRef.current.forEach((id) => window.clearTimeout(id));
+      stopSiren.current();
     };
   }, []);
   const sameEnemy = enemy.kind === battle.enemy.kind && enemy.floor === battle.enemy.floor;

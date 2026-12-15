@@ -1,5 +1,19 @@
 # 変更履歴
 
+## 2026-12-15 階層移動を1秒にし、ボス前は扉をやめて NEXT FLOOR › BOSS → WARNING（3秒）＋警報サイレンにした（newbattle ブランチ）
+
+### 変更したファイル
+- `src/components/battle/FloorTransitionOverlay.tsx`：階層移動（NEXT FLOOR）の演出を 0.62秒 → 1秒にした。ボス扉の演出を消し、次がボスのときも同じスライドで「NEXT FLOOR › BOSS」と出す。`BOSS_WARNING_DELAY_MS`（0.5秒）・`BOSS_WARNING_DURATION_MS`（3秒）を定数にした
+- `src/app/room/[roomId]/page.tsx`・`src/components/battle/OnlineBattleRoom.tsx`：次がボスのとき、NEXT FLOOR を出してから 0.5秒後に WARNING 演出を出す。WARNING は 2.8秒 → 3秒。画面を離れる・やり直すときはサイレンを止める
+- `src/app/globals.css`：WARNING の animation-duration を 3000ms にした。使わなくなったボス扉の CSS を消した
+- `src/lib/sound.ts`：警報音を音声ファイル（`public/audio/sfx-boss-warning.mp3`、2.04秒）に変えた。`playBossWarningSiren()` で WARNING の間ループし、終わったらすぐ 0.35秒でフェードして消す。読み込めないときは今までの合成サイレン。ボス扉の効果音を消した
+- `public/audio/sfx-boss-warning.mp3`：追加（受け取った Warning-Siren01-4L.mp3）
+
+### 確認したこと
+- `npm test` 129件すべて成功
+- `npm run build` 成功（型エラーなし）
+- 実際の画面・音は未確認
+
 ## 2026-12-15 ボス出現の WARNING の帯を文字に近づけた（newbattle ブランチ）
 
 ### 変更したファイル

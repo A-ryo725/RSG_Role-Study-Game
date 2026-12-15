@@ -89,7 +89,11 @@ const SAMPLES = {
   timer: { sources: ['/audio/sfx-timer-tick.ogg', '/audio/sfx-timer-tick.m4a'], gain: 0.35 },
   // ボス撃破後に崩壊するとき
   bossCrumble: { sources: ['/audio/sfx-boss-crumble.mp3'], gain: 0.8 },
+  // ボス出現の WARNING 演出中に鳴らす警報サイレン（演出の長さに合わせてループする）
+  bossWarning: { sources: ['/audio/sfx-boss-warning.mp3'], gain: 0.7 },
 } as const;
+// 警報サイレンを WARNING 演出の終わりから消すまでのフェード時間（秒）
+const BOSS_WARNING_FADE_SEC = 0.35;
 // タイマー音を繰り返す長さ（m4a の末尾に付く余白をループに入れない）
 const TIMER_LOOP_SEC = 1.6;
 type SampleId = keyof typeof SAMPLES;
@@ -166,8 +170,7 @@ export function playSfx(
     | 'click'
     | 'bossWarning'
     | 'ranchPop'
-    | 'floorSlide'
-    | 'bossDoor',
+    | 'floorSlide',
   enabled = true
 ) {
   if (!enabled) return;
@@ -222,7 +225,7 @@ export function playSfx(
         playTone(880, 0.22, 'sine', 0.12, 0.18);
         break;
       case 'bossWarning':
-        // ボス出現 WARNING 帯に合わせた警報サイレン音（3連）
+        // 音声ファイルを読み込めないときの代わりの合成サイレン（3連）。通常は playBossWarningSiren を使う
         for (let i = 0; i < 3; i++) {
           const offset = i * 0.42;
           playSweepTone(330, 620, 0.28, 'sawtooth', 0.085, offset);
@@ -240,16 +243,58 @@ export function playSfx(
         playSweepTone(280, 620, 0.14, 'triangle', 0.1, 0);
         playSweepTone(480, 780, 0.12, 'sine', 0.08, 0.08);
         break;
-      case 'bossDoor':
-        // ボス扉：閉まる重厚音 → 重く開く低音
-        playSweepTone(130, 52, 0.18, 'triangle', 0.18, 0.05);
-        playSweepTone(72, 118, 0.42, 'sawtooth', 0.075, 0.34);
-        playSweepTone(95, 58, 0.42, 'triangle', 0.12, 0.34);
-        break;
     }
   } catch {
     // ブラウザの自動再生制限時は黙殺
   }
+}
+
+/**
+ * ボス出現の WARNING 演出に合わせて警報サイレンをループで鳴らし、
+ * durationMs（演出の長さ）が過ぎたらすぐにフェードで消す。戻り値の関数で途中で止める。
+ * 読み込めなければ合成のサイレンを鳴らす。
+ */
+export function playBossWarningSiren(enabled: boolean, durationMs: number): () => void {
+  const volume = getAudioVolumes().sfx / 100;
+  if (!enabled || volume <= 0) return () => {};
+  const ctx = getCtx();
+  if (!ctx) return () => {};
+  // 読み込みが遅れても演出の終わりに合わせて消えるよう、フェードを始める時刻を先に決める
+  const fadeStartAt = ctx.currentTime + durationMs / 1000;
+  let stopped = false;
+  let source: AudioBufferSourceNode | null = null;
+  loadSample(ctx, 'bossWarning')
+    .then((buffer) => {
+      if (stopped) return;
+      if (!buffer) {
+        playSfx('bossWarning', enabled);
+        return;
+      }
+      const now = ctx.currentTime;
+      if (now >= fadeStartAt) return;
+      source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = buffer;
+      source.loop = true;
+      const level = SAMPLES.bossWarning.gain * volume;
+      gain.gain.setValueAtTime(level, now);
+      gain.gain.setValueAtTime(level, fadeStartAt);
+      gain.gain.linearRampToValueAtTime(0, fadeStartAt + BOSS_WARNING_FADE_SEC);
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      source.start(now);
+      source.stop(fadeStartAt + BOSS_WARNING_FADE_SEC + 0.02);
+    })
+    .catch(() => {});
+  return () => {
+    stopped = true;
+    try {
+      source?.stop();
+    } catch {
+      // すでに止まっていれば何もしない
+    }
+    source = null;
+  };
 }
 
 /**
