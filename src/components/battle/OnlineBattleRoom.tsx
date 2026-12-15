@@ -493,20 +493,21 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
 
             {/* 左：正答数・獲得Pt・EXP・牧場加入／右：復習リストとチーム成績 */}
             <div className="grid gap-3.5 p-3.5 sm:p-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-              <div className="flex flex-col gap-2.5">
-                <div className="flex flex-col justify-center border-2 border-[#a88240] bg-[#241409] p-3.5">
+              {/* 正答数・獲得Pt・EXP・牧場加入を1つの枠にまとめ、項目の間を罫線で区切る */}
+              <div className="flex flex-col divide-y-2 divide-[#a88240]/60 border-2 border-[#a88240] bg-[#241409]">
+                <div className="p-3.5">
                   <div className="text-xs font-bold text-amber-200/80">あなたの正答数</div>
                   <div className="mt-1 text-2xl font-black text-amber-300">{correctCount} / {battle.askedCount} 問 ({accuracy}%)</div>
                   <div className="mt-1 text-xs font-bold text-amber-200/80">最大コンボ {maxCombo}</div>
                 </div>
-                <div className="flex flex-col justify-center border-2 border-[#a88240] bg-[#241409] p-3.5">
+                <div className="p-3.5">
                   <div className="text-xs font-bold text-amber-200/80">獲得 単位Pt（オンライン）</div>
                   <AnimatedEarnedPoints basePt={basePt} maxCombo={maxCombo} bonusPt={bonusPt} />
                 </div>
-                <div className="border-2 border-[#a88240] bg-[#241409] p-3.5">
+                <div className="p-3.5">
                   <ResultLevelPanel uid={uid} roomId={room.roomId} victory={victory} />
                 </div>
-                <div className="flex items-center gap-3 border-2 border-[#a88240] bg-[#241409] p-3">
+                <div className="flex items-center gap-3 p-3">
                   <Image src={assets.chibi} alt="報酬キャラ" width={72} height={72} className="h-[68px] w-[68px] shrink-0 object-contain" />
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-amber-200/80">{victory ? '牧場加入' : '牧場加入ならず...'}</div>

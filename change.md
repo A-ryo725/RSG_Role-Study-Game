@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 2026-12-15 オンラインのリザルト左列を1つの枠にまとめた（newbattle ブランチ）
+### 変更したファイル
+- `src/components/battle/OnlineBattleRoom.tsx`
+### 変更内容
+- 正答数・獲得Pt・EXP・牧場加入の4つの枠を1つの枠にまとめ、項目の間を罫線（金色・やや透過）で区切った
+
 ## 2026-12-15 オンライン開始演出の流れ・ボス出現演出中の操作ロック・リザルト文言（newbattle ブランチ）
 ### 変更したファイル
 - `src/components/OnlineRoomPanel.tsx` / `src/components/battle/OnlineBattleRoom.tsx` / `src/components/battle/onlinePlayers.ts`（新規）
