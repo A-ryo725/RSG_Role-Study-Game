@@ -1,5 +1,13 @@
 # 変更履歴
 
+## 2026-12-15 ボス撃破と味方HP0が重なったときの勝敗をソロに合わせ、ルールまとめを追加（newbattle ブランチ）
+
+### 変更したファイル
+- `src/lib/server/onlineBattle.ts`：オンラインで同じターンにボス撃破と味方HP0が重なったとき、敗北ではなく勝利を優先するようにした（ソロと同じ）
+- `tests/online-battle-outcome.test.ts`（新規）：勝利・敗北・同時発生時の勝敗の単体テスト
+- `package.json`：`test:rooms` に上記テストを追加
+- `docs/quiz-battle-rules.md`（新規）：攻撃・回復・勝敗・次の問題へ進む条件・文字化け対策をコードから読み取ってまとめた
+
 ## 2026-12-15 README.draft.md の目次・記載漏れ・日本語表現を修正（newbattle ブランチ）
 
 ### 変更したファイル
