@@ -1,5 +1,17 @@
 # 変更履歴
 
+## 2026-12-15 レベル表示を経験値バー（左にLv・右に%）に変更（newbattle ブランチ）
+### 変更したファイル
+- `src/components/LevelBadge.tsx` → `src/components/LevelBar.tsx`（名前変更・作り直し）
+- `src/components/battle/ResultLevelPanel.tsx` / `src/app/page.tsx` / `src/app/globals.css`
+- `src/lib/level.ts` / `src/lib/level.test.ts`
+### 変更内容
+- レベル表示を「Lv○ ＋ 今のレベルの経験値バー ＋ ○%」の横並びに変更。バーの色は `#2DA32D`
+- ホームの名前の横：小さい経験値バー（動きなし）
+- オンラインのリザルト：獲得前→獲得後へバーが伸び、100%で白く光る → レベルの数字がせり上がる → 余りを次のレベルのバーへ持ち越す（何レベル上がっても順に再生）。「LEVEL UP!」も表示
+- 演出の時間は `LevelBar.tsx` 先頭の定数。動きを減らす設定（prefers-reduced-motion）では最終状態だけ表示
+- バーの動きを区間に分ける純粋関数 `levelBarSegments` と `%` 計算 `levelProgressPct` を追加（テスト付き）
+
 ## 2026-12-15 オンライン対戦に経験値（EXP）とプレイヤーレベルを追加（newbattle ブランチ）
 ### 変更したファイル
 - `src/lib/level.ts`（新規）/ `src/lib/level.test.ts`（新規）

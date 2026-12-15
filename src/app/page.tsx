@@ -32,7 +32,7 @@ import { getBossAssetUrls } from '@/lib/bossAssets';
 import { playSfx } from '@/lib/sound';
 import { AuthForm } from '@/components/AuthForm';
 import { OnlineShopSection } from '@/components/OnlineShopSection';
-import { LevelBadge } from '@/components/LevelBadge';
+import { LevelBar } from '@/components/LevelBar';
 import { useOnlineWallet } from '@/lib/firebase/useOnlineWallet';
 import {
   RpgCrestIcon,
@@ -517,11 +517,12 @@ function HomePageContent() {
                 )}
               </div>
 
-              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+              <div className="mt-0.5 flex min-w-0 items-center gap-2">
                 <h1 className="truncate text-base font-black text-[#2d1807]">
                   {profile.nickname}
                 </h1>
-                {onlineWallet && <LevelBadge exp={onlineWallet.exp} />}
+                {/* 経験値バー（左にLv、右に%）。オンラインの経験値を読めたときだけ出す */}
+                {onlineWallet && <LevelBar exp={onlineWallet.exp} className="w-36 shrink-0" />}
               </div>
             </div>
             {/* 設定（BGM・効果音の大きさ、名前変更、ログアウト） */}

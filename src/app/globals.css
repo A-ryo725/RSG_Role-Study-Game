@@ -1066,3 +1066,20 @@ body:has([data-hide-navbar='true']) [data-navbar='true'] {
 .guild-mini-btn-crimson:hover {
   filter: brightness(1.1);
 }
+
+/* 経験値バー：レベルの数字が下からせり上がる（LevelBar.tsx） */
+@keyframes level-roll-in {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.level-roll-in { animation: level-roll-in 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+/* 経験値バー：満了した瞬間に白く光って消える */
+@keyframes level-bar-flash {
+  from { opacity: 0.7; }
+  to { opacity: 0; }
+}
+.level-bar-flash { animation: level-bar-flash 350ms ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .level-roll-in, .level-bar-flash { animation: none; }
+  .level-bar-flash { opacity: 0; }
+}

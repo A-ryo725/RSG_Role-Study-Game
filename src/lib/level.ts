@@ -35,3 +35,28 @@ export function levelFromExp(totalExp: number): LevelInfo {
 export function computeEarnedExp(victory: boolean, earnedPoints: number): number {
   return victory ? Math.max(0, Math.floor(earnedPoints)) : 0;
 }
+
+/** 今のレベルの中で貯まっている割合（0〜100、切り捨て）。最大レベルは100。 */
+export function levelProgressPct(info: LevelInfo): number {
+  if (info.nextExp <= 0) return 100;
+  return Math.min(100, Math.floor((info.currentExp / info.nextExp) * 100));
+}
+
+/** 経験値バーの1区間（あるレベルで fromPct → toPct まで伸びる） */
+export interface LevelBarSegment { level: number; fromPct: number; toPct: number }
+
+/**
+ * 獲得前→獲得後の経験値バーの動きを区間に分ける。
+ * レベルが上がるたびに 100% で区切り、次のレベルは 0% から余りの分だけ伸ばす（繰り上がり）。
+ */
+export function levelBarSegments(expBefore: number, expGained: number): LevelBarSegment[] {
+  const before = levelFromExp(expBefore);
+  const after = levelFromExp(Math.max(0, expBefore) + Math.max(0, expGained));
+  if (after.level === before.level) {
+    return [{ level: before.level, fromPct: levelProgressPct(before), toPct: levelProgressPct(after) }];
+  }
+  const segments: LevelBarSegment[] = [{ level: before.level, fromPct: levelProgressPct(before), toPct: 100 }];
+  for (let level = before.level + 1; level < after.level; level++) segments.push({ level, fromPct: 0, toPct: 100 });
+  segments.push({ level: after.level, fromPct: 0, toPct: levelProgressPct(after) });
+  return segments;
+}
