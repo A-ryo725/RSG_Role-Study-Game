@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
+import { setNavHidden } from '@/lib/leaveGuard';
 import { useRouter } from 'next/navigation';
 import { Box, CheckCircle2, Flame, Lightbulb, RotateCw, Scissors, Shield, Smartphone } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
@@ -164,6 +165,15 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   const { wallet } = useOnlineWallet();
   const [mode, setMode] = useState<'3d' | 'ui'>('3d');
   const [showResult, setShowResult] = useState(false);
+  // クイズ中は左上の「ホーム」ボタンを出さない（リザルト画面では出す）
+  useEffect(() => {
+    if (showResult) {
+      setNavHidden(false);
+      return;
+    }
+    setNavHidden(true);
+    return () => setNavHidden(false);
+  }, [showResult]);
   // 勝利／敗北タイトル演出（開始時刻は performance.now()）。バトル画面→リザルト画面をまたいで表示する
   const [titleFx, setTitleFx] = useState<{ variant: 'victory' | 'defeat'; startAt: number } | null>(null);
   const resultTimerRef = useRef<number | null>(null);

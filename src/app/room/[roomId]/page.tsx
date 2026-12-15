@@ -50,6 +50,7 @@ import { DelayedHpBar } from '@/components/battle/DelayedHpBar';
 import { TeamHpGauge } from '@/components/battle/TeamHpGauge';
 import { PlayerCard } from '@/components/battle/PlayerCard';
 import { OnlineBattleRoom } from '@/components/battle/OnlineBattleRoom';
+import { setLeaveWarning } from '@/lib/leaveGuard';
 import {
   DEFEAT_TITLE_SWITCH_MS,
   VictoryTitleOverlay,
@@ -111,6 +112,9 @@ const ELEMENT_STYLES = [
 // 1画面レイアウト用：固定ホームボタンの横に配置するため上部バー高さの初期値は 0
 const DEFAULT_NAV_HEIGHT_PX = 0;
 
+// バトル途中でホームへ戻るときの警告文
+const LEAVE_WARNING_MESSAGE =
+  '途中でやめると、このバトルの記録（獲得Pt・討伐数・復習用の問題）は残りません。ホームへ戻りますか？';
 // 1人モードは解答解説の表示後、自分が「次へ」を押す（または何かキー）まで待つ（自動では進まない）
 // 解説が出てすぐのキー入力（回答時の押しっぱなし等）は無視する時間
 const REVEAL_READY_GUARD_MS = 800;
@@ -1028,6 +1032,16 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const earnedPt = computeEarnedPoints(victory, correctCount, maxCombo);
   const comboPt = victory ? maxCombo * COMBO_BONUS_PER : 0;
   const basePt = Math.max(0, earnedPt - comboPt);
+
+  // 1人モードのバトル中に左上の「ホーム」を押したら、記録が残らないことを警告する（リザルト画面では出さない）
+  useEffect(() => {
+    if (phase === 'result') {
+      setLeaveWarning(null);
+      return;
+    }
+    setLeaveWarning(LEAVE_WARNING_MESSAGE);
+    return () => setLeaveWarning(null);
+  }, [phase]);
 
   useEffect(() => {
     if (phase === 'result' && !outcomeSavedRef.current) {
