@@ -510,7 +510,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-black uppercase tracking-wider text-amber-200">{room.lectureTitle} · オンライン {members.length}人</p>
-                  <h1 className="text-xl font-black sm:text-2xl">{victory ? 'レイドクリア！' : '惜敗…再履修の危機！'}</h1>
+                  <h1 className="text-xl font-black sm:text-2xl">{victory ? 'RAID CLEAR！' : '惜敗…再履修の危機！'}</h1>
                 </div>
                 <div className="flex h-14 w-14 flex-col items-center justify-center rounded-2xl border-[3px] border-[#f0c96d] bg-[#fbf1d8] text-[#2d1807] shadow-[0_3px_0_#1c0f05]">
                   <span className="text-[9px] font-black leading-none">RANK</span>

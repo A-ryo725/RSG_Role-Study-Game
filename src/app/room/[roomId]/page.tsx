@@ -1147,7 +1147,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                   </p>
                   <h1 className="text-xl font-black sm:text-2xl">
                     {victory
-                      ? 'レイドクリア！'
+                      ? 'RAID CLEAR！'
                       : '惜敗…再履修の危機！'}
                   </h1>
                 </div>

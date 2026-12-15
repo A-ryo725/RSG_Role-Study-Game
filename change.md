@@ -1,5 +1,12 @@
 # 変更履歴
 
+## 2026-12-15 リザルトの勝利見出しを「RAID CLEAR！」に変更（newbattle ブランチ）
+### 変更したファイル
+- `src/app/room/[roomId]/page.tsx`（1人モード）
+- `src/components/battle/OnlineBattleRoom.tsx`（オンライン）
+### 変更内容
+- リザルト画面の勝利時の見出し「レイドクリア！」→「RAID CLEAR！」
+
 ## 2026-12-15 リザルトの罫線を端から離す・「次へ」下の文言変更・問題枠とプレイヤーカードの影を削除（newbattle ブランチ）
 ### 変更したファイル
 - `src/app/room/[roomId]/page.tsx`（1人モード）
