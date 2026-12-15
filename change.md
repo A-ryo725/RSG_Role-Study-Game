@@ -1,5 +1,20 @@
 # 変更履歴
 
+## 2026-12-15 2D表示を床と壁だけの背景にし、3D表示と同じ敵を出すようにした（newbattle ブランチ）
+
+### 変更したファイル
+- `public/bosses/{dragon,golem,ghost,slime}/bg-2d-mob.jpg`・`bg-2d-boss.jpg`（新規）：3D表示の床と壁だけ（柱・小物・奥の飾り・舞う光の粒なし）を雑魚戦／ボス戦のカメラで描画した静止画
+- `src/lib/bossAssets.ts`：上の背景画像のURL（`bg2dMob`・`bg2dBoss`）を追加
+- `src/components/three/bossModels.ts`：雑魚6体に2D画像のパス（`image2d`、`public/mobs/mob_*.png`）を追加
+- `src/components/battle/Mob2DImage.tsx`（新規）：雑魚の2D画像。画像が無いときは「？」のシルエット
+- `public/mobs/README.md`（新規）：用意する雑魚画像のファイル名と条件
+- `src/app/room/[roomId]/page.tsx`（ソロ）：2D表示の背景を新しい画像にし、雑魚は3Dと同じ敵の画像・名前を出すようにした（これまでは雑魚もボスの絵で名前なし）
+- `src/components/battle/OnlineBattleRoom.tsx`：同上。ボス撃破後は2Dでもゆるキャラの絵を出し、名前と体力バーを消すようにした
+- `docs/quiz-battle-rules.md`：2D表示の説明を更新
+
+### 補足
+- 雑魚の2D画像（6枚）は未配置。`public/mobs/` に置けばそのまま表示される
+
 ## 2026-12-15 quiz-battle-rules.md に雑魚の3Dモデルの説明を追記（newbattle ブランチ）
 
 ### 変更したファイル

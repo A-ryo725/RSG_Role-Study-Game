@@ -51,15 +51,17 @@ export const CHIBI_MODELS: Partial<Record<BossStyle, GlbModelSpec>> = {
 export interface MobModelSpec extends GlbModelSpec {
   /** バトル中に敵の上へ出す名前 */
   name: string;
+  /** 2D表示で出す画像（3Dモデルと同じ見た目の絵。public/mobs に置く） */
+  image2d: string;
 }
 
 export const MOB_MODELS: MobModelSpec[] = [
-  { url: '/models/mob_goblin.glb', height: 1.45, lift: 0, name: 'ゴブリン' },
-  { url: '/models/mob_skeleton.glb', height: 1.5, lift: 0, name: 'スケルトン' },
-  { url: '/models/mob_mushroom.glb', height: 1.4, lift: 0, name: 'マッシュルーム' },
-  { url: '/models/mob_slime_green.glb', height: 1.3, lift: 0, name: 'グリーンスライム' },
-  { url: '/models/mob_slime_purple.glb', height: 1.25, lift: 0, name: 'パープルスライム' },
-  { url: '/models/mob_slime_red.glb', height: 1.15, lift: 0, name: 'レッドスライム' },
+  { url: '/models/mob_goblin.glb', height: 1.45, lift: 0, name: 'ゴブリン', image2d: '/mobs/mob_goblin.png' },
+  { url: '/models/mob_skeleton.glb', height: 1.5, lift: 0, name: 'スケルトン', image2d: '/mobs/mob_skeleton.png' },
+  { url: '/models/mob_mushroom.glb', height: 1.4, lift: 0, name: 'マッシュルーム', image2d: '/mobs/mob_mushroom.png' },
+  { url: '/models/mob_slime_green.glb', height: 1.3, lift: 0, name: 'グリーンスライム', image2d: '/mobs/mob_slime_green.png' },
+  { url: '/models/mob_slime_purple.glb', height: 1.25, lift: 0, name: 'パープルスライム', image2d: '/mobs/mob_slime_purple.png' },
+  { url: '/models/mob_slime_red.glb', height: 1.15, lift: 0, name: 'レッドスライム', image2d: '/mobs/mob_slime_red.png' },
 ];
 
 /** 文字列から 32bit の整数を作る（FNV-1a） */

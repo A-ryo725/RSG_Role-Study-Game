@@ -74,6 +74,7 @@ import {
   DEFEAT_CRUMBLE_AT_MS,
 } from '@/components/three/defeatTiming';
 import { pickMobModel } from '@/components/three/bossModels';
+import { Mob2DImage } from '@/components/battle/Mob2DImage';
 import { HELPER_ITEM_IMAGES, helperItemText } from '@/lib/itemImages';
 import { resolveAvatar, resolveAvatarImage } from '@/lib/avatar';
 
@@ -1203,8 +1204,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
     color: room.boss.color,
     accentColor: room.boss.accentColor,
   });
-  const currentMobAssets = getBossAssetUrls(currentMob.style);
-  const currentMobTheme = BOSS_THEMES[currentMob.style];
   // ゆるキャラはボス撃破のときだけ（雑魚撃破では出さない）
   const showChibi = motion === 'defeat' && purifiedUi && enemy.kind === 'boss';
   const mobFading = motion === 'defeat' && enemy.kind === 'mob';
@@ -1213,16 +1212,10 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const enemyHudHideClass = hideEnemyHud
     ? 'invisible opacity-0 transition-[opacity,visibility] duration-500 delay-200'
     : 'transition-[opacity,visibility] duration-300';
-  // 雑魚は階ごとに出る 3D モデルの名前を出す（2D 表示は雑魚もボスの絵なので名前を出さない）
+  // 雑魚は階ごとに出るモデルの名前を出す（3D・2Dとも同じ敵。2Dはモデルと同じ見た目の絵を出す）
   const mobModel = pickMobModel(room.roomId, enemy.floor);
   // ボス撃破後のゆるキャラには名前を出さない
-  const enemyLabel = showChibi
-    ? ''
-    : enemy.kind === 'mob'
-    ? renderMode === '3d'
-      ? mobModel.name
-      : ''
-    : room.boss.name;
+  const enemyLabel = showChibi ? '' : enemy.kind === 'mob' ? mobModel.name : room.boss.name;
   // 敵の名前（すぐ上）・体力バー（すぐ下）・斬撃（中心）・2Dの画像の位置。ステージの高さを測れてから出す
   const stageLayout = stageSize
     ? computeEnemyStageLayout({
@@ -1406,8 +1399,9 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
             />
           ) : (
             <>
+              {/* 3D表示と同じ床と壁だけの背景（柱・小物なし） */}
               <Image
-                src={assets.bgDungeon}
+                src={enemy.kind === 'mob' ? assets.bg2dMob : assets.bg2dBoss}
                 alt=""
                 fill
                 priority
@@ -1415,7 +1409,6 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                 quality={78}
                 className="pointer-events-none select-none object-cover"
               />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/45 via-transparent to-slate-950/70" />
 
               {/* 中央モンスター表示（名前とバーの間に入る大きさ・位置は stageLayout で決める） */}
               {stageLayout?.image && (
@@ -1436,28 +1429,19 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
                         : 'animate-float-slow'
                     }`}
                   >
-                    <Image
-                      src={
-                        showChibi
-                          ? assets.chibi
-                          : enemy.kind === 'mob'
-                          ? currentMobAssets.boss
-                          : assets.boss
-                      }
-                      alt={
-                        showChibi
-                          ? theme.chibiName
-                          : enemy.kind === 'mob'
-                          ? currentMob.name
-                          : room.boss.name
-                      }
-                      width={240}
-                      height={240}
-                      priority
-                      className={`h-full w-auto object-contain ${
-                        enemy.kind === 'mob' ? currentMobTheme.glowShadow : theme.glowShadow
-                      }`}
-                    />
+                    {/* 雑魚は3D表示と同じ敵（pickMobModel）の絵。ボス・ゆるキャラはボスのテーマの絵 */}
+                    {enemy.kind === 'mob' && !showChibi ? (
+                      <Mob2DImage src={mobModel.image2d} alt={mobModel.name} />
+                    ) : (
+                      <Image
+                        src={showChibi ? assets.chibi : assets.boss}
+                        alt={showChibi ? theme.chibiName : room.boss.name}
+                        width={240}
+                        height={240}
+                        priority
+                        className={`h-full w-auto object-contain ${theme.glowShadow}`}
+                      />
+                    )}
                   </div>
                 </div>
               )}
