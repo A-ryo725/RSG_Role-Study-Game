@@ -521,7 +521,7 @@ function HomePageContent() {
             <button
               type="button"
               onClick={openSettings}
-              className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#f0c96d] bg-[#4a2c14] text-amber-200 shadow-[0_2px_0_#1c0f05] transition-transform hover:-translate-y-0.5 hover:bg-[#613b1c]"
+              className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F6E6CC] text-[#4a2c14] transition-colors hover:bg-[#ecd6b0]"
               title="設定"
               aria-label="設定"
             >
@@ -531,11 +531,17 @@ function HomePageContent() {
 
           {/* 垂れ幕風戦績ステータス ＋ 所持単位Pt */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="rpg-ribbon-crimson rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-amber-50">
+            <div
+              className="rpg-ribbon-crimson rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-amber-50"
+              style={{ boxShadow: 'none' }}
+            >
               <Flame className="mr-1 inline h-3.5 w-3.5 text-amber-300" />
-              連続防衛 <span className="text-xs text-amber-300">{profile.streakDays}</span> 日
+              連続レイド <span className="text-xs text-amber-300">{profile.streakDays}</span> 日
             </div>
-            <div className="rpg-ribbon-crimson rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-amber-50">
+            <div
+              className="rpg-ribbon-crimson rounded-b-xl rounded-t-sm px-3 py-1 text-[11px] font-black text-amber-50"
+              style={{ boxShadow: 'none' }}
+            >
               <Trophy className="mr-1 inline h-3.5 w-3.5 text-amber-300" />
               討伐ボス <span className="text-xs text-amber-300">{profile.totalVictories}</span> 体
             </div>
