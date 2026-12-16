@@ -2,7 +2,6 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
-import { Sparkles } from 'lucide-react';
 import { useAppStore } from '@/lib/appStore';
 import { AuthForm } from '@/components/AuthForm';
 import { RpgCrestIcon } from '@/components/RpgIcons';
@@ -97,7 +96,6 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
               }}
               className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2.5 text-sm font-black disabled:opacity-50"
             >
-              <Sparkles className="h-4 w-4" />
               {authBusy ? '処理中…' : 'ゲストで今すぐ始める'}
             </button>
 
