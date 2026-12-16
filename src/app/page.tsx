@@ -1424,7 +1424,7 @@ function HomePageContent() {
                       playSfx('click', soundEnabled);
                       avatarFileInputRef.current?.click();
                     }}
-                    className="rpg-btn-gold inline-flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-xs font-black disabled:opacity-60"
+                    className="rpg-btn-flat rpg-btn-gold inline-flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-xs font-black disabled:opacity-60"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     {avatarBusy ? '読み込み中...' : '自分の画像を選ぶ'}
@@ -1471,7 +1471,7 @@ function HomePageContent() {
                   <button
                     type="submit"
                     disabled={authBusy || !settingsName.trim() || settingsName === profile.nickname}
-                    className="rpg-btn-gold shrink-0 px-3 py-1.5 text-xs font-black disabled:cursor-not-allowed disabled:opacity-60"
+                    className="rpg-btn-flat rpg-btn-gold shrink-0 px-3 py-1.5 text-xs font-black disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     変更
                   </button>
@@ -1501,7 +1501,7 @@ function HomePageContent() {
                         playSfx('click', soundEnabled);
                         setActiveModal('save');
                       }}
-                      className="rpg-btn-gold w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
+                      className="rpg-btn-flat rpg-btn-gold w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       ログイン
                     </button>
@@ -1526,7 +1526,7 @@ function HomePageContent() {
                       type="button"
                       disabled={authBusy}
                       onClick={() => void handleSettingsLogout()}
-                      className="rpg-btn-crimson w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
+                      className="rpg-btn-flat rpg-btn-crimson w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       ログアウト
                     </button>

@@ -155,6 +155,14 @@ body {
   box-shadow: 0 1px 0 #2d1807;
 }
 
+/* 影なしボタン（設定画面など）：外側の影と押し込み移動を消す */
+.rpg-btn-flat,
+.rpg-btn-flat:hover:not(:disabled),
+.rpg-btn-flat:active:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgba(255, 248, 215, 0.5);
+  transform: none;
+}
+
 .rpg-medallion {
   background: radial-gradient(circle at 30% 25%, #6a4424 0%, #3a2210 75%, #231308 100%);
   border: 3px solid #eab958;
