@@ -1,5 +1,12 @@
 # 変更履歴
 
+## 2026-12-16 ハッカソン発表スライド v2 を新規作成（claude/relaxed-shannon-qewvhy）
+- `docs/presentation/RSG_hackathon_3min_v2.pptx` を追加（7枚。参考スライドを使わず、README・コードから構成）
+- 構成：表紙／きっかけ（準備・勉強中・試験までの3か所で止まる）／デモ動画／準備・勉強中・試験までの場面ごとのこだわり3枚／今後の展望
+- ノートに発表原稿と目安秒数（合計 約2分35秒、A・Bの2人で交代）
+- `docs/presentation/build-slides-v2.js`：生成スクリプト
+- v1（`RSG_hackathon_3min.pptx`）はそのまま残している
+
 ## 2026-12-16 ハッカソン発表スライド（3分）を作成（claude/relaxed-shannon-qewvhy）
 - `docs/presentation/RSG_hackathon_3min.pptx` を追加（6枚：表紙／きっかけ／デモ動画／こだわり（協力ルール）／こだわり（サーバー側の処理）／今後の展望）
 - 各スライドのノートに発表原稿と目安秒数（合計 約2分40秒、A・Bの2人で交代）
