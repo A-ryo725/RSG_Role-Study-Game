@@ -4,6 +4,7 @@ import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestor
 import { useAppStore } from '@/lib/appStore';
 import type { RanchMonster } from '@/types';
 import { getFirebaseClient } from './client';
+import { withoutLegacyInitialMonsters } from '@/lib/ranchMerge';
 
 const RANCH_LIMIT = 100;
 
@@ -19,7 +20,7 @@ export function useOnlineRanch() {
     }
     const ref = collection(getFirebaseClient().db, 'onlineRanches', profile.uid, 'monsters');
     const stop = onSnapshot(query(ref, orderBy('updatedAt', 'desc'), limit(RANCH_LIMIT)), snapshot => {
-      if (active) setState({ uid: profile.uid, monsters: snapshot.docs.map(doc => doc.data().monster as RanchMonster), loading: false, error: '' });
+      if (active) setState({ uid: profile.uid, monsters: withoutLegacyInitialMonsters(snapshot.docs.map(doc => doc.data().monster as RanchMonster)), loading: false, error: '' });
     }, () => {
       if (active) setState({ uid: profile.uid, monsters: [], loading: false, error: 'オンライン牧場を読み取れません。接続とFirestoreルールを確認してください。' });
     });

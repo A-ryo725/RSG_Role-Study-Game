@@ -5,6 +5,7 @@
 - `src/lib/appStore.tsx`：保存済みデータ読み込み時に旧初期ボスのID（`mon-dragon-1` / `mon-ghost-1`）を除外
 - `src/app/ranch/page.tsx`：選択中モンスターの既定値 `'mon-dragon-1'` を空文字に
 - main を newbattle にマージ済み
+- 追加：オンライン牧場からも除外。`src/lib/ranchMerge.ts` に `LEGACY_INITIAL_MONSTER_IDS` / `withoutLegacyInitialMonsters` を追加し、Firestore 読み込み（`useOnlineRanch.ts`）と同期マージで2体を外す。テストを1件追加
 
 ## 2026-12-16 ボス牧場を開くまでの時間を短縮（claude/ranch-open-speed）
 - 原因：`/ranch?monster=…` リンクの先読みが `/ranch` と同じ扱いになり、`/ranch` 本体が先読みされていなかった。押した瞬間に始まる .glb（約12MB）の後ろに画面遷移の通信が並んでいた

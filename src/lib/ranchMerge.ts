@@ -1,5 +1,12 @@
 import type { RanchMonster } from '../types/index.ts';
 
+// 以前は最初から牧場にいた検証用ボス2体（せいきたん・わりこみん）。ソロ・オンラインとも表示しない
+export const LEGACY_INITIAL_MONSTER_IDS: ReadonlySet<string> = new Set(['mon-dragon-1', 'mon-ghost-1']);
+
+export function withoutLegacyInitialMonsters<T extends { id: string }>(monsters: readonly T[]): T[] {
+  return monsters.filter((m) => !LEGACY_INITIAL_MONSTER_IDS.has(m.id));
+}
+
 export function mergeOnlineRanchMonsters(
   local: readonly RanchMonster[],
   online: readonly RanchMonster[],
@@ -17,7 +24,7 @@ export function mergeOnlineRanchMonsters(
   let changed = false;
 
   for (const om of online) {
-    if (dismissedIds?.has(om.id)) continue;
+    if (dismissedIds?.has(om.id) || LEGACY_INITIAL_MONSTER_IDS.has(om.id)) continue;
     const existing = localById.get(om.id);
     if (!existing) {
       added.push(om);

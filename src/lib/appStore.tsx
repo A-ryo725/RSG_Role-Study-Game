@@ -20,7 +20,7 @@ import {
   orderBy,
   query,
 } from 'firebase/firestore';
-import { mergeOnlineRanchMonsters } from '@/lib/ranchMerge';
+import { mergeOnlineRanchMonsters, withoutLegacyInitialMonsters } from '@/lib/ranchMerge';
 import {
   getFirebaseClient,
   hasFirebaseConfiguration,
@@ -190,9 +190,6 @@ function writeAccountsIndex(index: Record<string, AccountIndexEntry>) {
   }
 }
 
-// 以前は最初から牧場にいた検証用ボス2体。保存済みデータからも取り除く
-const LEGACY_INITIAL_MONSTER_IDS = new Set(['mon-dragon-1', 'mon-ghost-1']);
-
 function cloneInitialMonsters(): RanchMonster[] {
   return INITIAL_RANCH_MONSTERS.map((m) => ({
     ...m,
@@ -253,7 +250,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setRooms(payload.rooms || {});
     setMonsters(
       Array.isArray(payload.monsters)
-        ? payload.monsters.filter((m) => !LEGACY_INITIAL_MONSTER_IDS.has(m.id))
+        ? withoutLegacyInitialMonsters(payload.monsters)
         : cloneInitialMonsters()
     );
     setDismissedMonsterIds(

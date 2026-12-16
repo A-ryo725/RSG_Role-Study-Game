@@ -5,6 +5,7 @@ import {
   filterRanchMonsters,
   mergeOnlineRanchMonsters,
   selectPastureMonsters,
+  withoutLegacyInitialMonsters,
 } from './ranchMerge.ts';
 
 function makeMonster(overrides: Partial<RanchMonster> = {}): RanchMonster {
@@ -198,4 +199,14 @@ test('selectPastureMonsters は6体以上いても選択中＋お気に入り優
     favOnly.map((m) => m.id),
     ['m3', 'm6'],
   );
+});
+
+test('旧初期ボス2体（mon-dragon-1 / mon-ghost-1）はオンライン同期でも保存データでも除外される', () => {
+  const online = [
+    makeMonster({ id: 'mon-dragon-1' }),
+    makeMonster({ id: 'mon-ghost-1' }),
+    makeMonster({ id: 'online-new' }),
+  ];
+  assert.deepEqual(mergeOnlineRanchMonsters([], online).map((m) => m.id), ['online-new']);
+  assert.deepEqual(withoutLegacyInitialMonsters(online).map((m) => m.id), ['online-new']);
 });
