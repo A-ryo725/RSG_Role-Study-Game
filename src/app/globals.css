@@ -96,6 +96,17 @@ body {
   color: #2f1a0a;
 }
 
+/* ログイン画面（AuthGate）だけ影をなくしてフラットにする */
+.auth-flat .rpg-wood-panel,
+.auth-flat button,
+.auth-flat button:hover,
+.auth-flat button:active {
+  box-shadow: none !important;
+}
+.auth-flat .rpg-parchment {
+  box-shadow: inset 0 0 0 2px #ddb970;
+}
+
 .rpg-ribbon-crimson {
   background: linear-gradient(180deg, #a62b2b 0%, #781a1a 100%);
   border: 2.5px solid #e7be62;
