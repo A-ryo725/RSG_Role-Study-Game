@@ -604,7 +604,8 @@ function HomePageContent() {
       {/* 中央エリア：ギルド学習作戦ボード（イラストUI素材統合） */}
       {/* ========================================= */}
       <div className="relative z-10 mx-auto my-auto flex w-full max-w-[1040px] flex-col items-center justify-center overflow-visible px-3 pb-1 pt-7">
-        <div className="relative w-full overflow-visible drop-shadow-[0_12px_20px_rgba(12,18,32,0.58)] md:aspect-[996/415]">
+        {/* PC（lg以上）は画面の高さに合わせてボードを縮め、下のボタンが見切れないようにする（上下HUD分の高さを差し引いた残りに収める） */}
+        <div className="relative w-full overflow-visible drop-shadow-[0_12px_20px_rgba(12,18,32,0.58)] md:aspect-[996/415] lg:w-[min(100%,calc((100dvh_-_290px)*996/415))]">
           {/* PC背景：木枠＋赤いリボン＋左右パネル一体イラスト */}
           <Image
             src="/images/ui/guild-board-bg-v2.webp"
@@ -800,7 +801,7 @@ function HomePageContent() {
                   return (
                     <div
                       key={day.key}
-                      className={`relative mx-auto flex aspect-[420/512] h-[78px] flex-col items-center justify-center text-center lg:h-[86px] ${
+                      className={`relative mx-auto flex aspect-[420/512] h-[78px] flex-col items-center justify-center text-center lg:h-[clamp(56px,calc((100dvh_-_290px)*0.292_-_30px),86px)] ${
                         day.isToday
                           ? 'scale-[1.06] drop-shadow-[0_0_10px_rgba(250,204,21,0.75)]'
                           : 'drop-shadow-[0_2px_2px_rgba(74,44,20,0.35)]'
