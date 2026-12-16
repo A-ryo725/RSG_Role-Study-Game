@@ -540,10 +540,6 @@ function RanchPageContent() {
     () => monsters.filter((m) => Boolean(m.favorite)).length,
     [monsters]
   );
-  const sidebarMonsters = useMemo(
-    () => (favoritesOnly ? monsters.filter((m) => Boolean(m.favorite)) : monsters),
-    [monsters, favoritesOnly]
-  );
   const pastureMonsters = useMemo(
     () =>
       selectPastureMonsters(monsters, {
@@ -556,6 +552,11 @@ function RanchPageContent() {
   const pastureIdSet = useMemo(
     () => new Set(pastureMonsters.map((m) => m.id)),
     [pastureMonsters]
+  );
+  // 左の一覧は島にいる（最大5体の）モンスターだけを出す。並びは元の一覧順のまま（選んでも順番が跳ねないように）
+  const sidebarMonsters = useMemo(
+    () => monsters.filter((m) => pastureIdSet.has(m.id)),
+    [monsters, pastureIdSet]
   );
   const modalFilteredMonsters = useMemo(
     () => filterRanchMonsters(monsters, { query: searchQuery, favoritesOnly }),
