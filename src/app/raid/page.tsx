@@ -33,7 +33,7 @@ import {
   QUIZ_BATCH_RETRY_DEFAULT_MS,
 } from '@/lib/quizValidation';
 
-import { getFirebaseClient } from '@/lib/firebase/client';
+import { getFirebaseClient, isFirebaseConfigured } from '@/lib/firebase/client';
 import { getSessionIdToken, resetDemoSession } from '@/lib/firebase/auth';
 import { createOnlineRoom, generateOnlineBatch, RoomRequestError } from '@/lib/firebase/rooms';
 import { ROOM_LIFETIME_MS } from '@/lib/roomContracts';
@@ -89,6 +89,17 @@ function buildSetupFingerprint(params: {
     params.materialText,
     filesKey,
   ]);
+}
+
+async function materialToken() {
+  if (!isFirebaseConfigured) {
+    throw new QuizGenerationError('資料の処理にはFirebaseの設定が必要です。');
+  }
+  try {
+    return await getSessionIdToken(getFirebaseClient().auth);
+  } catch {
+    throw new QuizGenerationError('資料の処理にはログインが必要です。ゲストでも利用できます。');
+  }
 }
 
 export default function RaidCreatePage() {
@@ -266,6 +277,7 @@ export default function RaidCreatePage() {
       }
 
       const res = await fetch('/api/extract-materials', {
+        headers: { Authorization: `Bearer ${await materialToken()}` },
         method: 'POST',
         body: formData,
       });
@@ -317,10 +329,10 @@ export default function RaidCreatePage() {
         );
         setSummarizedInfo(null);
       }
-    } catch {
+    } catch (err) {
       setGenerationNotice({
         source: 'error',
-        message: '資料のローカル抽出中に通信エラーが発生しました。',
+        message: err instanceof QuizGenerationError ? err.message : '資料のローカル抽出中に通信エラーが発生しました。',
       });
     } finally {
       setIsExtracting(false);
@@ -376,6 +388,7 @@ export default function RaidCreatePage() {
       }
 
       const res = await fetch('/api/summarize-materials', {
+        headers: { Authorization: `Bearer ${await materialToken()}` },
         method: 'POST',
         body: formData,
         signal: controller.signal,
@@ -411,6 +424,7 @@ export default function RaidCreatePage() {
       setGenerationNotice({
         source: 'error',
         message:
+          err instanceof QuizGenerationError ? err.message :
           err instanceof DOMException && err.name === 'AbortError'
             ? '要点まとめがタイムアウトしました。少し時間をおいて再度お試しください。'
             : '通信エラーにより要点まとめを実行できませんでした。',
@@ -579,6 +593,7 @@ export default function RaidCreatePage() {
 
     try {
       const result = await generateAllQuestions({
+        idToken: await materialToken(),
         batches: planGenerationBatches(BATTLE_PLANS[difficulty]),
         format,
         buildFormData,

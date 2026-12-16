@@ -12,6 +12,12 @@
 ### 変更内容
 - 内容は `README.md` に統合済みの古い下書きのため削除（他ブランチでの編集・他ファイルからの参照がないことを確認済み）
 
+## 資料APIの本人確認（担当③）
+- 資料抽出・要約・ソロ生成の3経路で、本文の読み込み前にFirebase IDトークンを検証する。匿名ゲストも利用可能。Firebase未設定のローカルデモではこの3機能を利用できない。サーバー側はルームと同じAdmin SDK設定が必要。
+- レイド準備とソロ生成の通信に認証ヘッダーを追加。3経路の例外ログには資料やSDKのエラー本文を出さない。問題生成の指示、出題数、バトル、オンラインのルーム作成・進行処理は変更なし。
+- 既存のルーム用Auth・Firestore Emulator（demo-slide-raid-room-test）で `node --conditions=react-server --import tsx --test tests/material-auth.test.ts` を実行。通常のテストでは生成を模擬する。
+- 合成PPTXの抽出、実Geminiでの初回生成、2人の参加・最初の回答集計まで別途APIで確認。実機での完走は未確認。
+
 ## 2026-12-16 動作手順.md をコードに合わせて更新、READMEに機能を追記（claude/charming-lovelace-hctmle ブランチ）
 ### 変更したファイル
 - `動作手順.md`

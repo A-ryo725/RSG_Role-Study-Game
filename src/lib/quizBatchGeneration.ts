@@ -48,12 +48,14 @@ type BatchAttempt =
 async function requestBatch(
   body: FormData,
   batch: GenerationBatch,
+  idToken: string,
   format?: AnswerFormat,
 ): Promise<BatchAttempt> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), FILL_REQUEST_TIMEOUT_MS);
   try {
     const res = await fetch('/api/generate-quiz', {
+      headers: { Authorization: `Bearer ${idToken}` },
       method: 'POST',
       body,
       signal: controller.signal,
@@ -123,6 +125,7 @@ export function assignBatchParts(batches: GenerationBatch[]): (BatchPart | null)
  * 1つでも失敗したら止める。完全に同じ問題文はまとめて1問にする。
  */
 export async function generateAllQuestions(params: {
+  idToken: string;
   batches: GenerationBatch[];
   format?: AnswerFormat;
   buildFormData: (
@@ -145,12 +148,13 @@ export async function generateAllQuestions(params: {
     const part = parts[index];
     const includeExtras = index === 0;
     const startedAt = Date.now();
-    let attempt = await requestBatch(buildFormData(batch, [], part, includeExtras), batch, format);
+    let attempt = await requestBatch(buildFormData(batch, [], part, includeExtras), batch, params.idToken, format);
     for (let retry = 0; attempt.kind === 'retry' && retry < FILL_MAX_RETRIES; retry++) {
       await wait(attempt.delayMs);
       attempt = await requestBatch(
         buildFormData(batch, receivedPrompts(), part, includeExtras),
         batch,
+        params.idToken,
         format,
       );
     }

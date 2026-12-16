@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { checkMaterialAuth } from '@/lib/server/materialAuth';
 import {
   checkRateLimit,
   verifySameOrigin,
@@ -19,6 +20,8 @@ export async function POST(request: Request) {
     windowMs: 60_000,
   });
   if (rateError) return rateError;
+  const authError = await checkMaterialAuth(request);
+  if (authError) return authError;
 
   try {
     // 1人用バトルは段階(stage)・問題数(count)・出題済み問題(excludePrompts)を指定して分割生成する
@@ -26,7 +29,7 @@ export async function POST(request: Request) {
     if (result instanceof Response) return result;
     return NextResponse.json(result);
   } catch (err) {
-    console.error('[generate-quiz error]', err);
+    console.error('[generate-quiz] 処理に失敗しました');
     const classified = classifyGeminiError(err);
     return NextResponse.json({ error: classified.message }, { status: classified.status });
   }
