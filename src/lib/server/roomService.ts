@@ -12,7 +12,7 @@ export async function consumeRoomQuota(uid: string, action: RoomAction | 'genera
   const { db } = getAdminServices();
   const ref = db.doc(`roomApiLimits/${hash(uid)}_${action}`);
   const windowMs = action === 'create' || action === 'rematch' || action === 'prepare-demo' ? 3_600_000 : 60_000;
-  const max = { create: 5, rematch: 10, join: 30, 'prepare-demo': 5, start: 10, answer: 30, advance: 60, ready: 30, generate: 12, purchase: 30, 'use-item': 30 }[action];
+  const max = { create: 5, rematch: 10, join: 30, 'prepare-demo': 5, start: 10, answer: 30, advance: 60, ready: 30, loaded: 30, generate: 12, purchase: 30, 'use-item': 30 }[action];
   await db.runTransaction(async (tx) => {
     const now = Date.now();
     const saved = (await tx.get(ref)).data();

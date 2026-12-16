@@ -409,7 +409,7 @@ export function OnlineRoomPanel({
             </>
           ) : (
             <p className="text-sm font-bold text-[#5c3a21]">
-              {departing ? '出撃します…' : 'ホストが準備・開始するのを待っています。'}
+              {departing ? '出撃します…' : 'ホストが準備・開始するのを待っています…'}
             </p>
           )}
         </div>

@@ -20,7 +20,9 @@ before(() => {
 });
 const room = (id: string) => getAdminServices().db.doc(`rooms/${id}`);
 const turn = (id: string, index = 0) => room(id).collection('turns').doc(String(index));
-const monster = (uid: string, roomId: string, lecture = 'データベース検証') => getAdminServices().db.doc(`onlineRanches/${uid}/monsters/${onlineMonsterId(lecture, roomId)}`);
+// 牧場の仲間のIDは「講義名＋ボスの種類」。ボスの種類はルームIDから決まるので、ルームIDも渡す
+const monster = (uid: string, roomId: string, lecture = 'データベース検証') =>
+  getAdminServices().db.doc(`onlineRanches/${uid}/monsters/${onlineMonsterId(lecture, roomId)}`);
 const questions: QuizQuestion[] = Array.from({ length: 6 }, (_, i) => ({ id: String(i), prompt: `問題${i}`, choices: ['正解', '誤答1', '誤答2', '誤答3'], correctIndex: 0,
   shortHint: `ヒント${i}`, evidence: `根拠${i}`, pageNumber: i + 1, stage: i < 4 ? 'mob' : 'boss' }));
 async function fixture(host: string = randomUUID(), lecture = 'データベース検証') {
@@ -58,19 +60,29 @@ test('勝利の再送・再接続相当の進行確認では討伐数を増や�
   assert.equal((await monster(f.host, f.roomId).get()).data()!.monster.defeatCount, 1);
   assert.equal((await monster(f.host, f.roomId).parent.get()).size, 1);
 });
-test('同じ講義の別ルームを同時クリアしても討伐数と報酬を失わない', async () => {
-  const host = randomUUID(); const [a, b] = await Promise.all([fixture(host), fixture(host)]);
+// 同じ講義で、ボスの種類が同じ（＝仲間のIDが同じ）か違うかの2つ目のルームを作る（ボスは4種類なので数回で見つかる）
+async function secondRoom(host: string, first: Awaited<ReturnType<typeof fixture>>, sameBoss: boolean) {
+  const firstId = onlineMonsterId(first.lecture, first.roomId);
+  for (let i = 0; i < 40; i++) {
+    const f = await fixture(host);
+    if ((onlineMonsterId(f.lecture, f.roomId) === firstId) === sameBoss) return f;
+  }
+  throw new Error('条件に合うルームを作れませんでした。');
+}
+test('同じ講義・同じボスの別ルームを同時クリアしても討伐数と報酬を失わない', async () => {
+  const host = randomUUID(); const a = await fixture(host); const b = await secondRoom(host, a, true);
   for (const f of [a, b]) await bossLastHit(f.roomId);
   await Promise.all([answerBoth(a), answerBoth(b)]);
-  // 同じ講義・同じ種類のボスは1体へ集約し、種類が違えば別の仲間として残す
-  if (onlineMonsterId(a.lecture, a.roomId) === onlineMonsterId(b.lecture, b.roomId)) {
-    assert.equal((await monster(host, a.roomId).get()).data()!.monster.defeatCount, 2);
-    assert.equal((await monster(host, a.roomId).parent.get()).size, 1);
-  } else {
-    for (const f of [a, b]) assert.equal((await monster(host, f.roomId).get()).data()!.monster.defeatCount, 1);
-    assert.equal((await monster(host, a.roomId).parent.get()).size, 2);
-  }
+  assert.equal((await monster(host, a.roomId).get()).data()!.monster.defeatCount, 2);
+  assert.equal((await monster(host, a.roomId).parent.get()).size, 1);
   assert.equal((await getAdminServices().db.doc(`onlineWallets/${host}`).get()).data()!.points, 390);
+});
+test('同じ講義でもボスの種類が違えば、別の仲間として保存する', async () => {
+  const host = randomUUID(); const a = await fixture(host); const b = await secondRoom(host, a, false);
+  for (const f of [a, b]) { await bossLastHit(f.roomId); await answerBoth(f); }
+  assert.equal((await monster(host, a.roomId).get()).data()!.monster.defeatCount, 1);
+  assert.equal((await monster(host, b.roomId).get()).data()!.monster.defeatCount, 1);
+  assert.equal((await monster(host, a.roomId).parent.get()).size, 2);
 });
 test('同じ講義でも別の利用者の牧場を更新しない', async () => {
   const a = await fixture(), b = await fixture();

@@ -1318,14 +1318,19 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
   const revealSpace = computeRevealSpace({ revealSlotHeight, answeringOnlyHeight });
   // 「次へ」ボタン（自分が押すか何かキーで次へ。時間では進まない）。最後の問題はリザルトへ
   const advanceControls = bossDefeatPending ? null : phase === 'finalReveal' ? (
-      <button
-        type="button"
-        onClick={handleFinishBattle}
-        title="何かキーを押してもリザルトへ進めます"
-        className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5 !shadow-none !transform-none"
-      >
-        次へ
-      </button>
+      <div className="flex items-center gap-2 sm:flex-col sm:gap-0.5">
+        <button
+          type="button"
+          onClick={handleFinishBattle}
+          title="何かキーを押してもリザルトへ進めます"
+          className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5 !shadow-none !transform-none"
+        >
+          次へ
+        </button>
+        <span className="whitespace-nowrap text-[10px] font-bold text-[#78350f]">
+          又はキーを押す
+        </span>
+      </div>
     ) : !readyIds.includes(selfId) ? (
       <div className="flex items-center gap-2 sm:flex-col sm:gap-0.5">
         <button

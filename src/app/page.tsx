@@ -476,7 +476,7 @@ function HomePageContent() {
           >
             {avatarImage ? (
               <div
-                className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#f0c96d] shadow-[0_2px_0_#1c0f05]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#f0c96d]"
                 aria-label="プレイヤーアイコン"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -603,7 +603,8 @@ function HomePageContent() {
       {/* 中央エリア：ギルド学習作戦ボード（イラストUI素材統合） */}
       {/* ========================================= */}
       <div className="relative z-10 mx-auto my-auto flex w-full max-w-[1040px] flex-col items-center justify-center overflow-visible px-3 pb-1 pt-7">
-        <div className="relative w-full overflow-visible drop-shadow-[0_12px_20px_rgba(12,18,32,0.58)] md:aspect-[996/415]">
+        {/* PC（lg以上）は画面の高さに合わせてボードを縮め、下のボタンが見切れないようにする（上下HUD分の高さを差し引いた残りに収める） */}
+        <div className="relative w-full overflow-visible drop-shadow-[0_12px_20px_rgba(12,18,32,0.58)] md:aspect-[996/415] lg:w-[min(100%,calc((100dvh_-_290px)*996/415))]">
           {/* PC背景：木枠＋赤いリボン＋左右パネル一体イラスト */}
           <Image
             src="/images/ui/guild-board-bg-v2.webp"
@@ -670,15 +671,16 @@ function HomePageContent() {
                   (() => {
                     const daysLeft = getDaysUntil(primaryExam.date, today);
                     return (
-                      <div className="-mt-3 flex items-center justify-center gap-3.5">
+                      // PCでは未登録時と同じく背景イラストの羊皮紙枠の真ん中に置く（カード全体の中央だと下の暗い部分へずれるため）
+                      <div className="-mt-3 flex items-center justify-center gap-3.5 md:absolute md:inset-x-0 md:top-[11.6%] md:mt-0 md:h-[42.7%]">
                         <Image
                           src="/images/ui/hourglass.png"
                           alt="砂時計"
                           width={96}
                           height={112}
-                          className="animate-float-slow -mt-2 h-24 w-20 shrink-0 object-contain drop-shadow-[0_3px_5px_rgba(74,44,20,0.45)] lg:h-28 lg:w-24"
+                          className="animate-float-slow -mt-2 h-24 w-20 shrink-0 object-contain drop-shadow-[0_3px_5px_rgba(74,44,20,0.45)] md:mt-0 md:h-20 md:w-auto lg:h-[clamp(5rem,calc((100dvh_-_290px)*0.2),6.5rem)]"
                         />
-                        <div className="min-w-0 text-center">
+                        <div className="min-w-0 text-center md:leading-tight">
                           <div className="truncate text-xs font-black text-[#3a200b] lg:text-[15px]">
                             {primaryExam.subject} まで
                           </div>
@@ -799,7 +801,7 @@ function HomePageContent() {
                   return (
                     <div
                       key={day.key}
-                      className={`relative mx-auto flex aspect-[420/512] h-[78px] flex-col items-center justify-center text-center lg:h-[86px] ${
+                      className={`relative mx-auto flex aspect-[420/512] h-[78px] flex-col items-center justify-center text-center lg:h-[clamp(56px,calc((100dvh_-_290px)*0.292_-_30px),86px)] ${
                         day.isToday
                           ? 'scale-[1.06] drop-shadow-[0_0_10px_rgba(250,204,21,0.75)]'
                           : 'drop-shadow-[0_2px_2px_rgba(74,44,20,0.35)]'
@@ -1347,11 +1349,6 @@ function HomePageContent() {
                     <span>{soundEnabled ? 'サウンド ON' : 'サウンド OFF'}</span>
                   </button>
                 </div>
-                {!soundEnabled && (
-                  <p className="text-[11px] font-bold text-[#694322]">
-                    いまは消音中です。上の「サウンド OFF」を押すと音が出ます。
-                  </p>
-                )}
                 {([
                   { kind: 'bgm', label: 'BGM' },
                   { kind: 'sfx', label: '効果音' },
@@ -1421,7 +1418,7 @@ function HomePageContent() {
                       playSfx('click', soundEnabled);
                       avatarFileInputRef.current?.click();
                     }}
-                    className="rpg-btn-gold inline-flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-xs font-black disabled:opacity-60"
+                    className="rpg-btn-flat rpg-btn-gold inline-flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-xs font-black disabled:opacity-60"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     {avatarBusy ? '読み込み中...' : '自分の画像を選ぶ'}
@@ -1468,7 +1465,7 @@ function HomePageContent() {
                   <button
                     type="submit"
                     disabled={authBusy || !settingsName.trim() || settingsName === profile.nickname}
-                    className="rpg-btn-gold shrink-0 px-3 py-1.5 text-xs font-black disabled:cursor-not-allowed disabled:opacity-60"
+                    className="rpg-btn-flat rpg-btn-gold shrink-0 px-3 py-1.5 text-xs font-black disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     変更
                   </button>
@@ -1498,7 +1495,7 @@ function HomePageContent() {
                         playSfx('click', soundEnabled);
                         setActiveModal('save');
                       }}
-                      className="rpg-btn-gold w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
+                      className="rpg-btn-flat rpg-btn-gold w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       ログイン
                     </button>
@@ -1523,7 +1520,7 @@ function HomePageContent() {
                       type="button"
                       disabled={authBusy}
                       onClick={() => void handleSettingsLogout()}
-                      className="rpg-btn-crimson w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
+                      className="rpg-btn-flat rpg-btn-crimson w-full py-2 text-sm font-black disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       ログアウト
                     </button>

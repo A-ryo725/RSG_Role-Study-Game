@@ -112,3 +112,33 @@ export function validateQuizBatch(
   }
   return { ok: true, questions: unique.slice(0, params.expectedCount) };
 }
+
+// 漢数字も数として扱う（四番目・三ページ など）
+const NUM = '(?:\\d+|[一二三四五六七八九十百]+)';
+// 資料の中の場所や図表を指す名詞
+const MATERIAL_PLACE = '(?:スライド|ページ|頁|資料|図|表|グラフ|式|コード|画像|例|項目|章|節)';
+
+// 資料を手元に見ないと解けない問題文（ページ・スライド・図表などへの参照）を見分けるパターン
+const MATERIAL_REFERENCE_PATTERNS: readonly RegExp[] = [
+  /(?:^|[^a-z])p{1,2}\s*\.?\s*\d+(?![a-z])/i, // p4 / p.4 / P.12 / pp.3-5
+  /(?<![a-z\d])\d+\s*p(?:\s*目|(?![a-z]))/i, // 4p / 4P目
+  /page\s*\d/i, // page 4
+  new RegExp(`スライド\\s*(?:番号|No\\.?)?\\s*${NUM}`, 'i'), // スライド4 / スライド番号4 / スライド四
+  new RegExp(`${NUM}\\s*(?:番目|つ目|個目|枚目)\\s*の?\\s*${MATERIAL_PLACE}`), // 4番目のスライド / 2つ目の図
+  /(?:最初|最後|冒頭|末尾|はじめ|終わり)の(?:スライド|ページ|資料|図|表|グラフ)/, // 最初のスライド / 最後のページ
+  /第\s*\d+\s*回\s*(?:の|で|目)?\s*(?:講義|授業|資料|スライド)/, // 第3回の講義
+  new RegExp(`${NUM}\\s*(?:ページ|頁|枚目)`), // 3ページ目 / 5枚目 / 四ページ
+  /(?:スライド|講義資料|配布資料|資料|プリント|レジュメ|教科書|テキスト)\s*(?:の|で|に|中|内|上|では|には)/,
+  /(?:上|下|次|左|右|前|先)の(?:図|表|グラフ|式|コード|例|画像|スライド)/,
+  /この(?:図|表|グラフ|式|コード|画像|スライド|資料|ページ)/,
+  /(?:図|表)\s*\d/, // 図3 / 表 2
+  /上記|下記|前述|後述/,
+  /本(?:講義|授業|資料|スライド)/,
+  /(?:講義|授業)(?:で|中に|内で)(?:扱|紹介|説明|示|登場)/,
+];
+
+/** 問題文が資料（ページ・スライド・図表など）を見ないと解けない書き方になっているかを判定する */
+export function referencesMaterial(prompt: string): boolean {
+  const text = prompt.normalize('NFKC');
+  return MATERIAL_REFERENCE_PATTERNS.some((pattern) => pattern.test(text));
+}
