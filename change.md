@@ -1,5 +1,12 @@
 # 変更履歴
 
+## 2026-12-16 README.draft.md を削除（claude/charming-lovelace-hctmle ブランチ）
+### 変更したファイル
+- `README.draft.md`（削除）
+- `change.md`
+### 変更内容
+- 内容は `README.md` に統合済みの古い下書きのため削除（他ブランチでの編集・他ファイルからの参照がないことを確認済み）
+
 ## 2026-12-16 動作手順.md をコードに合わせて更新、READMEに機能を追記（claude/charming-lovelace-hctmle ブランチ）
 ### 変更したファイル
 - `動作手順.md`
