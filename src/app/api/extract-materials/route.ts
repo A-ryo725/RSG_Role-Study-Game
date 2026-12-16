@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { checkMaterialAuth } from '@/lib/server/materialAuth';
 import { checkRateLimit, verifySameOrigin } from '@/lib/apiSecurity';
 import {
   combineExtractedTexts,
@@ -23,6 +24,8 @@ export async function POST(request: Request) {
     windowMs: 60_000,
   });
   if (rateError) return rateError;
+  const authError = await checkMaterialAuth(request);
+  if (authError) return authError;
 
   try {
     const formData = await request.formData();
@@ -113,7 +116,7 @@ export async function POST(request: Request) {
       visionFileNames,
     });
   } catch (err) {
-    console.error('[extract-materials error]', err);
+    console.error('[extract-materials] 処理に失敗しました');
     return NextResponse.json(
       {
         error:

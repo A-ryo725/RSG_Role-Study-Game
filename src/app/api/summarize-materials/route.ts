@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { checkMaterialAuth } from '@/lib/server/materialAuth';
 import {
   checkRateLimit,
   sanitizeLectureTitle,
@@ -32,6 +33,8 @@ export async function POST(request: Request) {
     windowMs: 60_000,
   });
   if (rateError) return rateError;
+  const authError = await checkMaterialAuth(request);
+  if (authError) return authError;
 
   try {
     const formData = await request.formData();
@@ -122,7 +125,7 @@ export async function POST(request: Request) {
       summaryBytes: Buffer.byteLength(result.summaryText, 'utf8'),
     });
   } catch (err) {
-    console.error('[summarize-materials error]', err);
+    console.error('[summarize-materials] 処理に失敗しました');
     const classified = classifyGeminiError(err);
     return NextResponse.json({ error: classified.message }, { status: classified.status });
   }

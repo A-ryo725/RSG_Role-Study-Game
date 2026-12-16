@@ -7,6 +7,8 @@ test('混雑・一時エラーのステータスだけやり直す', () => {
   assert.equal(isRetryableStatus(503), true);
   assert.equal(isRetryableStatus(504), true);
   assert.equal(isRetryableStatus(400), false);
+  assert.equal(isRetryableStatus(401), false);
+  assert.equal(isRetryableStatus(403), false);
   assert.equal(isRetryableStatus(500), false);
 });
 
@@ -31,7 +33,8 @@ function mockFetch(repliesByStage: Record<string, Reply[]>) {
   const sent: FormData[] = [];
   let inFlight = 0;
   let maxInFlight = 0;
-  globalThis.fetch = (async (_url: string, init: { body: FormData }) => {
+  globalThis.fetch = (async (_url: string, init: { body: FormData; headers: HeadersInit }) => {
+    assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer test-token');
     sent.push(init.body);
     const key = `${init.body.get('stage')}${init.body.get('partIndex') ?? ''}`;
     const r = repliesByStage[key]?.shift();
@@ -91,6 +94,7 @@ test('全バッチを同時に送り、届いた順ではなくバッチ順（�
   });
   const progress: string[] = [];
   const r = await generateAllQuestions({
+    idToken: 'test-token',
     batches: [{ stage: 'mob', count: 1 }, { stage: 'mob', count: 1 }, { stage: 'boss', count: 1 }],
     format: 'ox',
     buildFormData: build,
@@ -113,6 +117,7 @@ test('同じ問題文はまとめて1問にする', async () => {
     boss: [{ status: 200, body: { questions: [q(' A ', 'boss'), q('C', 'boss')] } }],
   });
   const r = await generateAllQuestions({
+    idToken: 'test-token',
     batches: [{ stage: 'mob', count: 2 }, { stage: 'boss', count: 2 }],
     buildFormData: build,
   });
@@ -128,6 +133,7 @@ test('やり直すときは、届いている問題文を除外リストとし�
     ],
   });
   const r = await generateAllQuestions({
+    idToken: 'test-token',
     batches: [{ stage: 'mob', count: 1 }, { stage: 'boss', count: 1 }],
     buildFormData: build,
   });
@@ -144,6 +150,7 @@ test('件数不足や回答形式不一致のバッチはやり直して復旧�
     boss: [{ status: 200, body: { questions: [q('C', 'boss', ['1', '2', '3', '4'])] } }],
   });
   const r = await generateAllQuestions({
+    idToken: 'test-token',
     batches: [{ stage: 'mob', count: 2 }, { stage: 'boss', count: 1 }],
     format: '4choice',
     buildFormData: build,
@@ -158,6 +165,7 @@ test('混雑以外の失敗はエラーで止める', async () => {
   });
   await assert.rejects(
     generateAllQuestions({
+      idToken: 'test-token',
       batches: [{ stage: 'mob', count: 1 }, { stage: 'boss', count: 1 }],
       buildFormData: build,
     }),
