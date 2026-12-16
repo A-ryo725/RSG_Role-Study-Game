@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useAppStore } from '@/lib/appStore';
 import { playSfx } from '@/lib/sound';
 import { getAuthErrorMessage } from '@/lib/firebase/auth';
@@ -36,7 +36,15 @@ export function AuthForm({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{
+    state: 'sending' | 'accepted' | 'error';
+    message: string;
+  } | null>(null);
+  const resetFeedback = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    // 小さい画面ではボタンの直下が表示範囲外になる場合がある。
+    if (notice) resetFeedback.current?.scrollIntoView({ block: 'nearest' });
+  }, [notice]);
   const inputClass =
     'w-full rounded-xl border-2 border-[#5c3a21] bg-[#fffaf0] px-3.5 py-2.5 text-sm font-bold text-[#2d1807] outline-none focus:border-[#b45309]';
 
@@ -78,14 +86,22 @@ export function AuthForm({
 
   const reset = async () => {
     setError(null);
-    setNotice(null);
-    const result = await resetPassword(email);
-    if (!result.ok)
-      setError(result.error || '再設定メールを送信できませんでした。');
-    else
-      setNotice(
-        '該当するアカウントがある場合、再設定メールが届きます。受信箱をご確認ください。'
-      );
+    setNotice({ state: 'sending', message: '再設定メールのリクエストを送信中です…' });
+    try {
+      const result = await resetPassword(email);
+      if (!result.ok) {
+        setNotice({ state: 'error', message: result.error || '再設定メールをリクエストできませんでした。' });
+        return;
+      }
+      setNotice({
+        state: 'accepted',
+        message: process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true'
+          ? 'ローカル確認用のため実際のメールは届きません。Auth Emulatorの出力をご確認ください。'
+          : 'リクエストを受け付けました。登録済みのアドレスに再設定メールが届きます。届かない場合は入力したアドレスと迷惑メールフォルダをご確認ください。',
+      });
+    } catch {
+      setNotice({ state: 'error', message: '通信を確認し、時間をおいて再度お試しください。' });
+    }
   };
 
   return (
@@ -184,7 +200,10 @@ export function AuthForm({
                 id={`${id}-email`}
                 type="email"
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  setNotice(null);
+                }}
                 required
                 autoComplete="email"
                 className={inputClass}
@@ -239,8 +258,20 @@ export function AuthForm({
           onClick={reset}
           className="text-xs font-bold underline disabled:opacity-50"
         >
-          パスワードを忘れた場合（上のメールアドレスへ送信）
+          {notice?.state === 'sending' ? '送信中…' : 'パスワードを忘れた場合（上のメールアドレスへ送信）'}
         </button>
+      )}
+      {notice && (
+        <p
+          ref={resetFeedback}
+          role={notice.state === 'error' ? 'alert' : 'status'}
+          className={`scroll-mb-4 rounded-lg p-2 text-xs font-bold ${
+            notice.state === 'error' ? 'border border-rose-700 bg-rose-100 text-rose-800'
+              : 'bg-emerald-100 text-emerald-900'
+          }`}
+        >
+          {notice.message}
+        </p>
       )}
       <button
         type="button"
@@ -254,20 +285,12 @@ export function AuthForm({
             ? 'Googleでログイン'
             : 'Googleでログイン / 新規登録'}
       </button>
-      {(error || authError) && (
+      {!notice && (error || authError) && (
         <p
           role="alert"
           className="rounded-lg border border-rose-700 bg-rose-100 p-2 text-xs font-bold text-rose-800"
         >
           {error || authError}
-        </p>
-      )}
-      {notice && (
-        <p
-          role="status"
-          className="rounded-lg bg-emerald-100 p-2 text-xs font-bold text-emerald-900"
-        >
-          {notice}
         </p>
       )}
       {firebaseEnabled && (
