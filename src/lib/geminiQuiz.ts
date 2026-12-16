@@ -4,7 +4,7 @@ import {
   MAX_EXTRACTED_TEXT_CHARS,
   SupportedMimeType,
 } from '@/lib/extractMaterials';
-import { normalizeQuizPrompt } from '@/lib/quizValidation';
+import { normalizeQuizPrompt, referencesMaterial } from '@/lib/quizValidation';
 import { AnswerFormat, Difficulty, QuizQuestion, RanchWordItem } from '@/types';
 
 export type { SupportedMimeType };
@@ -31,6 +31,8 @@ const MAX_EXCLUDE_PROMPTS = 60;
 const MAX_EXCLUDE_PROMPT_CHARS = 200;
 const MIN_QUESTION_COUNT = 1;
 const MAX_QUESTION_COUNT = 10;
+// 資料を参照する問題を除いても必要数が残るよう、多めに作らせる問題数
+const SPARE_QUESTION_COUNT = 2;
 
 export interface VisionFileInput {
   fileBase64: string;
@@ -402,6 +404,7 @@ async function generateQuizBatch(
     .filter(Boolean)
     .slice(0, MAX_EXCLUDE_PROMPTS);
   const isOx = safeFormat === 'ox';
+  const requestCount = count + SPARE_QUESTION_COUNT;
 
   const difficultyGuide =
     safeDifficulty === 'hard'
@@ -416,8 +419,8 @@ async function generateQuizBatch(
 
   const stageGuide =
     batchStage === 'boss'
-      ? `これはボス戦用の問題です。応用・理解・ひっかけを中心にした問題を、合計ちょうど ${count} 問、複数の資料・範囲から偏りなく作成してください。`
-      : `これは雑魚戦用の問題です。基礎・用語確認を中心にした問題を、合計ちょうど ${count} 問、複数の資料・範囲から偏りなく作成してください。`;
+      ? `これはボス戦用の問題です。応用・理解・ひっかけを中心にした問題を、合計ちょうど ${requestCount} 問、複数の資料・範囲から偏りなく作成してください。`
+      : `これは雑魚戦用の問題です。基礎・用語確認を中心にした問題を、合計ちょうど ${requestCount} 問、複数の資料・範囲から偏りなく作成してください。`;
 
   const excludeGuide =
     excludePrompts.length > 0
@@ -446,6 +449,15 @@ async function generateQuizBatch(
 
   const includeExtras = params.includeExtras !== false;
 
+  // 資料を手元に見ないと解けない問題（例:「スライドp4に書いてある式は何か」）を防ぐ
+  const selfContainedGuide = [
+    '【重要】問題は、資料を手元に持っていないプレイヤーが、内容を学習していれば問題文と選択肢だけで解ける形にしてください。',
+    '- 問題文・選択肢に「p.4」「3ページ目」「スライド」「資料で」「上の図」「この表」「図3」「上記」「本講義で」など、資料の場所・図表・講義そのものを指す表現を使わないでください。',
+    '- 式・図・表の内容を問うときは、「〇〇を求める式はどれか」「〇〇の特徴として正しいものはどれか」のように、何についての式・図なのかを問題文の中で言葉で説明してください。',
+    '- 資料の構成や順番・ページ位置そのもの（何ページに何があるか等）は出題しないでください。',
+    '- pageNumber は根拠ページを記録するためのデータです。問題文にページ番号を書かないでください。',
+  ].join('\n');
+
   // 資料を先頭に毎回同じ形で置き、回ごとに違う指示を後ろに置く（暗黙的キャッシュが効きやすくなる）
   const instructionText = [
     boundedText ? `<lecture_material>\n${boundedText}\n</lecture_material>\n` : '',
@@ -457,6 +469,7 @@ async function generateQuizBatch(
     excludeGuide,
     visionNote,
     '資料内に文字化けや意味不明な記号列が含まれる場合は、そのまま問題文・選択肢・ヒント・解説に出力せず、正確に読み取れる内容のみから出題してください。',
+    selfContainedGuide,
     '各問題には、根拠が書かれているスライド・資料のおおよそのページ番号(pageNumber: 1以上の整数、不明な場合は1)、回答前の短いヒント(shortHint: 1文)、回答後の根拠解説(evidence: 1〜2文)を付けてください。',
     includeExtras
       ? 'あわせて、この資料全体の試験対策3行まとめ(keyPoints: 3要素の文字列配列)を作成してください。'
@@ -475,8 +488,8 @@ async function generateQuizBatch(
 
   const questionsSchema = {
     type: 'array',
-    minItems: count,
-    maxItems: count,
+    minItems: requestCount,
+    maxItems: requestCount,
     items: {
       type: 'object',
       required: [
@@ -560,9 +573,15 @@ async function generateQuizBatch(
   const rawQuestions = Array.isArray(parsed.questions) ? parsed.questions : [];
   const questions: QuizQuestion[] = [];
 
-  for (const q of rawQuestions.slice(0, count)) {
+  for (const q of rawQuestions) {
+    if (questions.length >= count) break;
     const prompt = typeof q.prompt === 'string' ? q.prompt.trim() : '';
     if (!prompt) continue;
+    // 資料を見ないと解けない書き方の問題は使わない（予備の問題で補う）
+    if (referencesMaterial(prompt)) {
+      console.warn('[geminiQuiz] 資料を参照する問題を1問除外しました');
+      continue;
+    }
 
     const pageNumber = Math.max(1, Math.round(Number(q.pageNumber) || 1));
     const shortHint =

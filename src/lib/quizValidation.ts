@@ -112,3 +112,22 @@ export function validateQuizBatch(
   }
   return { ok: true, questions: unique.slice(0, params.expectedCount) };
 }
+
+// 資料を手元に見ないと解けない問題文（ページ・スライド・図表などへの参照）を見分けるパターン
+const MATERIAL_REFERENCE_PATTERNS: readonly RegExp[] = [
+  /(?:^|[^a-z])p\s*\.?\s*\d/i, // p4 / p.4 / P.12
+  /\d+\s*(?:ページ|頁|枚目)/, // 3ページ目 / 5枚目
+  /(?:スライド|講義資料|配布資料|資料|プリント|レジュメ|教科書|テキスト)\s*(?:の|で|に|中|内|上|では|には)/,
+  /(?:上|下|次|左|右|前|先)の(?:図|表|グラフ|式|コード|例|画像|スライド)/,
+  /この(?:図|表|グラフ|式|コード|画像|スライド|資料|ページ)/,
+  /(?:図|表)\s*\d/, // 図3 / 表 2
+  /上記|下記|前述|後述/,
+  /本(?:講義|授業|資料|スライド)/,
+  /(?:講義|授業)(?:で|中に|内で)(?:扱|紹介|説明|示|登場)/,
+];
+
+/** 問題文が資料（ページ・スライド・図表など）を見ないと解けない書き方になっているかを判定する */
+export function referencesMaterial(prompt: string): boolean {
+  const text = prompt.normalize('NFKC');
+  return MATERIAL_REFERENCE_PATTERNS.some((pattern) => pattern.test(text));
+}

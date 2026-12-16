@@ -9,6 +9,7 @@ import {
   isValidQuizQuestionShape,
   isValidTimeLimitSec,
   normalizeQuizPrompt,
+  referencesMaterial,
   validateQuizBatch,
 } from './quizValidation.ts';
 
@@ -100,5 +101,40 @@ test('validateQuizBatch は形式・重複・件数をまとめて検証する',
   if (!shortAfterDedupe.ok) {
     assert.equal(shortAfterDedupe.reason, 'count');
     assert.equal(shortAfterDedupe.questions.length, 1);
+  }
+});
+
+test('referencesMaterial: 資料を見ないと解けない問題文を検出する', () => {
+  const ng = [
+    'スライドp4に書いてある式は何か',
+    'スライド p.4 に示された式はどれか',
+    '資料の3ページ目で説明されているアルゴリズムはどれか',
+    '講義資料で紹介された例として正しいものはどれか',
+    'スライドに書かれている定義はどれか',
+    '上の図が表しているデータ構造はどれか',
+    'この表から読み取れることとして正しいものはどれか',
+    '図3に示された回路の出力はどれか',
+    '上記のコードの実行結果はどれか',
+    '本講義で扱った例はどれか',
+    'P.12 の式の意味として正しいものはどれか',
+    '【〇×】資料では、TCPは信頼性のある通信であると説明されている。',
+  ];
+  for (const prompt of ng) {
+    assert.equal(referencesMaterial(prompt), true, prompt);
+  }
+});
+
+test('referencesMaterial: 内容だけで解ける問題文は除外しない', () => {
+  const ok = [
+    '二分探索の平均計算量はどれか',
+    'ER図で「実体」を表すものはどれか',
+    'フローチャートで判断を表す記号の形はどれか',
+    '【〇×】TCPはコネクション型のプロトコルである。',
+    '相関係数 r の値の範囲として正しいものはどれか',
+    '表計算ソフトで行と列が交わる1マスを何と呼ぶか',
+    'ページング方式の説明として正しいものはどれか',
+  ];
+  for (const prompt of ok) {
+    assert.equal(referencesMaterial(prompt), false, prompt);
   }
 });
