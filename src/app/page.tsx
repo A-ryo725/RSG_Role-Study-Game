@@ -477,7 +477,7 @@ function HomePageContent() {
           >
             {avatarImage ? (
               <div
-                className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#f0c96d] shadow-[0_2px_0_#1c0f05]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#f0c96d]"
                 aria-label="プレイヤーアイコン"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
