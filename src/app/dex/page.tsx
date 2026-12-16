@@ -6,8 +6,6 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
   BookOpen,
-  Eye,
-  EyeOff,
   Lock,
   ScrollText,
   Sparkles,
@@ -52,18 +50,14 @@ export default function BossDexPage() {
     [localMonsters, onlineMonsters]
   );
 
-  // デモ発表用：ONにすると後ろ2体（ghost, slime）を未討伐シルエット表示にする
-  const [demoHideLastTwo, setDemoHideLastTwo] = useState(false);
-
   // 詳細モーダル用ステート
   const [selectedStyle, setSelectedStyle] = useState<BossStyle | null>(null);
   const [viewForm, setViewForm] = useState<'boss' | 'chibi'>('boss');
 
   const dexEntries: DexEntry[] = useMemo(() => {
-    return BOSS_ORDER.map((style, idx) => {
+    return BOSS_ORDER.map((style) => {
       const matched = monsters.filter((m) => m.style === style);
-      const isForceLocked = demoHideLastTwo && idx >= 2;
-      const unlocked = matched.length > 0 && !isForceLocked;
+      const unlocked = matched.length > 0;
 
       const totalDefeatCount = matched.reduce((sum, m) => sum + m.defeatCount, 0);
       const maxLeitnerBox = matched.reduce(
@@ -87,7 +81,7 @@ export default function BossDexPage() {
         primaryMonster: matched[0] ?? null,
       };
     });
-  }, [monsters, demoHideLastTwo]);
+  }, [monsters]);
 
   const unlockedCount = dexEntries.filter((e) => e.unlocked).length;
 
@@ -122,17 +116,6 @@ export default function BossDexPage() {
     setShowCrownInDex(true);
   };
 
-  const handleToggleDemoLock = () => {
-    playSfx('click', soundEnabled);
-    setDemoHideLastTwo((prev) => {
-      const next = !prev;
-      if (next && (selectedStyle === 'ghost' || selectedStyle === 'slime')) {
-        setSelectedStyle(null);
-      }
-      return next;
-    });
-  };
-
   const handleToggleForm = (nextForm?: 'boss' | 'chibi') => {
     playSfx('stamp', soundEnabled);
     setViewForm((prev) => nextForm ?? (prev === 'boss' ? 'chibi' : 'boss'));
@@ -152,7 +135,7 @@ export default function BossDexPage() {
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/55 via-slate-950/30 to-slate-950/70" />
 
       <div className="relative z-10 mx-auto max-w-7xl space-y-3">
-        {/* 上部ウッドヘッダー ＋ 図鑑進捗 ＋ デモ切替スイッチ */}
+        {/* 上部ウッドヘッダー ＋ 図鑑進捗 */}
         <div className="rpg-wood-panel flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-amber-50">
           <div className="flex items-start gap-3">
             <div className="rpg-medallion flex h-12 w-12 shrink-0 items-center justify-center text-amber-300">
@@ -171,39 +154,6 @@ export default function BossDexPage() {
                 討伐した講義ボスの記録と重要キーワードを閲覧できます。
               </p>
             </div>
-          </div>
-
-          {/* デモ発表用：未討伐枠デモ表示スイッチ */}
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={demoHideLastTwo}
-              onClick={handleToggleDemoLock}
-              className={`flex items-center gap-2.5 rounded-xl border-2 px-3.5 py-2 text-xs font-black transition-all ${
-                demoHideLastTwo
-                  ? 'border-amber-200 bg-rose-700 text-amber-50 shadow-[0_3px_0_#2b0b0b]'
-                  : 'border-[#a88240] bg-[#3a2211] text-amber-100 hover:bg-[#4e2f18]'
-              }`}
-            >
-              {demoHideLastTwo ? (
-                <EyeOff className="h-4 w-4 text-amber-200" />
-              ) : (
-                <Eye className="h-4 w-4 text-amber-300" />
-              )}
-              <span>未討伐枠デモ表示</span>
-              <span
-                className={`relative inline-flex h-5 w-9 items-center rounded-full border border-[#2d1807] transition-colors ${
-                  demoHideLastTwo ? 'bg-amber-400' : 'bg-[#1e1209]'
-                }`}
-              >
-                <span
-                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                    demoHideLastTwo ? 'translate-x-4' : 'translate-x-0.5'
-                  }`}
-                />
-              </span>
-            </button>
           </div>
         </div>
 
