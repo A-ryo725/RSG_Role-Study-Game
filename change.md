@@ -1,5 +1,10 @@
 # 変更履歴
 
+## 2026-12-16 システム構成図を追加（claude/quirky-shannon-hwkvk8）
+- `docs/diagrams/system-architecture.drawio` を新規作成（draw.io で開いて編集可）
+- 内容：利用者（ホスト／参加者）→ Vercel（Next.js画面・API Route Handlers・サーバー処理）→ Firebase（Auth・Firestore・ルール）／Gemini API の関係とデータの流れ
+- コードの変更なし
+
 ## 2026-12-16 アカウント登録・ログインモーダルの影を削除（claude/gifted-ritchie-fllroy）
 - `src/app/page.tsx`：ゲスト→アカウント保存モーダルに `auth-flat` を付与。外枠・羊皮紙・ボタンの影（下側の濃い帯）を消してフラットに
 - `src/app/globals.css`：`auth-flat` のコメントを更新（CSS本体は変更なし）
