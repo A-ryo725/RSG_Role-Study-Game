@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-reducer-types';
 import {
   AlertTriangle,
   CalendarDays,
@@ -67,6 +68,8 @@ interface ExamSchedule {
 
 // ホーム → レイド準備画面のフェードアウト時間（ミリ秒）。duration-300 と合わせる
 const RAID_FADE_MS = 300;
+// 牧場ボタンに触れたとき、ページデータの通信を先に出すため .glb の先読みを少しだけ後ろにずらす（ミリ秒）
+const RANCH_GLB_PRELOAD_DELAY_MS = 50;
 const EXAM_STORAGE_PREFIX = 'slide_raid_exams_v1_';
 const WEEKDAY_JA = ['日', '月', '火', '水', '木', '金', '土'] as const;
 
@@ -312,6 +315,10 @@ function HomePageContent() {
   const rampageMonsters = monsters.filter((m) => m.state === 'rampage');
   const goneMonsters = monsters.filter((m) => m.state === 'gone');
   const hasAlert = rampageMonsters.length > 0 || goneMonsters.length > 0;
+  // 暴走・脱走バナーから開く牧場のURL（そのモンスターを選んだ状態で開く）
+  const alertRanchHref = hasAlert
+    ? `/ranch?monster=${(goneMonsters[0] || rampageMonsters[0]).id}`
+    : '/ranch';
 
   // 設定画面：アイコン、名前変更（入力中の値）とログアウト
   const audioVolumes = useAudioVolumes();
@@ -428,26 +435,33 @@ function HomePageContent() {
     window.setTimeout(() => router.push('/raid'), RAID_FADE_MS);
   };
 
-  // ホーム描画後のアイドル時間に牧場3DシーンのJSチャンクだけ先読みしておく（UI・通信負荷を抑えつつ起動を高速化）
+  // ホーム描画後のアイドル時間に、牧場ページ（/ranch）のデータと3DシーンのJSチャンクを先読みしておく
+  // /ranch を先に取っておくと、ボタンを押した直後に始まる .glb の大量ダウンロードに
+  // 画面遷移の通信が待たされず、すぐ牧場が開く（.glb 自体はここでは読まず通信負荷を抑える）
   useEffect(() => {
+    const preload = () => {
+      router.prefetch('/ranch', { kind: PrefetchKind.FULL });
+      preloadRanchSceneModule()?.catch(() => {});
+    };
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     if (typeof win.requestIdleCallback === 'function') {
-      const id = win.requestIdleCallback(() => {
-        preloadRanchSceneModule()?.catch(() => {});
-      }, { timeout: 2000 });
+      const id = win.requestIdleCallback(preload, { timeout: 2000 });
       return () => win.cancelIdleCallback?.(id);
     }
-    const timer = window.setTimeout(() => {
-      preloadRanchSceneModule()?.catch(() => {});
-    }, 800);
+    const timer = window.setTimeout(preload, 800);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [router]);
 
-  const handlePreloadRanch = () => {
-    preloadRanchAssets(monsters.map((m) => m.style));
+  // 牧場ボタンに触れた時点で、先にページのデータを取りに行ってから .glb を先読みする
+  // （.glb を先に投げると、画面遷移の通信がその後ろに並んで開くのが遅くなるため）
+  // ?monster= 付きのリンクは full 指定で URL ごとに先読みする（auto だと /ranch と取り違えて使われない）
+  const handlePreloadRanch = (href: string) => {
+    router.prefetch(href, { kind: PrefetchKind.FULL });
+    const styles = monsters.map((m) => m.style);
+    window.setTimeout(() => preloadRanchAssets(styles), RANCH_GLB_PRELOAD_DELAY_MS);
   };
 
   const handleDeleteExam = (examId: string) => {
@@ -564,10 +578,11 @@ function HomePageContent() {
         <div className="flex flex-col items-end gap-2">
           {hasAlert ? (
             <Link
-              href={`/ranch?monster=${(goneMonsters[0] || rampageMonsters[0]).id}`}
-              onPointerEnter={handlePreloadRanch}
-              onFocus={handlePreloadRanch}
-              onTouchStart={handlePreloadRanch}
+              href={alertRanchHref}
+              prefetch={false}
+              onPointerEnter={() => handlePreloadRanch(alertRanchHref)}
+              onFocus={() => handlePreloadRanch(alertRanchHref)}
+              onTouchStart={() => handlePreloadRanch(alertRanchHref)}
               onClick={() => playSfx('click', soundEnabled)}
               className="rpg-emergency-bar flex max-w-md items-center gap-3 px-4 py-2 text-white"
             >
@@ -921,9 +936,10 @@ function HomePageContent() {
                       <Link
                         key={m.id}
                         href={`/ranch?monster=${m.id}`}
-                        onPointerEnter={handlePreloadRanch}
-                        onFocus={handlePreloadRanch}
-                        onTouchStart={handlePreloadRanch}
+                        prefetch={false}
+                        onPointerEnter={() => handlePreloadRanch(`/ranch?monster=${m.id}`)}
+                        onFocus={() => handlePreloadRanch(`/ranch?monster=${m.id}`)}
+                        onTouchStart={() => handlePreloadRanch(`/ranch?monster=${m.id}`)}
                         onClick={() => playSfx('click', soundEnabled)}
                         className={`group flex items-center gap-2 rounded-xl border-2 px-2.5 py-1 shadow-[0_2px_0_rgba(74,44,20,0.2)] transition-all hover:-translate-y-0.5 ${
                           isRampage
@@ -1100,9 +1116,9 @@ function HomePageContent() {
         {/* 木の看板（public/images/ranch-signboard.webp）。看板の板の部分にアイコンと文字をのせる */}
         <Link
           href="/ranch"
-          onPointerEnter={handlePreloadRanch}
-          onFocus={handlePreloadRanch}
-          onTouchStart={handlePreloadRanch}
+          onPointerEnter={() => handlePreloadRanch('/ranch')}
+          onFocus={() => handlePreloadRanch('/ranch')}
+          onTouchStart={() => handlePreloadRanch('/ranch')}
           onClick={() => playSfx('click', soundEnabled)}
           aria-label="ボス牧場"
           className="group relative block w-48 justify-self-end drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)] transition-transform hover:-translate-y-0.5 sm:w-60"
