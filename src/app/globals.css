@@ -96,7 +96,7 @@ body {
   color: #2f1a0a;
 }
 
-/* ログイン画面（AuthGate）だけ影をなくしてフラットにする */
+/* ログイン画面（AuthGate）とアカウント登録・ログインモーダルは影をなくしてフラットにする */
 .auth-flat .rpg-wood-panel,
 .auth-flat button,
 .auth-flat button:hover,

@@ -1289,7 +1289,7 @@ function HomePageContent() {
       {/* モーダル2：ゲスト→アカウント保存昇格 */}
       {/* ========================================= */}
       {activeModal === 'save' && (
-        <div role="dialog" aria-modal="true" aria-label="アカウント登録・ログイン" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+        <div role="dialog" aria-modal="true" aria-label="アカウント登録・ログイン" className="auth-flat fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
           <div className="rpg-wood-panel w-full max-w-md p-3">
             <div className="rpg-parchment max-h-[85dvh] space-y-4 overflow-y-auto p-5">
               <div className="flex items-center justify-between border-b-2 border-[#c5a467] pb-2">

@@ -1,5 +1,9 @@
 # 変更履歴
 
+## 2026-12-16 アカウント登録・ログインモーダルの影を削除（claude/gifted-ritchie-fllroy）
+- `src/app/page.tsx`：ゲスト→アカウント保存モーダルに `auth-flat` を付与。外枠・羊皮紙・ボタンの影（下側の濃い帯）を消してフラットに
+- `src/app/globals.css`：`auth-flat` のコメントを更新（CSS本体は変更なし）
+
 ## 2026-12-16 牧場の初期ボス2体を削除（newbattle）
 - `src/data/mockData.ts`：`INITIAL_RANCH_MONSTERS`（せいきたん・わりこみん）を空配列に。新規アカウントは牧場が空の状態から始まる
 - `src/lib/appStore.tsx`：保存済みデータ読み込み時に旧初期ボスのID（`mon-dragon-1` / `mon-ghost-1`）を除外
