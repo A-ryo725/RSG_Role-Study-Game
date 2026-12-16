@@ -1350,11 +1350,6 @@ function HomePageContent() {
                     <span>{soundEnabled ? 'サウンド ON' : 'サウンド OFF'}</span>
                   </button>
                 </div>
-                {!soundEnabled && (
-                  <p className="text-[11px] font-bold text-[#694322]">
-                    いまは消音中です。上の「サウンド OFF」を押すと音が出ます。
-                  </p>
-                )}
                 {([
                   { kind: 'bgm', label: 'BGM' },
                   { kind: 'sfx', label: '効果音' },
