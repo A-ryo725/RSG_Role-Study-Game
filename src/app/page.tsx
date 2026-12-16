@@ -672,15 +672,16 @@ function HomePageContent() {
                   (() => {
                     const daysLeft = getDaysUntil(primaryExam.date, today);
                     return (
-                      <div className="-mt-3 flex items-center justify-center gap-3.5">
+                      // PCでは未登録時と同じく背景イラストの羊皮紙枠の真ん中に置く（カード全体の中央だと下の暗い部分へずれるため）
+                      <div className="-mt-3 flex items-center justify-center gap-3.5 md:absolute md:inset-x-0 md:top-[11.6%] md:mt-0 md:h-[42.7%]">
                         <Image
                           src="/images/ui/hourglass.png"
                           alt="砂時計"
                           width={96}
                           height={112}
-                          className="animate-float-slow -mt-2 h-24 w-20 shrink-0 object-contain drop-shadow-[0_3px_5px_rgba(74,44,20,0.45)] lg:h-28 lg:w-24"
+                          className="animate-float-slow -mt-2 h-24 w-20 shrink-0 object-contain drop-shadow-[0_3px_5px_rgba(74,44,20,0.45)] md:mt-0 md:h-20 md:w-auto lg:h-[clamp(5rem,calc((100dvh_-_290px)*0.2),6.5rem)]"
                         />
-                        <div className="min-w-0 text-center">
+                        <div className="min-w-0 text-center md:leading-tight">
                           <div className="truncate text-xs font-black text-[#3a200b] lg:text-[15px]">
                             {primaryExam.subject} まで
                           </div>
