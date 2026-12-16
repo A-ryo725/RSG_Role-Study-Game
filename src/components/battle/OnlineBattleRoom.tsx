@@ -11,9 +11,9 @@ import { Box, CheckCircle2, Flame, Lightbulb, RotateCw, Scissors, Shield, Smartp
 import { useAppStore } from '@/lib/appStore';
 import { useOnlineRoom } from '@/lib/firebase/useOnlineRoom';
 import { useOnlineTurn } from '@/lib/firebase/useOnlineTurn';
-import { rematchOnlineRoom } from '@/lib/firebase/rooms';
+import { gameRequest, rematchOnlineRoom } from '@/lib/firebase/rooms';
 import { useOnlineWallet } from '@/lib/firebase/useOnlineWallet';
-import type { LobbyMember, LobbyRoom, OnlineBattle } from '@/lib/roomContracts';
+import { BATTLE_INTRO_MS, type LobbyMember, type LobbyRoom, type OnlineBattle } from '@/lib/roomContracts';
 import type { BattleMotion, PlayerState } from '@/types';
 import { buildRaidRosterFromSeed } from '@/data/mockData';
 import { resolveMobForFloor } from '@/lib/battle/enemyRoster';
@@ -110,8 +110,7 @@ const OnlineTimerBar = React.memo(function OnlineTimerBar({ startedAtMs, deadlin
   startedAtMs: number; deadlineAtMs: number; active: boolean; tickSound: boolean; hideRowOnMobile: boolean; children?: React.ReactNode;
 }) {
   const totalSec = Math.max(1, (deadlineAtMs - startedAtMs) / 1000);
-  const remainingSec = () => Math.min(totalSec, Math.max(0, (deadlineAtMs - Date.now()) / 1000));
-  const [timeLeft, setTimeLeft] = useState(totalSec);
+  const [timeLeft, setTimeLeft] = useState(() => Math.min(totalSec, Math.max(0, (deadlineAtMs - Date.now()) / 1000)));
   useEffect(() => {
     if (!active) return;
     const update = () => setTimeLeft(Math.min(totalSec, Math.max(0, (deadlineAtMs - Date.now()) / 1000)));
@@ -119,7 +118,9 @@ const OnlineTimerBar = React.memo(function OnlineTimerBar({ startedAtMs, deadlin
     const timer = setInterval(update, TIMER_REFRESH_MS);
     return () => clearInterval(timer);
   }, [active, deadlineAtMs, totalSec]);
-  const shown = active ? timeLeft : remainingSec();
+  // 止まっている間（開始前・結果表示中・終了後）は最後の残り時間のまま止める。
+  // 親の再描画で計算し直すと、ボス撃破後などにも残り時間が減り続けて見えるため
+  const shown = timeLeft;
   useTimerTick(tickSound && active && shown > 0 && shown < TIMER_TICK_FROM_SEC);
   const ratio = Math.max(0, Math.min(1, shown / totalSec));
   const barColor = ratio > 0.5 ? 'bg-emerald-400' : ratio > 0.25 ? 'bg-amber-400' : 'bg-rose-500';
@@ -224,19 +225,34 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
       .then(() => { if (alive) setSceneLoaded(true); });
     return () => { alive = false; };
   }, []);
-  // レイド開始演出：敵・問題が表示されてから、1問目の回答開始（サーバーが演出の分だけ遅らせた startedAt）より前なら1回出す
+  // レイド開始演出：1問目は全員のバトル画面の読み込みが終わるのを待ち（サーバーが回答開始を遅らせている）、
+  // そろったら全員同時に1回出す
   const [raidIntroKey, setRaidIntroKey] = useState<number | null>(null);
   const raidIntroPlayedRef = useRef(false);
+  const loadedSentRef = useRef(false);
+  const sawLoadWaitRef = useRef(false);
   const stageReady = sceneLoaded || mode === 'ui';
+  // 全員の読み込み待ち（最大の待ち時間を過ぎたら、そろっていなくても待ちを終える）
+  const waitingForLoad = !!turn && turn.index === 0 && turn.status === 'answering' && turn.waitingForLoad === true
+    && now < turn.startedAtMs - BATTLE_INTRO_MS;
+  // 敵・問題を描けたら、読み込み完了をサーバーへ知らせる（1回だけ。失敗しても最大の待ち時間で始まる）
+  useEffect(() => {
+    if (loadedSentRef.current || !turn || turn.index !== 0 || turn.status !== 'answering' || !turn.waitingForLoad) return;
+    if (!turn.question || !stageReady) return;
+    loadedSentRef.current = true;
+    void gameRequest(room.roomId, 'loaded', { turnIndex: 0 }).catch(() => {});
+  }, [turn, stageReady, room.roomId]);
   useEffect(() => {
     if (raidIntroPlayedRef.current || !turn || turn.index !== 0 || turn.status !== 'answering') return;
     if (!turn.question || !stageReady) return;
+    if (waitingForLoad) { sawLoadWaitRef.current = true; return; }
     raidIntroPlayedRef.current = true;
-    if (Date.now() >= turn.startedAtMs) return;
+    // 待ちが終わるのを見届けたときは、端末の時計が多少ずれていても演出を流す
+    if (!sawLoadWaitRef.current && Date.now() >= turn.startedAtMs) return;
     // 敵・問題を描いた次のコマで演出を始める（turn の更新で取り消さないよう後片付けはしない）
     const startedAtMs = turn.startedAtMs;
     requestAnimationFrame(() => requestAnimationFrame(() => setRaidIntroKey(startedAtMs)));
-  }, [turn, stageReady]);
+  }, [turn, stageReady, waitingForLoad]);
   const revealed = turn?.status === 'result';
   const settling = revealed || room.status === 'result' || room.status === 'finished';
   // 結果表示中は、その問で戦った敵を残す。次の敵はサーバーの次問開始で表示する。
@@ -849,7 +865,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
           {!turn || !question ? (
             <p role="status" className="p-6 text-center text-sm font-black text-amber-50">現在の問題を読み込んでいます…</p>
           ) : <>
-            <OnlineTimerBar startedAtMs={turn.startedAtMs} deadlineAtMs={turn.deadlineAtMs} active={answering && !inputLocked}
+            <OnlineTimerBar key={turn.index} startedAtMs={turn.startedAtMs} deadlineAtMs={turn.deadlineAtMs} active={answering && !inputLocked}
               tickSound={soundEnabled && ownChoice === null} hideRowOnMobile={revealed}>
               {/* アイテム（PC・スマホ横画面は選択肢の下に3列で出すので、この行では隠す） */}
               <div className="flex items-center gap-1 sm:gap-2 two:hidden">{itemIds.map((id) => renderItem(id, 'compact'))}</div>
@@ -902,6 +918,11 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
                       <div className="hidden w-[7.75rem] shrink-0 self-center text-center sm:flex sm:justify-center pl:w-[6.5rem]">{advanceControls}</div>
                     </div>
                   </div>
+                )}
+                {waitingForLoad && (
+                  <p role="status" className="pt-1.5 text-[11px] font-black text-[#78350f]">
+                    仲間の準備を待っています…（{turn.loadedUids?.length ?? 0}/{members.length}人）
+                  </p>
                 )}
                 {!revealed && ownChoice !== null && (
                   <p className="pt-1.5 text-[11px] font-black text-[#78350f]">回答を受け付けました。ほかの参加者を待っています。</p>

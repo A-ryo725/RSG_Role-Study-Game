@@ -16,6 +16,27 @@
 - `npm run build` 成功
 - 実際のGemini生成での確認は未実施（APIキーなし）
 
+## 2026-12-16 オンラインの1問目の開始演出・回答時間と、ボス撃破後のタイマーを修正（newbattle ブランチ）
+### 変更したファイル
+- `src/lib/server/turnService.ts`（1問目の開始時刻を全員の読み込み完了で決める `markBattleLoaded` を追加）
+- `src/lib/roomContracts.ts`（`BATTLE_INTRO_MS` を 3000→2000、`BATTLE_LOAD_WAIT_MS`＝10000 を追加、`GameAction` に `'loaded'`、`PublicTurn` に `waitingForLoad`・`loadedUids` を追加）
+- `src/lib/server/roomApi.ts`・`src/lib/server/roomService.ts`・`src/app/api/rooms/[roomId]/game/[action]/route.ts`（`loaded` 操作の受付・回数制限）
+- `src/lib/firebase/rooms.ts`（ターンの新しい項目を読む）
+- `src/components/battle/OnlineBattleRoom.tsx`
+- `src/components/battle/RaidStartOverlay.tsx`（コメントのみ）
+- `src/components/OnlineRoomPanel.tsx`・`src/components/RoomTurnPanel.tsx`（文言）
+- `tests/battle-load-wait.test.ts`（新規）・`package.json`（`test:rooms` に追加）
+### 変更内容
+- 原因：1問目の回答開始を「開始ボタン＋3秒」に決めていたため、バトル画面の読み込みが遅い人は演出が飛ばされ、回答時間も読み込みの分だけ減っていた
+- 1問目は全員のバトル画面（敵・問題）の読み込み完了をサーバーが待ち、そろったら2秒後（開始演出1.5秒＋余裕）を回答開始にする。制限時間はそこから丸ごと使える
+- 待つ間は「仲間の準備を待っています…（n/m人）」を表示。読み込めない人がいても最大10秒で始める
+- ボス撃破後（結果表示中）もタイマーの残り時間が減って見えていたのを、止まった時点の値で止めるようにした
+- 集合画面の「ホストが準備・開始するのを待っています。」を「…」に変更
+### 確認したこと
+- Firebase Emulator＋開発サーバー＋ブラウザ2つで確認：全員そろうと2人同時に開始演出が流れ、演出後の残り時間は約15秒（制限15秒）。片方を遅くしても演出が出て、回答時間は減らない
+- ボス撃破後、3秒待ってもタイマーが止まったまま（5.4秒→5.4秒）
+- `npm test` 137件成功、`npm run build` 成功、Emulatorテストの新規2件成功
+- `tests/online-ranch.test.ts` の6〜7件の失敗は変更前から（牧場モンスターIDの引数が古い）。今回の変更とは関係なし
 ## 2026-12-16 牧場の左の一覧を島にいる5体だけにした（newbattle ブランチ）
 ### 変更したファイル
 - `src/app/ranch/page.tsx`
@@ -26,6 +47,7 @@
 ### 確認したこと
 - ゲスト（2体）で一覧と島の表示が一致する
 - `npm run build` 成功
+
 
 ## 2026-12-16 ホーム画面の下のボタンが見切れるのを修正（newbattle ブランチ）
 ### 変更したファイル
