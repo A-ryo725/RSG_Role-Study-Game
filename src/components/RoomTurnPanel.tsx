@@ -45,7 +45,7 @@ export function RoomTurnPanel({ room, members, uid, onTurnUpdate }: {
         </>}
         <button className={button} disabled={busy || !room.quizReady} onClick={() => void act('start', {})}>全員で開始</button>
         <p className="w-full text-sm">{room.quizReady ? `${room.questionCount}問を準備済みです。開始後は途中参加できません。` : emulator ? 'ホストがサンプル問題を準備してください。' : 'オンライン問題生成との接続待ちです。サンプル問題はEmulatorでのみ使えます。'}</p>
-      </div> : <p>ホストが準備・開始するのを待っています。</p>}
+      </div> : <p>ホストが準備・開始するのを待っています…</p>}
     </> : !turn || turn.index !== room.currentTurn ? <p role="status">現在の問題を読み込んでいます…</p> : <>
       <p className="font-bold">第{turn.index + 1}問 · {room.questionCount}問を準備済み · {turn.question.stage === 'mob' ? '雑魚戦' : 'ボス戦'}</p>
       <h3 className="text-xl font-bold">{turn.question.prompt}</h3>

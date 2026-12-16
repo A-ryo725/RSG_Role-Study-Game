@@ -1,7 +1,7 @@
 import 'server-only';
 import { Timestamp, type DocumentData, type Transaction } from 'firebase-admin/firestore';
 import { getAdminServices } from './firebaseAdmin';
-import { BATTLE_INTRO_MS, BOSS_INTRO_MS, ROOM_CAPACITY, RoomError, type TurnResult, validateFields, validateRoomId } from '../roomContracts';
+import { BATTLE_INTRO_MS, BATTLE_LOAD_WAIT_MS, BOSS_INTRO_MS, ROOM_CAPACITY, RoomError, type TurnResult, validateFields, validateRoomId } from '../roomContracts';
 import { createOnlineBattle, nextOnlineQuestion, settleOnlineBattle } from './onlineBattle';
 import type { OnlineBattle } from '../roomContracts';
 import type { QuizQuestion } from '@/types';
@@ -102,7 +102,12 @@ export async function startGame(uid: string, roomId: string, raw: unknown) {
     const battle = data.battleVersion === 2 ? createOnlineBattle(data.difficulty, participantUids) : null;
     const first = battle ? questions.find(q => q.stage === 'mob') : questions[0];
     if (!first) throw new RoomError(409, '雑魚戦の問題を準備してください。');
-    tx.create(roomRef.collection('turns').doc('0'), publicTurn(first, 0, now, secret.data()!.timeLimitSec, battle, battle ? BATTLE_INTRO_MS : 0));
+    // バトルの1問目は、全員の読み込み完了（markBattleLoaded）を待ってから回答を始める。
+    // 待つ間の回答開始は「最大の待ち時間＋開始演出」の後にしておき、全員がそろったら早める。
+    tx.create(roomRef.collection('turns').doc('0'), {
+      ...publicTurn(first, 0, now, secret.data()!.timeLimitSec, battle, battle ? BATTLE_LOAD_WAIT_MS + BATTLE_INTRO_MS : 0),
+      ...(battle ? { waitingForLoad: true, loadedUids: [] } : {}),
+    });
     if (battle) tx.update(secret.ref, { askedIds: [first.id], missedIds: [] });
     tx.update(roomRef, { status: 'answering', currentTurn: 0,
       participantUids, questionCount: questions.length, ...(battle ? { battle } : {}) });
@@ -237,6 +242,36 @@ export async function advanceGame(uid: string, roomId: string, raw: unknown) {
     tx.create(roomRef.collection('turns').doc(String(nextIndex)), publicTurn(question, nextIndex, now, state.secret.timeLimitSec, data.battle, toBoss ? BOSS_INTRO_MS : 0));
     tx.update(roomRef, { status: 'answering', currentTurn: nextIndex });
     return { changed: true, status: 'answering', currentTurn: nextIndex };
+  });
+}
+
+/**
+ * バトル画面の読み込み完了を受け付ける（1問目だけ）。
+ * 全員がそろったら、開始演出の長さだけ後を回答開始にし、締切もそこから数え直す。
+ */
+export async function markBattleLoaded(uid: string, roomId: string, raw: unknown) {
+  const index = turnIndex(validateFields(raw, ['turnIndex']).turnIndex);
+  const { db } = getAdminServices();
+  return db.runTransaction(async tx => {
+    const { roomRef, data } = await loadMemberRoom(tx, uid, roomId);
+    if (!data.participantUids?.includes(uid)) throw new RoomError(403, '参加権限がありません。');
+    if (!data.battle || index !== 0 || data.currentTurn !== 0 || data.status !== 'answering') return { changed: false };
+    const ref = roomRef.collection('turns').doc('0');
+    const [turnSnap, secret] = await Promise.all([tx.get(ref), tx.get(db.doc(`roomSecrets/${roomId}`))]);
+    const turn = turnSnap.data();
+    if (!turn || turn.status !== 'answering' || turn.waitingForLoad !== true) return { changed: false };
+    const loadedUids = [...new Set<string>([...(turn.loadedUids ?? []), uid])];
+    const allLoaded = (data.participantUids as string[]).every(id => loadedUids.includes(id));
+    if (!allLoaded) {
+      tx.update(ref, { loadedUids });
+      return { changed: true, allLoaded: false };
+    }
+    // 最大の待ち時間より後にはしない（すでに待ち時間を過ぎていれば、決まっていた開始時刻のまま）
+    const startMs = Math.min(Date.now() + BATTLE_INTRO_MS, turn.startedAt.toMillis());
+    const timeLimitSec = secret.data()!.timeLimitSec as number;
+    tx.update(ref, { loadedUids, waitingForLoad: false, startedAt: Timestamp.fromMillis(startMs),
+      deadlineAt: Timestamp.fromMillis(startMs + timeLimitSec * 1000) });
+    return { changed: true, allLoaded: true };
   });
 }
 
