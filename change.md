@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 2026-12-16 ハッカソン発表スライド（3分）を作成（claude/relaxed-shannon-qewvhy）
+- `docs/presentation/RSG_hackathon_3min.pptx` を追加（6枚：表紙／きっかけ／デモ動画／こだわり（協力ルール）／こだわり（サーバー側の処理）／今後の展望）
+- 各スライドのノートに発表原稿と目安秒数（合計 約2分40秒、A・Bの2人で交代）
+- `docs/presentation/build-slides.js`：スライドの生成スクリプト（pptxgenjs）
+- アプリのコード・機能は変更なし
+
 ## 2026-12-16 牧場の初期ボス2体を削除（newbattle）
 - `src/data/mockData.ts`：`INITIAL_RANCH_MONSTERS`（せいきたん・わりこみん）を空配列に。新規アカウントは牧場が空の状態から始まる
 - `src/lib/appStore.tsx`：保存済みデータ読み込み時に旧初期ボスのID（`mon-dragon-1` / `mon-ghost-1`）を除外
