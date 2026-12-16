@@ -66,9 +66,6 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
             <h1 className="mt-1.5 text-xl font-black tracking-tight text-amber-100 drop-shadow-[0_2px_2px_rgba(0,0,0,0.85)]">
               RSG Role-Study-Game
             </h1>
-            <p className="mt-0.5 text-[11px] font-bold text-amber-200/90">
-              冒険者ギルド受付 ── 牧場のモンスターや単位Ptを保存できます
-            </p>
           </div>
           {/* 羊皮紙ログインカード */}
           <div className="rpg-parchment space-y-2.5 p-4">
