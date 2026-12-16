@@ -130,7 +130,7 @@ function RanchPageContent() {
   } = useAppStore();
 
   const [selectedId, setSelectedId] = useState<string>(
-    () => monsterParam || monsters[0]?.id || 'mon-dragon-1'
+    () => monsterParam || monsters[0]?.id || ''
   );
 
   // ホーム画面と共通の localStorage から最直近の試験カウントダウンを取得
