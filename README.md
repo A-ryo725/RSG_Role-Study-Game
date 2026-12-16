@@ -9,7 +9,7 @@
 仲間と答えて「単位ボス」を倒す、協力型のテスト勉強RPG。<br>
 倒したボスは牧場で暮らし、試験日まで復習相手になります。
 
-公開URL: 準備中<br>
+公開URL: https://rsg-role-study-game.vercel.app/ <br>
 デモ動画: 準備中
 
 </div>
