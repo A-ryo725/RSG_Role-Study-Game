@@ -4,6 +4,7 @@
 - `docs/diagrams/system-architecture.drawio` を新規作成（draw.io で開いて編集可）
 - 1ページ目「全体像」：サービスのロゴ（Vercel / Next.js / React / Three.js / Firebase / Gemini）とアイコンを使い、①〜⑦の番号付きで遊ぶ流れを表示。2ページ目「詳細（ファイル対応）」：APIやファイル名との対応
 - `docs/diagrams/system-architecture.png`：全体像のプレビュー画像
+- 全体像の下部にあった「遊ぶときの流れ」欄を削除（番号付きの矢印は残す）
 - ロゴは simple-icons、アイコンは lucide-static（npm）のSVGを図に埋め込み。プロジェクトの依存パッケージは追加していない
 - 内容：利用者（ホスト／参加者）→ Vercel（Next.js画面・API Route Handlers・サーバー処理）→ Firebase（Auth・Firestore・ルール）／Gemini API の関係とデータの流れ
 - コードの変更なし
