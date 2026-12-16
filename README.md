@@ -237,11 +237,11 @@ flowchart LR
 
 ## 動かし方
 
-**推奨環境:** PC(Chrome / Edge)
+**推奨環境：** PC(Chrome / Edge)
 
-**ログイン:** メール・Google・ゲスト(匿名ログイン)に対応しています。
+**ログイン：** メール・Google・ゲスト(匿名ログイン)に対応しています。
 
-**必要なもの:** Node.js 24.12以上 25未満(`.nvmrc` は 24.24.0)、npm
+**必要なもの：** Node.js 24.12以上 25未満(`.nvmrc` は 24.24.0)、npm
 
 ```bash
 git clone https://github.com/A-ryo725/giiku_Hackathon.git
@@ -268,7 +268,7 @@ npm run dev
 ブラウザで http://localhost:3000 を開きます。
 
 **APIキーなしで動く範囲**
-- Firebase未設定: ゲスト・ニックネームでのデモログイン、データはブラウザ内に保存
+- Firebase未設定：ゲスト・ニックネームでのデモログイン、データはブラウザ内に保存
 - `GEMINI_API_KEY` 未設定: 資料からの問題作成はできません
 - オンライン戦をキーなしで試すときは、Firebase Emulator(要Java)で動かします: `npm run dev:rooms:emulator`
 
