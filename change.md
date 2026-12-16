@@ -7,6 +7,8 @@
   - `?monster=` 付きリンクは自動先読みを止め、触れた時点でURLごとに先読み
   - 牧場ボタンに触れたとき、ページデータを先に取りに行き、.glb の先読みは 50ms 後（`RANCH_GLB_PRELOAD_DELAY_MS`）
 - 計測（本番ビルド・クリック→URL切替）：通常 約480ms→約60ms、10Mbps＋CPU 4倍遅い条件 約7.4秒→約0.1〜0.3秒、モンスター別リンク 約390ms→約70ms
+- APIの処理時間の上限を 60秒→300秒 に変更：`src/app/api/rooms/[roomId]/generate/route.ts`、`src/app/api/rooms/from-materials/route.ts`（`maxDuration`）
+- 未使用の画像 `public/images/Image_he5g8xhe5g8xhe5g.jpeg` を削除（コードからの参照なし）
 
 ## 2026-12-16 ログイン画面の見た目を調整（claude/magical-ptolemy-877wfd）
 - ボタン・タブ・パネルの影を削除（`.auth-flat` でログイン画面のみに適用。他画面の `rpg-btn-*` は変更なし）
