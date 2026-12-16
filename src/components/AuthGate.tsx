@@ -37,17 +37,20 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-4">
-      <Image
-        src="/images/bg-home-fantasy.jpg"
-        alt=""
-        fill
-        priority
-        sizes="100vw"
-        quality={78}
-        className="pointer-events-none select-none object-cover"
-      />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/45 via-slate-900/30 to-slate-950/60" />
+    <div className="auth-flat relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-1">
+      {/* 背景は画面に固定し、フォームの高さ（ログイン／新規登録）で大きさが変わらないようにする */}
+      <div className="pointer-events-none fixed inset-0">
+        <Image
+          src="/images/bg-home-fantasy.jpg"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          quality={78}
+          className="select-none object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/45 via-slate-900/30 to-slate-950/60" />
+      </div>
 
       {!hydrated ? (
         <div
@@ -57,10 +60,10 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           冒険の準備を整えています...
         </div>
       ) : (
-        <div className="relative z-10 w-full max-w-md space-y-3">
+        <div className="relative z-10 w-full max-w-md space-y-2">
           {/* タイトルロゴプレート（スリム化） */}
-          <div className="rpg-wood-panel px-4 py-3 text-center text-amber-50">
-            <RpgCrestIcon className="mx-auto h-14 w-14" />
+          <div className="rpg-wood-panel px-4 py-2.5 text-center text-amber-50">
+            <RpgCrestIcon className="mx-auto h-11 w-11" />
             <h1 className="mt-1.5 text-xl font-black tracking-tight text-amber-100 drop-shadow-[0_2px_2px_rgba(0,0,0,0.85)]">
               RSG Role-Study-Game
             </h1>
@@ -69,7 +72,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
             </p>
           </div>
           {/* 羊皮紙ログインカード */}
-          <div className="rpg-parchment space-y-3 p-4 sm:p-5">
+          <div className="rpg-parchment space-y-2.5 p-4">
             {process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true' && (
               <p
                 role="status"
@@ -95,7 +98,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
               className="rpg-btn-gold flex w-full items-center justify-center gap-2 py-2.5 text-sm font-black disabled:opacity-50"
             >
               <Sparkles className="h-4 w-4" />
-              {authBusy ? '処理中…' : 'ゲストで今すぐ始める（入力なし）'}
+              {authBusy ? '処理中…' : 'ゲストで今すぐ始める'}
             </button>
 
             {guestError && (

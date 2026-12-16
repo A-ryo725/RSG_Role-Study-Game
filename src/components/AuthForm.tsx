@@ -105,7 +105,7 @@ export function AuthForm({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {!firebaseEnabled && (
         <p className="rounded-lg border border-amber-700 bg-amber-50 p-2 text-xs font-bold text-amber-900">
           デモモード：ニックネームとアプリ専用の合言葉で、このブラウザ内だけに保存します。Google・メール認証にはFirebase設定が必要です。
@@ -166,7 +166,7 @@ export function AuthForm({
         </p>
       )}
       <form onSubmit={submit} className="space-y-3">
-        <fieldset disabled={authBusy} className="space-y-3 disabled:opacity-60">
+        <fieldset disabled={authBusy} className="space-y-2.5 disabled:opacity-60">
           {(!firebaseEnabled || register) && (
             <div>
               <label
@@ -283,7 +283,9 @@ export function AuthForm({
           ? 'Googleと連携して引き継ぐ'
           : upgrade
             ? 'Googleでログイン'
-            : 'Googleでログイン / 新規登録'}
+            : register
+              ? 'Googleで新規登録'
+              : 'Googleでログイン'}
       </button>
       {!notice && (error || authError) && (
         <p
@@ -291,11 +293,6 @@ export function AuthForm({
           className="rounded-lg border border-rose-700 bg-rose-100 p-2 text-xs font-bold text-rose-800"
         >
           {error || authError}
-        </p>
-      )}
-      {firebaseEnabled && (
-        <p className="text-xs font-bold text-[#694322]">
-          オンライン討伐の仲間・獲得Ptはアカウントに保存され、牧場へ自動で合流します。ソロ用の牧場・Ptはこのブラウザ内に保存します。
         </p>
       )}
     </div>
