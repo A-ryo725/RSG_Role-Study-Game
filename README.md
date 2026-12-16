@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/app-icon.png" width="220" alt="RSG Role-Study-Game のアプリアイコン">
+<img src="docs/images/app-icon.png" width="250" alt="RSG Role-Study-Game のアプリアイコン">
 
 # RSG Role-Study-Game
 
