@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 2026-12-17 Vercelで資料読み込みが HTTP 500 になる不具合を修正（claude/stoic-fermi-11nk5c）
+- 原因：`firebase-admin` が使う `jwks-rsa` が、ESM専用の `jose` 6 を `require()` で読み込み、Vercel上で `ERR_REQUIRE_ESM` が出て落ちていた（12/16 に資料APIへFirebase認証を追加してから発生）
+- `package.json`：`overrides` に `jwks-rsa` → `jose@5.10.0`（CommonJS版あり）を追加。`jwks-rsa` が使う `importJWK` / `exportSPKI` は5系でも同じ使い方
+- `package-lock.json`：上記に合わせて更新
+- 影響：Firebase認証を使うAPI全般（資料抽出・要約・ソロ生成・ルーム系）
+
 ## 2026-12-17 READMEにホーム画面のスクリーンショットを追加（claude/nifty-franklin-pgbptv）
 - `docs/images/home.webp`：ホーム画面のスクリーンショットを追加
 - `README.md`：画面一覧のホーム画像の参照を `home.png`（未配置）→ `home.webp` に変更
