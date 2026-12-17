@@ -1,5 +1,9 @@
 # 変更履歴
 
+## 2026-12-17 READMEにホーム画面のスクリーンショットを追加（claude/nifty-franklin-pgbptv）
+- `docs/images/home.webp`：ホーム画面のスクリーンショットを追加
+- `README.md`：画面一覧のホーム画像の参照を `home.png`（未配置）→ `home.webp` に変更
+
 ## 2026-12-16 アカウント登録・ログインモーダルの影を削除（claude/gifted-ritchie-fllroy）
 - `src/app/page.tsx`：ゲスト→アカウント保存モーダルに `auth-flat` を付与。外枠・羊皮紙・ボタンの影（下側の濃い帯）を消してフラットに
 - `src/app/globals.css`：`auth-flat` のコメントを更新（CSS本体は変更なし）

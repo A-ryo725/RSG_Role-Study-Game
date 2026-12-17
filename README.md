@@ -82,7 +82,7 @@
     <th>レイド準備</th>
   </tr>
   <tr>
-    <td><img src="docs/images/home.png" width="400" alt="ホーム画面"></td>
+    <td><img src="docs/images/home.webp" width="400" alt="ホーム画面"></td>
     <td><img src="docs/images/raid.png" width="400" alt="レイド準備画面"></td>
   </tr>
   <tr>
