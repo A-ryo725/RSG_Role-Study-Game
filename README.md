@@ -83,7 +83,7 @@
   </tr>
   <tr>
     <td><img src="docs/images/home.webp" width="400" alt="ホーム画面"></td>
-    <td><img src="docs/images/raid.png" width="400" alt="レイド準備画面"></td>
+    <td><img src="docs/images/raid.webp" width="400" alt="レイド準備画面"></td>
   </tr>
   <tr>
     <td>レイド出撃・ボス牧場・交換所・ボス図鑑への入口。試験日のカウントダウンと直近7日の学習カレンダーを表示</td>
@@ -94,7 +94,7 @@
     <th>ボス牧場</th>
   </tr>
   <tr>
-    <td><img src="docs/images/battle.png" width="400" alt="バトル画面"></td>
+    <td><img src="docs/images/battle.webp" width="400" alt="バトル画面"></td>
     <td><img src="docs/images/ranch.png" width="400" alt="ボス牧場画面"></td>
   </tr>
   <tr>
