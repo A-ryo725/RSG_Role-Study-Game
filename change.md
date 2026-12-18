@@ -1,5 +1,10 @@
 # 変更履歴
 
+## 2026-12-18 READMEにレイド準備画面・バトル画面のスクリーンショットを追加（claude/vigilant-thompson-2407mt）
+- `docs/images/raid.webp`：レイド出撃準備画面（グループ作成・詳細設定を開いた状態）を追加
+- `docs/images/battle.webp`：バトル画面（B1F・4択）を追加
+- `README.md`：画面一覧の参照を `raid.png` / `battle.png`（未配置）→ `raid.webp` / `battle.webp` に変更
+
 ## 2026-12-17 Vercelで資料読み込みが HTTP 500 になる不具合を修正（claude/stoic-fermi-11nk5c）
 - 原因：`firebase-admin` が使う `jwks-rsa` が、ESM専用の `jose` 6 を `require()` で読み込み、Vercel上で `ERR_REQUIRE_ESM` が出て落ちていた（12/16 に資料APIへFirebase認証を追加してから発生）
 - `package.json`：`overrides` に `jwks-rsa` → `jose@5.10.0`（CommonJS版あり）を追加。`jwks-rsa` が使う `importJWK` / `exportSPKI` は5系でも同じ使い方
