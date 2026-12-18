@@ -247,7 +247,7 @@ git clone https://github.com/A-ryo725/RSG_Role-Study-Game.git
 ```
 
 ```bash
-cd giiku_Hackathon
+cd RSG_Role-Study-Game
 ```
 
 ```bash
@@ -292,8 +292,6 @@ npm run dev
 | `npm run test:rooms:emulator` | ルーム・ターン・ショップ・牧場の結合テスト(Emulator) |
 | `npm run test:auth:emulator` | 認証の結合テスト(Emulator) |
 
-<!-- 上の手順はこのREADMEを書いた時点では実行して確認していません -->
-
 <br>
 
 ## 資料
@@ -333,7 +331,7 @@ npm run dev
 
 | メンバー | 担当 |
 | --- | --- |
-| [ri1213ts](https://github.com/ri1213ts) | AI・クイズ生成 |
-| [A-ryo725](https://github.com/A-ryo725) | バトル画面・演出 |
-| [re-ChillKoha](https://github.com/re-ChillKoha) | ルーム・同期・基盤 |
-| [iri-238](https://github.com/iri-238) | 牧場・ポイント・前後の画面 |
+| [riku](https://github.com/ri1213ts) | AI・クイズ生成 |
+| [A.R](https://github.com/A-ryo725) | バトル画面・演出 |
+| [kuroneko](https://github.com/re-ChillKoha) | ルーム・同期・基盤 |
+| [Ikemoto Rai](https://github.com/iri-238) | 牧場・ポイント・前後の画面 |
