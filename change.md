@@ -4,6 +4,7 @@
 - `docs/images/raid.webp`：レイド出撃準備画面（グループ作成・詳細設定を開いた状態）を追加
 - `docs/images/battle.webp`：バトル画面（B1F・4択）を追加
 - `README.md`：画面一覧の参照を `raid.png` / `battle.png`（未配置）→ `raid.webp` / `battle.webp` に変更
+- `README.md`：画面一覧の表の列幅を `width="50%"` で固定（説明文の長さで列幅が変わり、レイド準備の画像だけ大きく表示されていたため）
 
 ## 2026-12-17 Vercelで資料読み込みが HTTP 500 になる不具合を修正（claude/stoic-fermi-11nk5c）
 - 原因：`firebase-admin` が使う `jwks-rsa` が、ESM専用の `jose` 6 を `require()` で読み込み、Vercel上で `ERR_REQUIRE_ESM` が出て落ちていた（12/16 に資料APIへFirebase認証を追加してから発生）

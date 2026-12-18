@@ -78,8 +78,8 @@
 
 <table>
   <tr>
-    <th>ホーム</th>
-    <th>レイド準備</th>
+    <th width="50%">ホーム</th>
+    <th width="50%">レイド準備</th>
   </tr>
   <tr>
     <td><img src="docs/images/home.webp" width="400" alt="ホーム画面"></td>
@@ -90,8 +90,8 @@
     <td>資料(PDF・PPTX・PNG)の添付、難易度・回答形式(4択/〇×)・制限時間(10/15/20秒)の設定。「1人で出撃」(NPCの仲間と協力)か、グループ作成(QRコード・招待リンク)を選ぶ</td>
   </tr>
   <tr>
-    <th>バトル</th>
-    <th>ボス牧場</th>
+    <th width="50%">バトル</th>
+    <th width="50%">ボス牧場</th>
   </tr>
   <tr>
     <td><img src="docs/images/battle.webp" width="400" alt="バトル画面"></td>
