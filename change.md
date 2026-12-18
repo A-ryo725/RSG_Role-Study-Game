@@ -1,9 +1,10 @@
 # 変更履歴
 
-## 2026-12-18 READMEにレイド準備画面・バトル画面のスクリーンショットを追加（claude/vigilant-thompson-2407mt）
+## 2026-12-18 READMEにレイド準備画面・バトル画面・ボス牧場画面のスクリーンショットを追加（claude/vigilant-thompson-2407mt）
 - `docs/images/raid.webp`：レイド出撃準備画面（グループ作成・詳細設定を開いた状態）を追加
 - `docs/images/battle.webp`：バトル画面（B1F・4択）を追加
-- `README.md`：画面一覧の参照を `raid.png` / `battle.png`（未配置）→ `raid.webp` / `battle.webp` に変更
+- `docs/images/ranch.webp`：ボス牧場画面（飼育カルテを開いた状態）を追加
+- `README.md`：画面一覧の参照を `raid.png` / `battle.png` / `ranch.png`（未配置）→ `raid.webp` / `battle.webp` / `ranch.webp` に変更
 - `README.md`：画面一覧の表の列幅を `width="50%"` で固定（説明文の長さで列幅が変わり、レイド準備の画像だけ大きく表示されていたため）
 
 ## 2026-12-17 Vercelで資料読み込みが HTTP 500 になる不具合を修正（claude/stoic-fermi-11nk5c）

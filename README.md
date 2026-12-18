@@ -95,7 +95,7 @@
   </tr>
   <tr>
     <td><img src="docs/images/battle.webp" width="400" alt="バトル画面"></td>
-    <td><img src="docs/images/ranch.png" width="400" alt="ボス牧場画面"></td>
+    <td><img src="docs/images/ranch.webp" width="400" alt="ボス牧場画面"></td>
   </tr>
   <tr>
     <td>3Dのダンジョンで敵と戦う。左に敵とHP、右に問題と選択肢。重い端末向けに軽量2D表示へ切り替えられる</td>
