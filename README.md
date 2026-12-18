@@ -243,7 +243,7 @@ flowchart LR
 **必要なもの：** Node.js 24.12以上 25未満(`.nvmrc` は 24.24.0)、npm
 
 ```bash
-git clone https://github.com/A-ryo725/giiku_Hackathon.git
+git clone https://github.com/A-ryo725/RSG_Role-Study-Game.git
 ```
 
 ```bash
