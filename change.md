@@ -1,5 +1,8 @@
 # 変更履歴
 
+## 2026-12-18 審査員の想定質問と答え方をまとめた（claude/lucid-dirac-xj4be0）
+- `docs/judge-qa.md`：想定質問40問を7分類（課題・ゲーム設計・AI・技術・安全・ビジネス・チーム）で追加。答えにくい質問への構えも記載
+
 ## 2026-12-17 Vercelで資料読み込みが HTTP 500 になる不具合を修正（claude/stoic-fermi-11nk5c）
 - 原因：`firebase-admin` が使う `jwks-rsa` が、ESM専用の `jose` 6 を `require()` で読み込み、Vercel上で `ERR_REQUIRE_ESM` が出て落ちていた（12/16 に資料APIへFirebase認証を追加してから発生）
 - `package.json`：`overrides` に `jwks-rsa` → `jose@5.10.0`（CommonJS版あり）を追加。`jwks-rsa` が使う `importJWK` / `exportSPKI` は5系でも同じ使い方
