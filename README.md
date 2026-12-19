@@ -211,21 +211,9 @@
 
 ### システム構成
 
-```mermaid
-flowchart LR
-  B[ブラウザ<br>Next.js / React / Three.js]
-  API["Next.js API<br>Route Handlers<br>(Vercel)"]
-  AUTH[Firebase Auth]
-  FS[(Cloud Firestore)]
-  AI[Gemini API]
+<img src="docs/diagrams/system-architecture.png" width="900" alt="システム構成図：利用者（ホストのPC・参加者のスマホ）が Vercel 上の Next.js の画面と API を使い、API が Firebase（Authentication・Cloud Firestore）と Gemini API につながる。①ログイン〜⑦全員の画面へ配信までの流れを番号付きの矢印で表示">
 
-  B -- ログイン --> AUTH
-  B -- IDトークン付きリクエスト --> API
-  API -- 本人・参加権限の確認 --> AUTH
-  API -- トランザクションで更新 --> FS
-  API -- 資料のテキスト・画像 --> AI
-  FS -- onSnapshot で配信 --> B
-```
+編集用の元データ：[docs/diagrams/system-architecture.drawio](docs/diagrams/system-architecture.drawio)（draw.io で開けます）
 
 | 保存先 | 内容 | 読める人 |
 | --- | --- | --- |

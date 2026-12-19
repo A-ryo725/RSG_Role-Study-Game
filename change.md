@@ -1,5 +1,16 @@
 # 変更履歴
 
+## 2026-12-16 システム構成図を追加（claude/quirky-shannon-hwkvk8）
+- `docs/diagrams/system-architecture.drawio` を新規作成（draw.io で開いて編集可）
+- 1ページ目「全体像」：サービスのロゴ（Vercel / Next.js / React / Three.js / Firebase / Gemini）とアイコンを使い、①〜⑦の番号付きで遊ぶ流れを表示。2ページ目「詳細（ファイル対応）」：APIやファイル名との対応
+- `docs/diagrams/system-architecture.png`：全体像のプレビュー画像
+- 全体像の下部にあった「遊ぶときの流れ」欄を削除（番号付きの矢印は残す）
+- 全体像の上部のタイトル・説明文を削除し、図全体を上に詰めた
+- ロゴは simple-icons、アイコンは lucide-static（npm）のSVGを図に埋め込み。プロジェクトの依存パッケージは追加していない
+- 内容：利用者（ホスト／参加者）→ Vercel（Next.js画面・API Route Handlers・サーバー処理）→ Firebase（Auth・Firestore・ルール）／Gemini API の関係とデータの流れ
+- コードの変更なし
+- README の「システム構成」の図を mermaid からこの図の PNG に差し替え（2026-12-19）
+
 ## 2026-12-19 ソロモードの問題生成・開始スピードを改善（perf/solo-fast-start）
 - 機能・UI・UX・AI品質（モデル・思考レベル）を変えず、ソロ出撃から1問目開始までの待ち時間を短縮
 - `src/lib/battle/progress.ts` / `src/lib/battle/progress.test.ts`：ソロ高速起動用のバッチ計画 `planSoloFastStartBatches` を追加（先頭バッチを雑魚2〜3問に抑え、後続雑魚を最大4問単位へ細分化。オンライン用の既存 `planGenerationBatches` は不変）
