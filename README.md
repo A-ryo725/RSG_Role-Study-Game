@@ -8,8 +8,8 @@
 
 仲間と答えて「単位ボス」を倒す、協力型のテスト勉強RPG。<br>
 
-公開URL: https://rsg-role-study-game.vercel.app/ <br>
-デモ動画: 準備中
+公開URL：https://rsg-role-study-game.vercel.app/ <br>
+デモ動画：https://youtu.be/MAlOmpzPw-I
 
 </div>
 
