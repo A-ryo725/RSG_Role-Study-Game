@@ -80,20 +80,32 @@ const CAMERA_EASE_PER_SEC = 7;
 function BattleCameraRig({ stage }: { stage: 'mob' | 'boss' }) {
   const camera = useThree((s) => s.camera);
   const lookAtRef = useRef<THREE.Vector3 | null>(null);
+  const settledStageRef = useRef<'mob' | 'boss' | null>(null);
   const goalPos = useMemo(() => new THREE.Vector3(), []);
   const goalLook = useMemo(() => new THREE.Vector3(), []);
 
   useFrame((_, delta) => {
+    if (settledStageRef.current === stage && lookAtRef.current) return;
     const pose = BATTLE_CAMERA[stage];
     goalPos.set(...pose.position);
     goalLook.set(...pose.target);
     if (!lookAtRef.current) {
       lookAtRef.current = goalLook.clone();
       camera.position.copy(goalPos);
-    } else {
-      const k = 1 - Math.exp(-delta * CAMERA_EASE_PER_SEC);
-      camera.position.lerp(goalPos, k);
-      lookAtRef.current.lerp(goalLook, k);
+      camera.lookAt(lookAtRef.current);
+      settledStageRef.current = stage;
+      return;
+    }
+    const k = 1 - Math.exp(-delta * CAMERA_EASE_PER_SEC);
+    camera.position.lerp(goalPos, k);
+    lookAtRef.current.lerp(goalLook, k);
+    if (
+      camera.position.distanceToSquared(goalPos) < 1e-6 &&
+      lookAtRef.current.distanceToSquared(goalLook) < 1e-6
+    ) {
+      camera.position.copy(goalPos);
+      lookAtRef.current.copy(goalLook);
+      settledStageRef.current = stage;
     }
     camera.lookAt(lookAtRef.current);
   });
@@ -111,6 +123,9 @@ function HitImpactEffect({ active, stage }: { active: boolean; stage: 'mob' | 'b
   const sparkMatRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
   const flashLightRef = useRef<THREE.PointLight>(null);
   const startRef = useRef<number | null>(null);
+  const sparkGeo = useMemo(() => new THREE.PlaneGeometry(0.045, 0.34), []);
+
+  useEffect(() => () => sparkGeo.dispose(), [sparkGeo]);
 
   const sparks = useMemo(
     () =>
@@ -127,9 +142,11 @@ function HitImpactEffect({ active, stage }: { active: boolean; stage: 'mob' | 'b
     const g = groupRef.current;
     if (!g) return;
     if (!active) {
-      startRef.current = null;
-      g.visible = false;
-      if (flashLightRef.current) flashLightRef.current.intensity = 0;
+      if (startRef.current !== null || g.visible) {
+        startRef.current = null;
+        g.visible = false;
+        if (flashLightRef.current) flashLightRef.current.intensity = 0;
+      }
       return;
     }
 
@@ -138,8 +155,10 @@ function HitImpactEffect({ active, stage }: { active: boolean; stage: 'mob' | 'b
     const elapsed = t - startRef.current;
     const k = elapsed / 0.52;
     if (k >= 1) {
-      g.visible = false;
-      if (flashLightRef.current) flashLightRef.current.intensity = 0;
+      if (g.visible) {
+        g.visible = false;
+        if (flashLightRef.current) flashLightRef.current.intensity = 0;
+      }
       return;
     }
 
@@ -206,11 +225,11 @@ function HitImpactEffect({ active, stage }: { active: boolean; stage: 'mob' | 'b
       {sparks.map((s, idx) => (
         <mesh
           key={idx}
+          geometry={sparkGeo}
           ref={(el) => {
             sparkRefs.current[idx] = el;
           }}
         >
-          <planeGeometry args={[0.045, 0.34]} />
           <meshBasicMaterial
             ref={(el) => {
               sparkMatRefs.current[idx] = el;
@@ -237,6 +256,9 @@ function EnemyAttackEffect({ active, stage }: { active: boolean; stage: 'mob' | 
   const emberMatRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
   const flashLightRef = useRef<THREE.PointLight>(null);
   const startRef = useRef<number | null>(null);
+  const emberGeo = useMemo(() => new THREE.PlaneGeometry(0.05, 0.42), []);
+
+  useEffect(() => () => emberGeo.dispose(), [emberGeo]);
 
   const embers = useMemo(
     () =>
@@ -253,9 +275,11 @@ function EnemyAttackEffect({ active, stage }: { active: boolean; stage: 'mob' | 
     const g = groupRef.current;
     if (!g) return;
     if (!active) {
-      startRef.current = null;
-      g.visible = false;
-      if (flashLightRef.current) flashLightRef.current.intensity = 0;
+      if (startRef.current !== null || g.visible) {
+        startRef.current = null;
+        g.visible = false;
+        if (flashLightRef.current) flashLightRef.current.intensity = 0;
+      }
       return;
     }
 
@@ -264,8 +288,10 @@ function EnemyAttackEffect({ active, stage }: { active: boolean; stage: 'mob' | 
     const elapsed = t - startRef.current;
     const k = elapsed / 0.58;
     if (k >= 1) {
-      g.visible = false;
-      if (flashLightRef.current) flashLightRef.current.intensity = 0;
+      if (g.visible) {
+        g.visible = false;
+        if (flashLightRef.current) flashLightRef.current.intensity = 0;
+      }
       return;
     }
 
@@ -317,11 +343,11 @@ function EnemyAttackEffect({ active, stage }: { active: boolean; stage: 'mob' | 
       {embers.map((e, idx) => (
         <mesh
           key={idx}
+          geometry={emberGeo}
           ref={(el) => {
             emberRefs.current[idx] = el;
           }}
         >
-          <planeGeometry args={[0.05, 0.42]} />
           <meshBasicMaterial
             ref={(el) => {
               emberMatRefs.current[idx] = el;
@@ -396,7 +422,7 @@ function StageProp({
   return (
     <group position={placement.position} rotation-y={placement.rotationY}>
       <group rotation-y={spec.rotationY ?? 0}>
-        <FittedGlb spec={spec} castShadow={false} fallback={fallback} />
+        <FittedGlb spec={spec} castShadow={false} cloneMaterials={false} fallback={fallback} />
       </group>
     </group>
   );
@@ -772,18 +798,33 @@ export const BattleDungeonScene = React.memo(function BattleDungeonScene({
   /** 雑魚のモデル（pickMobModel で階ごとに選ぶ）。ないときは簡易モデル */
   mobModel?: GlbModelSpec;
 }) {
-  // 雑魚はすぐ出るので最初にまとめて読み込む
-  useEffect(() => {
-    MOB_MODELS.forEach(preloadGlb);
-  }, []);
-
-  // ボスとゆるキャラのモデルは雑魚戦のあいだに読み込んでおく
+  // まず今表示するステージと現在の雑魚モデルだけを最優先で読み込み、
+  // 残りの雑魚・ボス・ゆるキャラは帯域競合を避けて少し遅らせて先読みする
   useEffect(() => {
     stageModelsOf(bossStyle).forEach(preloadGlb);
-    preloadGlb(BOSS_MODELS[bossStyle]);
-    const chibi = CHIBI_MODELS[bossStyle];
-    if (chibi) preloadGlb(chibi);
-  }, [bossStyle]);
+    if (mobModel) preloadGlb(mobModel);
+  }, [bossStyle, mobModel]);
+
+  useEffect(() => {
+    const preloadLater = () => {
+      preloadGlb(BOSS_MODELS[bossStyle]);
+      const chibi = CHIBI_MODELS[bossStyle];
+      if (chibi) preloadGlb(chibi);
+      MOB_MODELS.forEach((spec) => {
+        if (spec.url !== mobModel?.url) preloadGlb(spec);
+      });
+    };
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(preloadLater, { timeout: 1200 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(preloadLater, 400);
+    return () => window.clearTimeout(timer);
+  }, [bossStyle, mobModel?.url]);
 
   // ステージはルームのボスのテーマ（雑魚戦から同じ）
   const stageTheme = STAGE_THEMES[bossStyle];

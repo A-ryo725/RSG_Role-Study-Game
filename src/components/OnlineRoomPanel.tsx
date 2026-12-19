@@ -13,6 +13,7 @@ import type { GameAction } from '@/lib/roomContracts';
 import type { AnswerFormat, Difficulty } from '@/types';
 import { useRouter } from 'next/navigation';
 import { RoomTurnPanel } from '@/components/RoomTurnPanel';
+import { preloadBattleSfx } from '@/lib/sound';
 
 const QR_CODE_SIZE = 140;
 const LOBBY_PANEL_MIN_HEIGHT_CLASS = 'min-h-[348px]';
@@ -58,7 +59,10 @@ export function OnlineRoomPanel({
   const emulator = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
 
   useEffect(() => {
-    if (room?.quizReady) void import('@/components/three/BattleDungeonScene').catch(() => {});
+    if (room?.quizReady) {
+      void import('@/components/three/BattleDungeonScene').catch(() => {});
+      preloadBattleSfx();
+    }
   }, [room?.quizReady]);
 
   // 管理画面（#manage=1）として開いたか。開始後もバトル画面へは移らず、進行パネルを出す

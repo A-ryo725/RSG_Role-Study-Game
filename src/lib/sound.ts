@@ -100,13 +100,29 @@ type SampleId = keyof typeof SAMPLES;
 
 const sampleBuffers: Partial<Record<SampleId, AudioBuffer>> = {};
 const sampleLoading: Partial<Record<SampleId, Promise<AudioBuffer | null>>> = {};
+let sfxOggSupported: boolean | null = null;
+
+function orderedSources(sources: readonly string[]): readonly string[] {
+  if (sources.length <= 1) return sources;
+  if (sfxOggSupported === null) {
+    try {
+      sfxOggSupported =
+        typeof document === 'undefined' ||
+        document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"') !== '';
+    } catch {
+      sfxOggSupported = true;
+    }
+  }
+  if (sfxOggSupported) return sources;
+  return [...sources.filter((s) => !s.endsWith('.ogg')), ...sources.filter((s) => s.endsWith('.ogg'))];
+}
 
 function loadSample(ctx: AudioContext, id: SampleId): Promise<AudioBuffer | null> {
   const loaded = sampleBuffers[id];
   if (loaded) return Promise.resolve(loaded);
   if (!sampleLoading[id]) {
     sampleLoading[id] = (async () => {
-      for (const src of SAMPLES[id].sources) {
+      for (const src of orderedSources(SAMPLES[id].sources)) {
         try {
           const res = await fetch(src);
           if (!res.ok) continue;

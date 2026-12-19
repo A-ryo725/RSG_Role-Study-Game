@@ -127,26 +127,56 @@ async function loadTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentRefe
   if (!turn.exists) throw new RoomError(409, 'このターンはまだ始まっていません。');
   const answerMap = new Map<string, DocumentData>();
   answers.forEach((answer, i) => { if (answer.exists) answerMap.set(uids[i], answer.data()!); });
-  const wallets = data.battle ? await Promise.all(uids.map(async uid => {
-    const wallet = db.collection('onlineWallets').doc(uid);
-    const receipt = wallet.collection('rewards').doc(roomRef.id);
-    const monster = db.doc(`onlineRanches/${uid}/monsters/${onlineMonsterId(data.lectureTitle, roomRef.id)}`);
-    const previousMonster = (await tx.get(monster)).data()?.monster as RanchMonster | undefined;
-    const walletData = (await tx.get(wallet)).data();
-    return { uid, wallet, receipt, monster, previousMonster,
-      balance: walletData?.points ?? 0, exp: typeof walletData?.exp === 'number' ? walletData.exp : 0,
-      granted: (await tx.get(receipt)).exists };
-  })) : [];
-  return { ref, turn: turn.data()!, secret: secret.data()!, uids, answers: answerMap, wallets };
+  return { ref, turn: turn.data()!, secret: secret.data()!, uids, answers: answerMap };
 }
 
-function finishTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentReference, data: DocumentData,
-  state: Awaited<ReturnType<typeof loadTurn>>, now: Timestamp) {
+/** バトル終了時（final=true）だけ全員分のウォレット・報酬記録・牧場キャラを並列1往復で読み取る */
+async function loadBattleWallets(
+  tx: Transaction,
+  roomId: string,
+  lectureTitle: string,
+  uids: string[],
+) {
+  const { db } = getAdminServices();
+  const monsterId = onlineMonsterId(lectureTitle, roomId);
+  return Promise.all(uids.map(async (uid) => {
+    const wallet = db.collection('onlineWallets').doc(uid);
+    const receipt = wallet.collection('rewards').doc(roomId);
+    const monster = db.doc(`onlineRanches/${uid}/monsters/${monsterId}`);
+    const [monsterSnap, walletSnap, receiptSnap] = await Promise.all([
+      tx.get(monster),
+      tx.get(wallet),
+      tx.get(receipt),
+    ]);
+    const walletData = walletSnap.data();
+    return {
+      uid,
+      wallet,
+      receipt,
+      monster,
+      previousMonster: monsterSnap.data()?.monster as RanchMonster | undefined,
+      balance: walletData?.points ?? 0,
+      exp: typeof walletData?.exp === 'number' ? walletData.exp : 0,
+      granted: receiptSnap.exists,
+    };
+  }));
+}
+
+async function finishTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentReference, data: DocumentData,
+  state: Awaited<ReturnType<typeof loadTurn>>, now: Timestamp,
+  pendingAnswerWrite?: { uid: string; answer: DocumentData }) {
   const question = (data.battle ? state.secret.questions.find((q: PrivateQuestion) => q.id === state.turn.question.id)
     : state.secret.questions[state.turn.index]) as PrivateQuestion;
   const result = summarize(question, state.uids, state.answers);
   const battle = data.battle ? settleOnlineBattle(data.battle, result, state.secret.timeLimitSec, state.turn.shieldActive === true) : null;
   const final = battle ? battle.outcome !== null : state.turn.index === state.secret.questions.length - 1;
+  // Firestore トランザクション規約に従い、全ての write より前に必要な read を済ませる
+  const wallets = battle && final
+    ? await loadBattleWallets(tx, roomRef.id, data.lectureTitle, state.uids)
+    : [];
+  if (pendingAnswerWrite) {
+    tx.create(state.ref.collection('answers').doc(pendingAnswerWrite.uid), pendingAnswerWrite.answer);
+  }
   if (battle) {
     const missedIds = state.secret.missedIds ?? [];
     const missed = updateMissedQueue(missedIds, question.id, {
@@ -156,7 +186,7 @@ function finishTurn(tx: Transaction, roomRef: FirebaseFirestore.DocumentReferenc
       if (!answer.correct) playerMistakes[answer.uid] = [...new Set([...(playerMistakes[answer.uid] ?? []), question.id])].slice(0, 3);
     }
     tx.update(getAdminServices().db.doc(`roomSecrets/${roomRef.id}`), { missedIds: missed, playerMistakes });
-    if (final) for (const wallet of state.wallets) {
+    if (final) for (const wallet of wallets) {
       if (wallet.granted) continue;
       const player = battle.players[wallet.uid];
       // EXPはステージクリア時だけ、獲得単位Ptと同じ量を加算する。付与前の値も残し、リザルトのレベルアップ表示に使う。
@@ -202,9 +232,12 @@ export async function answerTurn(uid: string, roomId: string, raw: unknown) {
     if (choiceIndex < 0 || choiceIndex >= state.turn.question.choices.length) throw new RoomError(400, '選択肢を確認してください。');
     const answer = { choiceIndex, answeredAt: now, elapsedMs: Math.max(0, now.toMillis() - state.turn.startedAt.toMillis()) };
     state.answers.set(uid, answer);
-    tx.create(state.ref.collection('answers').doc(uid), answer);
-    if (state.answers.size === state.uids.length) finishTurn(tx, roomRef, data, state, now);
-    else tx.update(state.ref, { answeredUids: [...state.answers.keys()] });
+    if (state.answers.size === state.uids.length) {
+      await finishTurn(tx, roomRef, data, state, now, { uid, answer });
+    } else {
+      tx.create(state.ref.collection('answers').doc(uid), answer);
+      tx.update(state.ref, { answeredUids: [...state.answers.keys()] });
+    }
     return { accepted: true, duplicate: false };
   });
 }
@@ -222,7 +255,7 @@ export async function advanceGame(uid: string, roomId: string, raw: unknown) {
     const now = Timestamp.now();
     if (data.status === 'answering') {
       if (now.toMillis() < state.turn.deadlineAt.toMillis()) throw new RoomError(409, '回答の受付中です。');
-      return finishTurn(tx, roomRef, data, state, now);
+      return await finishTurn(tx, roomRef, data, state, now);
     }
     if (data.battle) {
       if (data.status !== 'result' || !shouldAdvance({ readyCount: state.turn.readyUids?.length ?? 0,

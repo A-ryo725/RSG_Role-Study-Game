@@ -1,5 +1,24 @@
 # 変更履歴
 
+## 2026-12-19 機能・UI/UXを維持した読み込み・動作スピード改善（perf/optimize-speed）
+- 機能・見た目・操作感を一切変えず、3D描画・通信・音声・状態管理のボトルネックを改善
+- バトル画面・3D読み込み／描画
+  - `src/components/three/BattleDungeonScene.tsx`：`StageProp` に `cloneMaterials={false}` を追加しシェーダー再コンパイルを防止。1階で必要なステージ・雑魚GLBを最優先読み込みし、後続の雑魚・ボス・ちびモデルをアイドル時に段階プリロード。カメラ収束後の毎フレーム計算スキップ、ヒット／攻撃エフェクトのジオメトリ共有を追加
+  - `src/components/three/GlbOrFallback.tsx`：`tintEmissive` / `restoreEmissive` で対象マテリアル配列と適用状態をキャッシュし、毎フレームの `traverse()` を排除
+  - `src/app/raid/page.tsx` / `src/components/OnlineRoomPanel.tsx`：ソロのクイズ生成待ち中およびオンライン待機中にバトル3Dチャンク・効果音を先読み
+- オンラインバトル再描画・サーバーAPI高速化
+  - `src/lib/firebase/useOnlineTurn.ts` / `src/components/battle/OnlineBattleRoom.tsx`：500ms周期の `setNow` による全体再描画を境界時刻ピンポイントの `setTimeout` と独立 `AdvanceCountdown` へ置換し、重複していたウォレット購読を整理
+  - `src/lib/server/turnService.ts`：Firestoreトランザクション内で終了時（`final=true`）のみ全員分のウォレット・報酬・牧場ドキュメントを並列読み取りするよう最適化
+  - `src/app/api/extract-materials/route.ts` / `src/lib/server/materialQuiz.ts`：複数資料ファイルの読み込み・抽出処理を `Promise.all` で並列化
+- 牧場・ボス図鑑の3D軽量化
+  - `src/components/three/RanchDioramaScene.tsx`：飛び石・白木2段フェンス・野花パッチ・雲のジオメトリ統合と浮遊パーティクルの `InstancedMesh` 化により約210 Draw Callsを削減
+  - `src/components/three/RanchPondWaterfall.tsx`：水シェーダーマテリアルのアンマウント時 `dispose()` と泡ジオメトリ／マテリアル共有を追加
+  - `src/components/three/DexModelViewer.tsx` / `src/app/dex/page.tsx`：一覧カードにモーダル表示中の背面描画停止（`paused`）と `cloneMaterials={false}` を適用し、詳細モーダルの姿／王冠切替時のWebGL `<Canvas>` 再生成を廃止
+- 音声・状態管理・キャッシュ・バンドル設定
+  - `src/components/HomeBgm.tsx` / `src/lib/sound.ts`：共有 `AudioContext` でのデコード済み `AudioBuffer` キャッシュ、`canPlayType` による対応形式優先（Ogg非対応環境での二重DL防止）、再生有効時のみの遅延ロードを実装
+  - `src/lib/firebase/rooms.ts` / `src/lib/firebase/useOnlineRanch.ts` / `src/lib/firebase/useOnlineWallet.ts` / `src/lib/appStore.tsx`：同一UIDの `onlineRanches`・`onlineWallets` Firestore購読を参照カウント方式で1本に共有化。`appStore` の `localStorage` 自動保存を300msデバウンス（`pagehide`/`beforeunload` で即時保存）＋ Context `value` を `useMemo` 化
+  - `next.config.ts` / `src/app/layout.tsx`：`/images/`・`/sprites/`・`/bosses/` の `Cache-Control` 追加、`experimental.optimizePackageImports` 設定、`Noto_Sans_JP` に `display: 'swap'` を明示
+
 ## 2026-12-18 READMEにレイド準備画面・バトル画面・ボス牧場画面のスクリーンショットを追加（claude/vigilant-thompson-2407mt）
 - `docs/images/raid.webp`：レイド出撃準備画面（グループ作成・詳細設定を開いた状態）を追加
 - `docs/images/battle.webp`：バトル画面（B1F・4択）を追加

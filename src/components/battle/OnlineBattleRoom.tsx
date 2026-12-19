@@ -139,6 +139,19 @@ const OnlineTimerBar = React.memo(function OnlineTimerBar({ startedAtMs, deadlin
   </>;
 });
 
+/** 解説中の「あと○秒」だけを局所更新し、バトル画面全体の定期再描画を防ぐ */
+const AdvanceCountdown = React.memo(function AdvanceCountdown({ advanceAtMs }: { advanceAtMs: number | null }) {
+  const [sec, setSec] = useState(() => Math.max(0, Math.ceil(((advanceAtMs ?? Date.now()) - Date.now()) / 1000)));
+  useEffect(() => {
+    if (advanceAtMs === null) { setSec(0); return; }
+    const update = () => setSec(Math.max(0, Math.ceil((advanceAtMs - Date.now()) / 1000)));
+    update();
+    const timer = setInterval(update, 500);
+    return () => clearInterval(timer);
+  }, [advanceAtMs]);
+  return <>{sec}</>;
+});
+
 /** 復習用に記録する、結果の出た問題 */
 interface AnsweredQuestion { index: number; prompt: string; answer: string; evidence: string; ownCorrect: boolean }
 
@@ -163,7 +176,10 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
       setRematchBusy(false);
     }
   };
-  const { turn, ownChoice, busy, error, now, effects, act, applyItem } = useOnlineTurn(room, uid);
+  const { turn, ownChoice, busy, error, now, effects, act, applyItem } = useOnlineTurn(room, uid, {
+    tickMs: null,
+    subscribeWallet: false,
+  });
   const { wallet } = useOnlineWallet();
   const [mode, setMode] = useState<'3d' | 'ui'>('3d');
   const [showResult, setShowResult] = useState(false);
@@ -481,7 +497,6 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
   const phase = revealed ? (finished ? 'finalReveal' : 'reveal') : 'answering';
   const readyUids = turn?.readyUids ?? [];
   const selfReady = readyUids.includes(uid);
-  const advanceSecondsLeft = Math.max(0, Math.ceil(((turn?.advanceAtMs ?? now) - now) / 1000));
   const selfPickedIndex = revealed ? turn?.result?.answers.find((answer) => answer.uid === uid)?.choiceIndex ?? null : ownChoice;
 
   const answer = useCallback((index: number) => {
@@ -642,7 +657,7 @@ function OnlineBattleView({ room, battle, members, uid, selfAvatarImage }: {
         <button type="button" onClick={ready} disabled={busy} title="何かキーを押しても次へ進めます" className="rpg-btn-gold px-4 py-1 text-xs font-black sm:py-1.5 !shadow-none !transform-none">次へ</button>
       )}
       <span className="whitespace-nowrap text-[10px] font-bold text-[#78350f]">
-        全員で次へ {readyUids.length}/{members.length}・あと{advanceSecondsLeft}秒
+        全員で次へ {readyUids.length}/{members.length}・あと<AdvanceCountdown advanceAtMs={turn?.advanceAtMs ?? null} />秒
       </span>
     </div>
   );

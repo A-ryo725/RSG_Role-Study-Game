@@ -23,7 +23,7 @@ import {
 import { DIFFICULTY_META } from '@/data/mockData';
 import { deriveLectureTitleFromFileNames } from '@/lib/battle/enemyRoster';
 import { useAppStore } from '@/lib/appStore';
-import { playSfx } from '@/lib/sound';
+import { playSfx, preloadBattleSfx } from '@/lib/sound';
 import { AnswerFormat, Difficulty } from '@/types';
 import { BATTLE_PLANS, planGenerationBatches } from '@/lib/battle/progress';
 import { generateAllQuestions, QuizGenerationError } from '@/lib/quizBatchGeneration';
@@ -559,6 +559,9 @@ export default function RaidCreatePage() {
     playSfx('click', soundEnabled);
     setGenerationNotice(null);
     setIsGenerating(true);
+    // 生成待ちの数秒間にバトル用 3D チャンクと効果音を先読みし、遷移直後の表示待ちを短縮する
+    void import('@/components/three/BattleDungeonScene').catch(() => {});
+    preloadBattleSfx();
 
     const finalTitle = resolvedLectureTitle;
     const sourceLabel =
