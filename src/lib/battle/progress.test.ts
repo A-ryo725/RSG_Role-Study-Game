@@ -6,6 +6,7 @@ import {
   applyHitToEnemy,
   minimumHitsToClear,
   planGenerationBatches,
+  planSoloFastStartBatches,
   buildBattlePlan,
   mobHpForFloor,
 } from './progress.ts';
@@ -94,4 +95,25 @@ test('buildBattlePlan reduces last mob hp for remainder', () => {
   assert.equal(p.mobCount, 4);
   assert.equal(p.lastMobHp, 2);
   assert.equal(minimumHitsToClear(p), 15);
+});
+
+test('planSoloFastStartBatches splits mob batches small with fast initial batch', () => {
+  assert.deepEqual(planSoloFastStartBatches(BATTLE_PLANS.easy), [
+    { stage: 'mob', count: 2 },
+    { stage: 'mob', count: 3 },
+    { stage: 'boss', count: 3 },
+  ]);
+  assert.deepEqual(planSoloFastStartBatches(BATTLE_PLANS.normal), [
+    { stage: 'mob', count: 3 },
+    { stage: 'mob', count: 4 },
+    { stage: 'mob', count: 3 },
+    { stage: 'boss', count: 4 },
+  ]);
+  assert.deepEqual(planSoloFastStartBatches(BATTLE_PLANS.hard), [
+    { stage: 'mob', count: 3 },
+    { stage: 'mob', count: 4 },
+    { stage: 'mob', count: 4 },
+    { stage: 'mob', count: 4 },
+    { stage: 'boss', count: 5 },
+  ]);
 });

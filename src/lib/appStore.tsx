@@ -125,6 +125,10 @@ interface AppContextValue {
   }) => RaidRoom;
   getRoomById: (roomId: string) => RaidRoom | null;
   appendRoomQuestions: (roomId: string, questions: QuizQuestion[]) => void;
+  updateRoomExtras: (
+    roomId: string,
+    extras: { keyPoints?: string[]; ranchWords?: RanchWordItem[] }
+  ) => void;
   monsters: RanchMonster[];
   updateMonsterState: (monsterId: string, state: RanchMotion) => void;
   toggleMonsterFavorite: (monsterId: string) => void;
@@ -866,6 +870,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  // 裏で生成した3行まとめ・牧場ワードをルームのボス情報へ反映する
+  const updateRoomExtras = (
+    roomId: string,
+    extras: { keyPoints?: string[]; ranchWords?: RanchWordItem[] }
+  ) => {
+    const hasKeyPoints = Boolean(extras.keyPoints && extras.keyPoints.length > 0);
+    const hasRanchWords = Boolean(extras.ranchWords && extras.ranchWords.length > 0);
+    if (!hasKeyPoints && !hasRanchWords) return;
+    setRooms((prev) => {
+      const room = prev[roomId];
+      if (!room) return prev;
+      return {
+        ...prev,
+        [roomId]: {
+          ...room,
+          boss: {
+            ...room.boss,
+            ...(hasKeyPoints ? { keyPoints: extras.keyPoints! } : {}),
+            ...(hasRanchWords ? { ranchWords: extras.ranchWords! } : {}),
+          },
+        },
+      };
+    });
+  };
+
   const updateMonsterState = (monsterId: string, state: RanchMotion) => {
     setMonsters((prev) =>
       prev.map((m) =>
@@ -1077,6 +1106,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       createRoomFromRaidSetup,
       getRoomById,
       appendRoomQuestions,
+      updateRoomExtras,
       monsters,
       updateMonsterState,
       toggleMonsterFavorite,
