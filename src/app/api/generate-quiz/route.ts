@@ -16,7 +16,7 @@ export async function POST(request: Request) {
 
   const rateError = checkRateLimit(request, {
     bucket: 'generate-quiz',
-    maxRequests: 6,
+    maxRequests: 16,
     windowMs: 60_000,
   });
   if (rateError) return rateError;

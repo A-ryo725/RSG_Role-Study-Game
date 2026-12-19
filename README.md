@@ -8,8 +8,8 @@
 
 仲間と答えて「単位ボス」を倒す、協力型のテスト勉強RPG。<br>
 
-公開URL: https://rsg-role-study-game.vercel.app/ <br>
-デモ動画: 準備中
+公開URL：https://rsg-role-study-game.vercel.app/ <br>
+デモ動画：https://youtu.be/MAlOmpzPw-I
 
 </div>
 
@@ -78,28 +78,28 @@
 
 <table>
   <tr>
-    <th>ホーム</th>
-    <th>レイド準備</th>
+    <th width="50%">ホーム</th>
+    <th width="50%">レイド準備</th>
   </tr>
   <tr>
-    <td><img src="docs/images/home.png" width="400" alt="ホーム画面"></td>
-    <td><img src="docs/images/raid.png" width="400" alt="レイド準備画面"></td>
+    <td><img src="docs/images/home.webp" width="400" alt="ホーム画面"></td>
+    <td><img src="docs/images/raid.webp" width="400" alt="レイド準備画面"></td>
   </tr>
   <tr>
     <td>レイド出撃・ボス牧場・交換所・ボス図鑑への入口。試験日のカウントダウンと直近7日の学習カレンダーを表示</td>
     <td>資料(PDF・PPTX・PNG)の添付、難易度・回答形式(4択/〇×)・制限時間(10/15/20秒)の設定。「1人で出撃」(NPCの仲間と協力)か、グループ作成(QRコード・招待リンク)を選ぶ</td>
   </tr>
   <tr>
-    <th>バトル</th>
-    <th>ボス牧場</th>
+    <th width="50%">バトル</th>
+    <th width="50%">ボス牧場</th>
   </tr>
   <tr>
-    <td><img src="docs/images/battle.png" width="400" alt="バトル画面"></td>
-    <td><img src="docs/images/ranch.png" width="400" alt="ボス牧場画面"></td>
+    <td><img src="docs/images/battle.webp" width="400" alt="バトル画面"></td>
+    <td><img src="docs/images/ranch.webp" width="400" alt="ボス牧場画面"></td>
   </tr>
   <tr>
     <td>3Dのダンジョンで敵と戦う。左に敵とHP、右に問題と選択肢。重い端末向けに軽量2D表示へ切り替えられる</td>
-    <td>倒したボスが3Dの浮島で暮らす。タップすると授業の重要キーワードを話す</td>
+    <td>倒したボスが牧場で暮らす。タップすると授業の重要キーワードを話す</td>
   </tr>
 </table>
 
@@ -211,21 +211,9 @@
 
 ### システム構成
 
-```mermaid
-flowchart LR
-  B[ブラウザ<br>Next.js / React / Three.js]
-  API["Next.js API<br>Route Handlers<br>(Vercel)"]
-  AUTH[Firebase Auth]
-  FS[(Cloud Firestore)]
-  AI[Gemini API]
+<img src="docs/diagrams/system-architecture.png" width="900" alt="システム構成図：利用者（ホストのPC・参加者のスマホ）が Vercel 上の Next.js の画面と API を使い、API が Firebase（Authentication・Cloud Firestore）と Gemini API につながる。①ログイン〜⑦全員の画面へ配信までの流れを番号付きの矢印で表示">
 
-  B -- ログイン --> AUTH
-  B -- IDトークン付きリクエスト --> API
-  API -- 本人・参加権限の確認 --> AUTH
-  API -- トランザクションで更新 --> FS
-  API -- 資料のテキスト・画像 --> AI
-  FS -- onSnapshot で配信 --> B
-```
+編集用の元データ：[docs/diagrams/system-architecture.drawio](docs/diagrams/system-architecture.drawio)（draw.io で開けます）
 
 | 保存先 | 内容 | 読める人 |
 | --- | --- | --- |
@@ -243,11 +231,11 @@ flowchart LR
 **必要なもの：** Node.js 24.12以上 25未満(`.nvmrc` は 24.24.0)、npm
 
 ```bash
-git clone https://github.com/A-ryo725/giiku_Hackathon.git
+git clone https://github.com/A-ryo725/RSG_Role-Study-Game.git
 ```
 
 ```bash
-cd giiku_Hackathon
+cd RSG_Role-Study-Game
 ```
 
 ```bash
@@ -292,8 +280,6 @@ npm run dev
 | `npm run test:rooms:emulator` | ルーム・ターン・ショップ・牧場の結合テスト(Emulator) |
 | `npm run test:auth:emulator` | 認証の結合テスト(Emulator) |
 
-<!-- 上の手順はこのREADMEを書いた時点では実行して確認していません -->
-
 <br>
 
 ## 資料
@@ -333,7 +319,7 @@ npm run dev
 
 | メンバー | 担当 |
 | --- | --- |
-| [ri1213ts](https://github.com/ri1213ts) | AI・クイズ生成 |
-| [A-ryo725](https://github.com/A-ryo725) | バトル画面・演出 |
-| [re-ChillKoha](https://github.com/re-ChillKoha) | ルーム・同期・基盤 |
-| [iri-238](https://github.com/iri-238) | 牧場・ポイント・前後の画面 |
+| [riku](https://github.com/ri1213ts) | AI・クイズ生成 |
+| [A.R](https://github.com/A-ryo725) | バトル画面・演出 |
+| [kuroneko](https://github.com/re-ChillKoha) | ルーム・同期・基盤 |
+| [Ikemoto Rai](https://github.com/iri-238) | 牧場・ポイント・前後の画面 |

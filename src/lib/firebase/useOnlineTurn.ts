@@ -9,7 +9,7 @@ import {
   subscribeOnlineWallet,
   subscribeToTurn,
 } from '@/lib/firebase/rooms';
-import type { GameAction, LobbyRoom, PublicTurn } from '@/lib/roomContracts';
+import { BATTLE_INTRO_MS, type GameAction, type LobbyRoom, type PublicTurn } from '@/lib/roomContracts';
 import type { OnlineItemEffects, OnlineItemId } from '@/lib/onlineItems';
 
 /** 締切・次問の時刻を過ぎていないか確かめる間隔 */
@@ -17,11 +17,19 @@ const ADVANCE_CHECK_INTERVAL_MS = 2000;
 /** 表示用の現在時刻を更新する間隔 */
 const NOW_TICK_MS = 500;
 
+interface UseOnlineTurnOptions {
+  /** 現在時刻の定期更新間隔（ms）。null のときは開始・締切などの境界時刻のみ更新する */
+  tickMs?: number | null;
+  /** オンラインPtをこのフック側で購読するか（呼び出し元で useOnlineWallet を使う場合は false で重複購読を避ける） */
+  subscribeWallet?: boolean;
+}
+
 /**
  * オンラインバトルの1ターン分の状態（問題・自分の回答・アイテム効果・獲得Pt）と操作をまとめたフック。
  * 表示（RoomTurnPanel／OnlineBattleRoom）と通信を分けるために使う。
  */
-export function useOnlineTurn(room: LobbyRoom, uid: string) {
+export function useOnlineTurn(room: LobbyRoom, uid: string, options: UseOnlineTurnOptions = {}) {
+  const { tickMs = NOW_TICK_MS, subscribeWallet = true } = options;
   const [turnState, setTurn] = useState<PublicTurn | null>(null);
   const [ownChoice, setOwnChoice] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,25 +52,40 @@ export function useOnlineTurn(room: LobbyRoom, uid: string) {
   }, [room.roomId, room.currentTurn, uid, hasBattle]);
 
   useEffect(() => {
-    if (!hasBattle) return;
+    if (!hasBattle || !subscribeWallet) return;
     return subscribeOnlineWallet(uid, setOnlinePoints, () => setError('オンライン獲得Ptを読み取れません。'));
-  }, [uid, hasBattle]);
+  }, [uid, hasBattle, subscribeWallet]);
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), NOW_TICK_MS);
+    if (tickMs === null) return;
+    const timer = setInterval(() => setNow(Date.now()), tickMs);
     return () => clearInterval(timer);
-  }, []);
+  }, [tickMs]);
+
+  // 境界時刻のみ更新するモード：回答中・待機中の毎500ms全体再描画を避け、状態が変わる瞬間だけ1回更新する
+  useEffect(() => {
+    if (tickMs !== null || !turn) return;
+    const current = Date.now();
+    const candidates: number[] = [];
+    if (turn.waitingForLoad) candidates.push(turn.startedAtMs - BATTLE_INTRO_MS);
+    candidates.push(turn.startedAtMs, turn.deadlineAtMs);
+    if (turn.advanceAtMs !== null) candidates.push(turn.advanceAtMs);
+    const nextBoundary = candidates.filter((t) => t > current).sort((a, b) => a - b)[0];
+    if (nextBoundary === undefined) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, nextBoundary - current) + 16);
+    return () => clearTimeout(timer);
+  }, [tickMs, turn, now]);
 
   useEffect(() => {
     let active = true;
     setTurn(null); setOwnChoice(null); setError('');
     if (room.currentTurn < 0) return;
     const stop = subscribeToTurn(room.roomId, room.currentTurn, uid,
-      (value) => { if (active) setTurn(value); },
+      (value) => { if (active) { setTurn(value); if (tickMs === null) setNow(Date.now()); } },
       (value) => { if (active) setOwnChoice(value); },
       () => { if (active) setError('問題を読み取れません。参加権限やFirestoreルールを確認してください。'); });
     return () => { active = false; stop(); };
-  }, [room.roomId, room.currentTurn, uid]);
+  }, [room.roomId, room.currentTurn, uid, tickMs]);
 
   const advance = useCallback(async () => {
     if (advancing.current || room.status === 'finished' || room.currentTurn < 0) return;

@@ -4,6 +4,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -13,14 +14,8 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
-import {
-  collection,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-} from 'firebase/firestore';
 import { mergeOnlineRanchMonsters, withoutLegacyInitialMonsters } from '@/lib/ranchMerge';
+import { subscribeSharedOnlineRanch } from '@/lib/firebase/rooms';
 import {
   getFirebaseClient,
   hasFirebaseConfiguration,
@@ -130,6 +125,10 @@ interface AppContextValue {
   }) => RaidRoom;
   getRoomById: (roomId: string) => RaidRoom | null;
   appendRoomQuestions: (roomId: string, questions: QuizQuestion[]) => void;
+  updateRoomExtras: (
+    roomId: string,
+    extras: { keyPoints?: string[]; ranchWords?: RanchWordItem[] }
+  ) => void;
   monsters: RanchMonster[];
   updateMonsterState: (monsterId: string, state: RanchMotion) => void;
   toggleMonsterFavorite: (monsterId: string) => void;
@@ -419,32 +418,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // ログイン中のデータ自動保存（アカウントは永続、ゲストはタブ内セッションのみ）
+  // 連続した状態更新でメインスレッドを止めないよう 300ms デバウンスしつつ、離脱時は即時保存する
   useEffect(() => {
     if (!hydrated || !isLoggedIn) return;
-    const payload: StoredAccountPayload = {
-      profile,
-      helperItems,
-      rooms,
-      monsters,
-      dismissedMonsterIds,
-    };
-    try {
-      if (firebaseEnabled && accountKey) {
-        localStorage.setItem(
-          `${FIREBASE_DATA_PREFIX}${accountKey}`,
-          JSON.stringify(payload)
-        );
-      } else if (authMode === 'account' && accountKey) {
-        localStorage.setItem(
-          `${ACCOUNT_DATA_PREFIX}${accountKey}`,
-          JSON.stringify(payload)
-        );
-      } else if (authMode === 'guest') {
-        sessionStorage.setItem(GUEST_DATA_KEY, JSON.stringify(payload));
+    const persist = () => {
+      const payload: StoredAccountPayload = {
+        profile,
+        helperItems,
+        rooms,
+        monsters,
+        dismissedMonsterIds,
+      };
+      try {
+        if (firebaseEnabled && accountKey) {
+          localStorage.setItem(
+            `${FIREBASE_DATA_PREFIX}${accountKey}`,
+            JSON.stringify(payload)
+          );
+        } else if (authMode === 'account' && accountKey) {
+          localStorage.setItem(
+            `${ACCOUNT_DATA_PREFIX}${accountKey}`,
+            JSON.stringify(payload)
+          );
+        } else if (authMode === 'guest') {
+          sessionStorage.setItem(GUEST_DATA_KEY, JSON.stringify(payload));
+        }
+      } catch {
+        // ignore quota error
       }
-    } catch {
-      // ignore quota error
-    }
+    };
+
+    const timer = window.setTimeout(persist, 300);
+    const flush = () => {
+      window.clearTimeout(timer);
+      persist();
+    };
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+    };
   }, [
     hydrated,
     isLoggedIn,
@@ -472,30 +487,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!hydrated || !firebaseEnabled || !isLoggedIn || !profile.uid) return;
     let active = true;
     try {
-      const ref = collection(
-        getFirebaseClient().db,
-        'onlineRanches',
-        profile.uid,
-        'monsters'
-      );
-      const stop = onSnapshot(
-        query(ref, orderBy('updatedAt', 'desc'), limit(100)),
-        (snapshot) => {
-          if (!active) return;
-          const onlineMonsters = snapshot.docs
-            .map((doc) => doc.data()?.monster as RanchMonster | undefined)
-            .filter((m): m is RanchMonster => Boolean(m && typeof m.id === 'string'));
-          if (onlineMonsters.length > 0) {
-            const dismissedSet = new Set(dismissedIdsRef.current);
-            setMonsters((prev) =>
-              mergeOnlineRanchMonsters(prev, onlineMonsters, dismissedSet)
-            );
-          }
-        },
-        () => {
-          // 接続エラーや未設定時は既存の牧場データを維持する
+      const stop = subscribeSharedOnlineRanch(profile.uid, (snap) => {
+        if (!active || snap.loading || snap.error) return;
+        if (snap.monsters.length > 0) {
+          const dismissedSet = new Set(dismissedIdsRef.current);
+          setMonsters((prev) =>
+            mergeOnlineRanchMonsters(prev, snap.monsters, dismissedSet)
+          );
         }
-      );
+      });
       return () => {
         active = false;
         stop();
@@ -870,6 +870,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  // 裏で生成した3行まとめ・牧場ワードをルームのボス情報へ反映する
+  const updateRoomExtras = (
+    roomId: string,
+    extras: { keyPoints?: string[]; ranchWords?: RanchWordItem[] }
+  ) => {
+    const hasKeyPoints = Boolean(extras.keyPoints && extras.keyPoints.length > 0);
+    const hasRanchWords = Boolean(extras.ranchWords && extras.ranchWords.length > 0);
+    if (!hasKeyPoints && !hasRanchWords) return;
+    setRooms((prev) => {
+      const room = prev[roomId];
+      if (!room) return prev;
+      return {
+        ...prev,
+        [roomId]: {
+          ...room,
+          boss: {
+            ...room.boss,
+            ...(hasKeyPoints ? { keyPoints: extras.keyPoints! } : {}),
+            ...(hasRanchWords ? { ranchWords: extras.ranchWords! } : {}),
+          },
+        },
+      };
+    });
+  };
+
   const updateMonsterState = (monsterId: string, state: RanchMotion) => {
     setMonsters((prev) =>
       prev.map((m) =>
@@ -1047,52 +1072,71 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const toggleSound = () => setSoundEnabled((prev) => !prev);
 
+  const contextValue = useMemo<AppContextValue>(
+    () => ({
+      firebaseEnabled,
+      authBusy,
+      authError,
+      loginWithEmail,
+      registerWithEmail,
+      loginWithGoogle,
+      loginWithGoogleAccount,
+      resetPassword,
+      hydrated,
+      isLoggedIn,
+      authMode,
+      loginMethod: firebaseEnabled
+        ? firebaseLoginMethod
+        : authMode === 'account'
+          ? 'nickname'
+          : null,
+      profile,
+      loginWithCredentials,
+      loginAsGuest,
+      upgradeGuestToAccount,
+      logout,
+      updateNickname,
+      updateAvatar,
+      addUnitPoints,
+      spendUnitPoints,
+      helperItems,
+      buyHelperItem,
+      consumeHelperItem,
+      rooms,
+      createRoomFromRaidSetup,
+      getRoomById,
+      appendRoomQuestions,
+      updateRoomExtras,
+      monsters,
+      updateMonsterState,
+      toggleMonsterFavorite,
+      deleteMonster,
+      recordBattleOutcome,
+      reviewMonsterSuccess,
+      feedMonster,
+      soundEnabled,
+      toggleSound,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      firebaseEnabled,
+      authBusy,
+      authError,
+      hydrated,
+      isLoggedIn,
+      authMode,
+      firebaseLoginMethod,
+      accountKey,
+      profile,
+      helperItems,
+      rooms,
+      monsters,
+      soundEnabled,
+    ]
+  );
+
   return (
-    <AppStoreContext.Provider
-      value={{
-        firebaseEnabled,
-        authBusy,
-        authError,
-        loginWithEmail,
-        registerWithEmail,
-        loginWithGoogle,
-        loginWithGoogleAccount,
-        resetPassword,
-        hydrated,
-        isLoggedIn,
-        authMode,
-        loginMethod: firebaseEnabled
-          ? firebaseLoginMethod
-          : authMode === 'account'
-            ? 'nickname'
-            : null,
-        profile,
-        loginWithCredentials,
-        loginAsGuest,
-        upgradeGuestToAccount,
-        logout,
-        updateNickname,
-        updateAvatar,
-        addUnitPoints,
-        spendUnitPoints,
-        helperItems,
-        buyHelperItem,
-        consumeHelperItem,
-        rooms,
-        createRoomFromRaidSetup,
-        getRoomById,
-        appendRoomQuestions,
-        monsters,
-        updateMonsterState,
-        toggleMonsterFavorite,
-        deleteMonster,
-        recordBattleOutcome,
-        reviewMonsterSuccess,
-        feedMonster,
-        soundEnabled,
-        toggleSound,
-      }}
-    >
+    <AppStoreContext.Provider value={contextValue}>
       {children}
     </AppStoreContext.Provider>
   );

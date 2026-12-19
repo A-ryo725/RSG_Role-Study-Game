@@ -44,11 +44,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const items = [];
-    const textChunks: string[] = [];
-    const visionFileNames: string[] = [];
-    let totalOriginalBytes = 0;
-
+    const validatedFiles: { file: File; mimeType: NonNullable<ReturnType<typeof resolveSupportedMimeType>> }[] = [];
     for (const file of fileEntries) {
       const mimeType = resolveSupportedMimeType(file.name);
       if (!mimeType) {
@@ -63,31 +59,50 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      validatedFiles.push({ file, mimeType });
+    }
 
-      const buffer = Buffer.from(await file.arrayBuffer());
-      if (!hasValidMagicBytes(buffer, mimeType)) {
-        return NextResponse.json(
-          {
-            error: `ファイル「${file.name}」の中身が拡張子と一致しません。正しい PDF・PPTX・PNG ファイルを選択してください`,
-          },
-          { status: 400 }
-        );
+    const processed = await Promise.all(
+      validatedFiles.map(async ({ file, mimeType }) => {
+        const buffer = Buffer.from(await file.arrayBuffer());
+        if (!hasValidMagicBytes(buffer, mimeType)) {
+          return {
+            errorResponse: NextResponse.json(
+              {
+                error: `ファイル「${file.name}」の中身が拡張子と一致しません。正しい PDF・PPTX・PNG ファイルを選択してください`,
+              },
+              { status: 400 }
+            ),
+          };
+        }
+        const extracted = await extractMaterialFromBuffer({
+          fileName: file.name,
+          mimeType,
+          buffer,
+        });
+        if (extracted.garbledDetected && mimeType === PPTX_MIME_TYPE) {
+          return {
+            errorResponse: NextResponse.json(
+              { error: `「${file.name}」: ${PPTX_GARBLED_ERROR_MESSAGE}` },
+              { status: 400 }
+            ),
+          };
+        }
+        return { fileSize: file.size, extracted };
+      })
+    );
+
+    const items = [];
+    const textChunks: string[] = [];
+    const visionFileNames: string[] = [];
+    let totalOriginalBytes = 0;
+
+    for (const entry of processed) {
+      if ('errorResponse' in entry && entry.errorResponse) {
+        return entry.errorResponse;
       }
-
-      totalOriginalBytes += file.size;
-      const extracted = await extractMaterialFromBuffer({
-        fileName: file.name,
-        mimeType,
-        buffer,
-      });
-
-      if (extracted.garbledDetected && mimeType === PPTX_MIME_TYPE) {
-        return NextResponse.json(
-          { error: `「${file.name}」: ${PPTX_GARBLED_ERROR_MESSAGE}` },
-          { status: 400 }
-        );
-      }
-
+      totalOriginalBytes += entry.fileSize;
+      const { extracted } = entry;
       items.push({
         fileName: extracted.fileName,
         mimeType: extracted.mimeType,

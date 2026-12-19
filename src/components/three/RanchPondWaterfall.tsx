@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FittedGlb } from './GlbModel';
@@ -454,6 +454,27 @@ export const PondAndWaterfall = React.memo(function PondAndWaterfall() {
     [time, fall.length]
   );
 
+  const splashFoamGeometry = useMemo(() => new THREE.IcosahedronGeometry(1, 1), []);
+  const splashFoamMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, flatShading: true, transparent: true, opacity: 0.95 }),
+    []
+  );
+  const splashFoamMatBottom = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, flatShading: true, transparent: true, opacity: 0.75 }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      pondMaterial.dispose();
+      streamMaterial.dispose();
+      fallMaterial.dispose();
+      splashFoamGeometry.dispose();
+      splashFoamMat.dispose();
+      splashFoamMatBottom.dispose();
+    };
+  }, [pondMaterial, streamMaterial, fallMaterial, splashFoamGeometry, splashFoamMat, splashFoamMatBottom]);
+
   const padRefs = useRef<(THREE.Group | null)[]>([]);
   const splashRefs = useRef<(THREE.Group | null)[]>([]);
   const dropletsRef = useRef<THREE.InstancedMesh>(null);
@@ -639,16 +660,13 @@ export const PondAndWaterfall = React.memo(function PondAndWaterfall() {
             [0.12, -0.03, -0.12, 0.13],
             [0.12, -0.02, 0.18, 0.12],
           ].map(([px, py, pz, r], k) => (
-            <mesh key={k} position={[px, py, pz * (i === SPLASH_POINTS.length - 1 ? 1.25 : 1)]}>
-              <icosahedronGeometry args={[r * (i === SPLASH_POINTS.length - 1 ? 0.75 : 1), 1]} />
-              <meshStandardMaterial
-                color="#ffffff"
-                roughness={0.6}
-                flatShading
-                transparent
-                opacity={i === SPLASH_POINTS.length - 1 ? 0.75 : 0.95}
-              />
-            </mesh>
+            <mesh
+              key={k}
+              position={[px, py, pz * (i === SPLASH_POINTS.length - 1 ? 1.25 : 1)]}
+              scale={r * (i === SPLASH_POINTS.length - 1 ? 0.75 : 1)}
+              geometry={splashFoamGeometry}
+              material={i === SPLASH_POINTS.length - 1 ? splashFoamMatBottom : splashFoamMat}
+            />
           ))}
         </group>
       ))}

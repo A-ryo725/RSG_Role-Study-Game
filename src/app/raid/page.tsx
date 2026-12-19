@@ -23,10 +23,17 @@ import {
 import { DIFFICULTY_META } from '@/data/mockData';
 import { deriveLectureTitleFromFileNames } from '@/lib/battle/enemyRoster';
 import { useAppStore } from '@/lib/appStore';
-import { playSfx } from '@/lib/sound';
+import { playSfx, preloadBattleSfx } from '@/lib/sound';
 import { AnswerFormat, Difficulty } from '@/types';
-import { BATTLE_PLANS, planGenerationBatches } from '@/lib/battle/progress';
-import { generateAllQuestions, QuizGenerationError } from '@/lib/quizBatchGeneration';
+import { BATTLE_PLANS, planSoloFastStartBatches } from '@/lib/battle/progress';
+import {
+  notifySoloRefillProgress,
+  registerSoloRefill,
+} from '@/lib/battle/soloRefillRegistry';
+import {
+  QuizGenerationError,
+  startProgressiveQuizGeneration,
+} from '@/lib/quizBatchGeneration';
 import {
   ONLINE_BATCH_RETRYABLE_STATUSES,
   QUIZ_BATCH_MAX_RETRIES,
@@ -108,6 +115,8 @@ export default function RaidCreatePage() {
     firebaseEnabled,
     soundEnabled,
     createRoomFromRaidSetup,
+    appendRoomQuestions,
+    updateRoomExtras,
   } = useAppStore();
   const router = useRouter();
 
@@ -559,6 +568,9 @@ export default function RaidCreatePage() {
     playSfx('click', soundEnabled);
     setGenerationNotice(null);
     setIsGenerating(true);
+    // 生成待ちの数秒間にバトル用 3D チャンクと効果音を先読みし、遷移直後の表示待ちを短縮する
+    void import('@/components/three/BattleDungeonScene').catch(() => {});
+    preloadBattleSfx();
 
     const finalTitle = resolvedLectureTitle;
     const sourceLabel =
@@ -592,9 +604,9 @@ export default function RaidCreatePage() {
     };
 
     try {
-      const result = await generateAllQuestions({
+      const progressive = await startProgressiveQuizGeneration({
         idToken: await materialToken(),
-        batches: planGenerationBatches(BATTLE_PLANS[difficulty]),
+        batches: planSoloFastStartBatches(BATTLE_PLANS[difficulty]),
         format,
         buildFormData,
       });
@@ -604,9 +616,34 @@ export default function RaidCreatePage() {
         difficulty,
         format,
         timeLimitSec,
-        customQuestions: result.questions,
-        customKeyPoints: result.keyPoints.length > 0 ? result.keyPoints : undefined,
-        customRanchWords: result.ranchWords,
+        customQuestions: progressive.initial.questions,
+        customKeyPoints:
+          progressive.initial.keyPoints.length > 0
+            ? progressive.initial.keyPoints
+            : undefined,
+        customRanchWords: progressive.initial.ranchWords,
+      });
+      registerSoloRefill(room.roomId, progressive.background);
+      progressive.attachFollowup({
+        onBatch: (batch) => {
+          if (batch.questions.length > 0) {
+            appendRoomQuestions(room.roomId, batch.questions);
+          }
+          if (
+            (batch.keyPoints && batch.keyPoints.length > 0) ||
+            (batch.ranchWords && batch.ranchWords.length > 0)
+          ) {
+            updateRoomExtras(room.roomId, {
+              keyPoints: batch.keyPoints,
+              ranchWords: batch.ranchWords,
+            });
+          }
+          notifySoloRefillProgress(room.roomId);
+        },
+        onError: (err) => {
+          console.warn('[quizBatch:progressive] 裏生成バッチの一部が失敗しました', err);
+          notifySoloRefillProgress(room.roomId);
+        },
       });
       playSfx('correct', soundEnabled);
       router.push(`/room/${room.roomId}`);

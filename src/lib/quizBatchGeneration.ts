@@ -189,3 +189,170 @@ export async function generateAllQuestions(params: {
   const questions = dedupeQuizQuestions(combined);
   return { questions, keyPoints, ranchWords, model };
 }
+
+export interface ProgressiveQuizStartResult {
+  /** 最初にバトル開始に使うバッチの結果（重複除去済み） */
+  initial: Required<Omit<BatchResult, 'ranchWords'>> & { ranchWords?: RanchWordItem[] };
+  /** 残りの全バッチの裏生成が完了すると解決する Promise */
+  background: Promise<void>;
+  /** ルーム作成後に裏バッチの到着ハンドラを接続する（接続前に届いた分も取りこぼさず即時通知） */
+  attachFollowup: (handlers: {
+    onBatch?: (batch: BatchResult) => void;
+    onError?: (error: unknown) => void;
+  }) => void;
+}
+
+/**
+ * 全バッチを同時に開始し、最初の雑魚バッチ（通常は先頭2〜3問・extras無し）が届いた時点で即座に返す。
+ * 3行まとめ（keyPoints）と牧場ワード（ranchWords）は勝利後まで不要なため、最後のバッチ（ボスバッチ）に分離する。
+ * 残りのバッチは裏で並列継続し、完了するたびに attachFollowup で登録したハンドラへ重複除去済みの問題・まとめを渡す。
+ */
+export async function startProgressiveQuizGeneration(params: {
+  idToken: string;
+  batches: GenerationBatch[];
+  format?: AnswerFormat;
+  buildFormData: (
+    batch: GenerationBatch,
+    excludePrompts: string[],
+    part: BatchPart | null,
+    includeExtras: boolean,
+  ) => FormData;
+}): Promise<ProgressiveQuizStartResult> {
+  const { batches, format, buildFormData } = params;
+  if (batches.length === 0) {
+    throw new QuizGenerationError('生成対象のバッチがありません');
+  }
+
+  const parts = assignBatchParts(batches);
+  // まとめ・牧場ワードは最後のバッチ（ボス戦）へ分離し、先頭バッチの出力トークンを最小化する
+  const extrasIndex = batches.length - 1;
+  const results: (BatchResult | null)[] = batches.map(() => null);
+  const receivedPrompts = () =>
+    results.flatMap((r) => (r ? r.questions.map((q) => q.prompt) : []));
+
+  const runBatch = async (index: number): Promise<{ index: number; result: BatchResult }> => {
+    const batch = batches[index];
+    const part = parts[index];
+    const includeExtras = index === extrasIndex;
+    const startedAt = Date.now();
+    let attempt = await requestBatch(
+      buildFormData(batch, [], part, includeExtras),
+      batch,
+      params.idToken,
+      format,
+    );
+    for (let retry = 0; attempt.kind === 'retry' && retry < FILL_MAX_RETRIES; retry++) {
+      await wait(attempt.delayMs);
+      attempt = await requestBatch(
+        buildFormData(batch, receivedPrompts(), part, includeExtras),
+        batch,
+        params.idToken,
+        format,
+      );
+    }
+    if (attempt.kind !== 'ok') throw new QuizGenerationError(attempt.reason);
+    console.info(
+      `[quizBatch:progressive] ${index + 1}/${batches.length} (${batch.stage} ${batch.count}問) ${attempt.model ?? '?'} ${((Date.now() - startedAt) / 1000).toFixed(1)}秒`,
+    );
+    results[index] = attempt;
+    return { index, result: attempt };
+  };
+
+  // 全バッチを同時に発射する
+  const settledMap = new Map<number, Promise<{ index: number; result: BatchResult }>>();
+  batches.forEach((_, idx) => {
+    const p = runBatch(idx);
+    // 先頭バッチ待ちの間に裏バッチが先に失敗しても unhandledRejection を防ぐ
+    p.catch(() => {});
+    settledMap.set(idx, p);
+  });
+
+  // 雑魚バッチ（無ければ全バッチ）のうち、最初に成功した1本が返った瞬間にバトル開始可能とする
+  const starterIndices = batches
+    .map((b, idx) => (b.stage === 'mob' ? idx : -1))
+    .filter((idx) => idx >= 0);
+  const firstPoolIndices = starterIndices.length > 0 ? starterIndices : batches.map((_, idx) => idx);
+
+  const firstSuccess = await new Promise<{ index: number; result: BatchResult }>((resolve, reject) => {
+    let remaining = firstPoolIndices.length;
+    let resolved = false;
+    let lastError: unknown = null;
+    for (const idx of firstPoolIndices) {
+      settledMap.get(idx)!.then(
+        (val) => {
+          if (resolved) return;
+          resolved = true;
+          resolve(val);
+        },
+        (err) => {
+          lastError = err;
+          remaining -= 1;
+          if (!resolved && remaining === 0) {
+            reject(lastError instanceof QuizGenerationError ? lastError : new QuizGenerationError(lastError));
+          }
+        },
+      );
+    }
+  });
+
+  const emittedQuestions: QuizQuestion[] = dedupeQuizQuestions(firstSuccess.result.questions);
+  const initial: ProgressiveQuizStartResult['initial'] = {
+    questions: emittedQuestions,
+    keyPoints: firstSuccess.result.keyPoints ?? [],
+    ranchWords: firstSuccess.result.ranchWords,
+    model: firstSuccess.result.model ?? '',
+  };
+
+  // attachFollowup 呼び出し前に到着した裏バッチもバッファリングして取りこぼさない
+  let batchHandler: ((batch: BatchResult) => void) | undefined;
+  let errorHandler: ((error: unknown) => void) | undefined;
+  const bufferedBatches: BatchResult[] = [];
+  const bufferedErrors: unknown[] = [];
+
+  const emitBatch = (payload: BatchResult) => {
+    if (batchHandler) batchHandler(payload);
+    else bufferedBatches.push(payload);
+  };
+  const emitError = (err: unknown) => {
+    if (errorHandler) errorHandler(err);
+    else bufferedErrors.push(err);
+  };
+
+  const followupPromises: Promise<void>[] = [];
+  for (const [idx, promise] of settledMap.entries()) {
+    if (idx === firstSuccess.index) continue;
+    followupPromises.push(
+      promise.then(
+        ({ result }) => {
+          const uniqueAdded = dedupeQuizQuestions(result.questions, emittedQuestions.map((q) => q.prompt));
+          emittedQuestions.push(...uniqueAdded);
+          emitBatch({
+            questions: uniqueAdded,
+            keyPoints: result.keyPoints,
+            ranchWords: result.ranchWords,
+            model: result.model,
+          });
+        },
+        (err) => {
+          emitError(err);
+        },
+      ),
+    );
+  }
+
+  const background = Promise.all(followupPromises).then(() => undefined);
+  const attachFollowup: ProgressiveQuizStartResult['attachFollowup'] = (handlers) => {
+    batchHandler = handlers.onBatch;
+    errorHandler = handlers.onError;
+    if (batchHandler && bufferedBatches.length > 0) {
+      const pending = bufferedBatches.splice(0, bufferedBatches.length);
+      pending.forEach(batchHandler);
+    }
+    if (errorHandler && bufferedErrors.length > 0) {
+      const pending = bufferedErrors.splice(0, bufferedErrors.length);
+      pending.forEach(errorHandler);
+    }
+  };
+
+  return { initial, background, attachFollowup };
+}

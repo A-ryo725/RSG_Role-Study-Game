@@ -1,10 +1,12 @@
 'use client';
 
-import { collection, doc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { getFirebaseClient } from './client';
 import { getSessionIdToken, resetDemoSession } from './auth';
 import { GameAction, LobbyMember, LobbyRoom, PublicTurn, ROOM_CAPACITY, validateRoomId } from '../roomContracts';
 import type { OnlineItemEffects, OnlineItemId, OnlineReward, OnlineWallet } from '../onlineItems';
+import type { RanchMonster } from '@/types';
+import { withoutLegacyInitialMonsters } from '@/lib/ranchMerge';
 
 export class RoomRequestError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -134,4 +136,77 @@ export async function generateOnlineBatch(roomId: string, form: FormData) {
   if (auth.currentUser?.uid !== user.uid) throw new RoomRequestError(401, 'ログイン状態が変わりました。');
   if (!response.ok) throw new RoomRequestError(response.status, result.error || '追加生成に失敗しました。');
   return result as { complete: boolean; questionCount?: number };
+}
+
+export const ONLINE_RANCH_LIMIT = 100;
+
+export interface SharedRanchSnapshot {
+  monsters: RanchMonster[];
+  loading: boolean;
+  error: string;
+}
+
+type RanchListener = (snap: SharedRanchSnapshot) => void;
+
+interface SharedRanchChannel {
+  snapshot: SharedRanchSnapshot;
+  listeners: Set<RanchListener>;
+  stop: () => void;
+}
+
+const ranchChannels = new Map<string, SharedRanchChannel>();
+
+/**
+ * 同一 uid に対する onlineRanches/{uid}/monsters の Firestore 購読を1本に共有する。
+ * AppProvider と Home / Dex / OnlineRanch が同時にマウントされても二重に onSnapshot を張らない。
+ */
+export function subscribeSharedOnlineRanch(uid: string, listener: RanchListener): () => void {
+  let channel = ranchChannels.get(uid);
+  if (!channel) {
+    const initial: SharedRanchSnapshot = { monsters: [], loading: true, error: '' };
+    const listeners = new Set<RanchListener>();
+    const ref = collection(getFirebaseClient().db, 'onlineRanches', uid, 'monsters');
+    const created: SharedRanchChannel = {
+      snapshot: initial,
+      listeners,
+      stop: () => {},
+    };
+    const emit = (next: SharedRanchSnapshot) => {
+      created.snapshot = next;
+      created.listeners.forEach((cb) => cb(next));
+    };
+    created.stop = onSnapshot(
+      query(ref, orderBy('updatedAt', 'desc'), limit(ONLINE_RANCH_LIMIT)),
+      (snapshot) => {
+        const monsters = withoutLegacyInitialMonsters(
+          snapshot.docs
+            .map((d) => d.data()?.monster as RanchMonster | undefined)
+            .filter((m): m is RanchMonster => Boolean(m && typeof m.id === 'string'))
+        );
+        emit({ monsters, loading: false, error: '' });
+      },
+      () => {
+        emit({
+          monsters: [],
+          loading: false,
+          error: 'オンライン牧場を読み取れません。接続とFirestoreルールを確認してください。',
+        });
+      }
+    );
+    ranchChannels.set(uid, created);
+    channel = created;
+  }
+
+  channel.listeners.add(listener);
+  listener(channel.snapshot);
+
+  return () => {
+    const current = ranchChannels.get(uid);
+    if (!current) return;
+    current.listeners.delete(listener);
+    if (current.listeners.size === 0) {
+      current.stop();
+      ranchChannels.delete(uid);
+    }
+  };
 }

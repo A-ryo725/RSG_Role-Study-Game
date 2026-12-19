@@ -40,6 +40,10 @@ import {
 import { resolveMobForFloor } from '@/lib/battle/enemyRoster';
 import { pickNextQuestion, updateMissedQueue } from '@/lib/battle/questionQueue';
 import {
+  isSoloRefillPending,
+  waitForSoloRefillStep,
+} from '@/lib/battle/soloRefillRegistry';
+import {
   COMBO_BONUS_PER,
   computeAccuracy,
   computeEarnedPoints,
@@ -326,9 +330,14 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
 
   // room.questions はバトル中に増えることがあるので、次の問題を選ぶときは常に最新を参照する
   const questionPoolRef = useRef<QuizQuestion[]>(room.questions);
+  questionPoolRef.current = room.questions;
+  const mountedRef = useRef(true);
   useEffect(() => {
-    questionPoolRef.current = room.questions;
-  }, [room.questions]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const [phase, setPhase] = useState<'answering' | 'reveal' | 'finalReveal' | 'result'>(
     'answering'
@@ -801,56 +810,83 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
           return;
         }
 
-        setMotion('idle');
-        const nextTurn = turn + 1;
-        if (mobDefeated) {
-          setEnemy(nextEnemy);
-          // 階層移動は「NEXT FLOOR › B2F」のスライド演出。次がボスのときは「NEXT FLOOR › BOSS」を出し、
-          // 同時に WARNING 演出と警報サイレンを出す（サイレンは WARNING の終わりでフェードして消える）
-          const toBoss = nextEnemy.kind === 'boss';
-          playSfx('floorSlide', soundEnabled);
-          setFloorTransition({
-            key: nextTurn,
-            kind: 'mob-slide',
-            floorLabel: toBoss ? 'BOSS' : `B${nextEnemy.floor}F`,
-          });
-          timersRef.current.push(
-            setTimeout(() => setFloorTransition(null), MOB_SLIDE_DURATION_MS)
-          );
-          if (toBoss) {
-            setBossIntro(true);
+        const proceedNextQuestion = () => {
+          setMotion('idle');
+          const nextTurn = turn + 1;
+          if (mobDefeated) {
+            setEnemy(nextEnemy);
+            // 階層移動は「NEXT FLOOR › B2F」のスライド演出。次がボスのときは「NEXT FLOOR › BOSS」を出し、
+            // 同時に WARNING 演出と警報サイレンを出す（サイレンは WARNING の終わりでフェードして消える）
+            const toBoss = nextEnemy.kind === 'boss';
+            playSfx('floorSlide', soundEnabled);
+            setFloorTransition({
+              key: nextTurn,
+              kind: 'mob-slide',
+              floorLabel: toBoss ? 'BOSS' : `B${nextEnemy.floor}F`,
+            });
             timersRef.current.push(
-              setTimeout(() => {
-                stopSirenRef.current();
-                stopSirenRef.current = playBossWarningSiren(
-                  soundEnabled,
-                  BOSS_WARNING_DURATION_MS
-                );
-                setBossWarningKey(nextTurn);
-              }, BOSS_WARNING_DELAY_MS),
-              setTimeout(() => {
-                setBossWarningKey(null);
-                setBossIntro(false);
-              }, BOSS_WARNING_DELAY_MS + BOSS_WARNING_DURATION_MS)
+              setTimeout(() => setFloorTransition(null), MOB_SLIDE_DURATION_MS)
             );
+            if (toBoss) {
+              setBossIntro(true);
+              timersRef.current.push(
+                setTimeout(() => {
+                  stopSirenRef.current();
+                  stopSirenRef.current = playBossWarningSiren(
+                    soundEnabled,
+                    BOSS_WARNING_DURATION_MS
+                  );
+                  setBossWarningKey(nextTurn);
+                }, BOSS_WARNING_DELAY_MS),
+                setTimeout(() => {
+                  setBossWarningKey(null);
+                  setBossIntro(false);
+                }, BOSS_WARNING_DELAY_MS + BOSS_WARNING_DURATION_MS)
+              );
+            }
           }
+
+          const picked = pickNextQuestion({
+            pool: questionPoolRef.current,
+            askedIds,
+            missedQueue: nextMissedQueue,
+            wantStage: nextEnemy.kind,
+            turn: nextTurn,
+          });
+          setAskedIds((prev) => new Set(prev).add(picked.question.id));
+          setCurrentQuestion(picked.question);
+          setCurrentFromMissed(picked.fromMissed);
+          setPlayers((prev) =>
+            prev.map((p) => ({ ...p, answeredIndex: null, answerTimeSec: null }))
+          );
+          setTurn(nextTurn);
+          setPhase('answering');
+        };
+
+        const hasReadyQuestion = () =>
+          questionPoolRef.current.some(
+            (q) => !askedIds.has(q.id) && q.stage === nextEnemy.kind
+          );
+
+        if (hasReadyQuestion() || !isSoloRefillPending(room.roomId)) {
+          proceedNextQuestion();
+          return;
         }
 
-        const picked = pickNextQuestion({
-          pool: questionPoolRef.current,
-          askedIds,
-          missedQueue: nextMissedQueue,
-          wantStage: nextEnemy.kind,
-          turn: nextTurn,
-        });
-        setAskedIds((prev) => new Set(prev).add(picked.question.id));
-        setCurrentQuestion(picked.question);
-        setCurrentFromMissed(picked.fromMissed);
-        setPlayers((prev) =>
-          prev.map((p) => ({ ...p, answeredIndex: null, answerTimeSec: null }))
-        );
-        setTurn(nextTurn);
-        setPhase('answering');
+        // 先頭バッチを最速で解き切った直後に裏生成が未到着だった場合だけ短く待ってから次問へ進む
+        const waitToken = revealTokenRef.current;
+        void (async () => {
+          while (
+            mountedRef.current &&
+            revealTokenRef.current === waitToken &&
+            !hasReadyQuestion() &&
+            isSoloRefillPending(room.roomId)
+          ) {
+            await waitForSoloRefillStep(room.roomId);
+          }
+          if (!mountedRef.current || revealTokenRef.current !== waitToken) return;
+          proceedNextQuestion();
+        })();
       };
     },
     [
@@ -864,6 +900,7 @@ function BattleRoomArena({ room }: { room: RaidRoom }) {
       teamHp,
       missedQueue,
       askedIds,
+      room.roomId,
       room.boss.name,
       room.timeLimitSec,
       soundEnabled,

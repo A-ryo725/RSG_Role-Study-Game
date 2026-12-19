@@ -521,34 +521,78 @@ function HappyGlbChibi({ spec, fallback }: { spec: GlbModelSpec; fallback: React
   );
 }
 
-/** ボス全体のマテリアルを光らせる（元の発光色は userData に退避） */
-function tintEmissive(root: THREE.Object3D, color: THREE.Color, intensity: number) {
+interface EmissiveCacheEntry {
+  firstLeaf: THREE.Object3D | null;
+  materials: THREE.MeshStandardMaterial[];
+  tinted: boolean;
+  lastHex: number;
+  lastIntensity: number;
+}
+
+const emissiveCache = new WeakMap<THREE.Object3D, EmissiveCacheEntry>();
+
+function getEmissiveEntry(root: THREE.Object3D): EmissiveCacheEntry {
+  const firstLeaf = root.children[0]?.children[0] ?? root.children[0] ?? null;
+  const cached = emissiveCache.get(root);
+  if (cached && cached.firstLeaf === firstLeaf) {
+    return cached;
+  }
+  const materials: THREE.MeshStandardMaterial[] = [];
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const mat = mesh.material as THREE.MeshStandardMaterial;
-    if (!mat.emissive) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      const mat = m as THREE.MeshStandardMaterial;
+      if (mat && mat.emissive) materials.push(mat);
+    }
+  });
+  const entry: EmissiveCacheEntry = {
+    firstLeaf,
+    materials,
+    tinted: false,
+    lastHex: -1,
+    lastIntensity: -1,
+  };
+  emissiveCache.set(root, entry);
+  return entry;
+}
+
+/** ボス全体のマテリアルを光らせる（元の発光色は userData に退避） */
+function tintEmissive(root: THREE.Object3D, color: THREE.Color, intensity: number) {
+  const entry = getEmissiveEntry(root);
+  const hex = color.getHex();
+  if (entry.tinted && entry.lastHex === hex && Math.abs(entry.lastIntensity - intensity) < 1e-4) {
+    return;
+  }
+  for (const mat of entry.materials) {
     if (mat.userData.origEmissive === undefined) {
       mat.userData.origEmissive = mat.emissive.getHex();
       mat.userData.origEmissiveIntensity = mat.emissiveIntensity;
     }
     mat.emissive.copy(color);
     mat.emissiveIntensity = intensity;
-  });
+  }
+  entry.tinted = true;
+  entry.lastHex = hex;
+  entry.lastIntensity = intensity;
 }
 
 /** tintEmissive で変えた発光色を元に戻す */
 function restoreEmissive(root: THREE.Object3D | null) {
-  root?.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    const mat = mesh.material as THREE.MeshStandardMaterial;
-    if (!mat.emissive || mat.userData.origEmissive === undefined) return;
+  if (!root) return;
+  const entry = emissiveCache.get(root);
+  if (!entry || !entry.tinted) return;
+  for (const mat of entry.materials) {
+    if (mat.userData.origEmissive === undefined) continue;
     mat.emissive.setHex(mat.userData.origEmissive);
     mat.emissiveIntensity = mat.userData.origEmissiveIntensity;
     delete mat.userData.origEmissive;
     delete mat.userData.origEmissiveIntensity;
-  });
+  }
+  entry.tinted = false;
+  entry.lastHex = -1;
+  entry.lastIntensity = -1;
 }
 
 // ==========================================
