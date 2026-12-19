@@ -1,5 +1,15 @@
 # 変更履歴
 
+## 2026-12-19 ソロモードの問題生成・開始スピードを改善（perf/solo-fast-start）
+- 機能・UI・UX・AI品質（モデル・思考レベル）を変えず、ソロ出撃から1問目開始までの待ち時間を短縮
+- `src/lib/battle/progress.ts` / `src/lib/battle/progress.test.ts`：ソロ高速起動用のバッチ計画 `planSoloFastStartBatches` を追加（先頭バッチを雑魚2〜3問に抑え、後続雑魚を最大4問単位へ細分化。オンライン用の既存 `planGenerationBatches` は不変）
+- `src/lib/quizBatchGeneration.ts` / `src/lib/quizBatchGeneration.test.ts`：全バッチを同時発射しつつ最初の雑魚バッチ到着で即開始し、残りの問題と3行まとめ・牧場ワード（ボスバッチへ分離）を `attachFollowup` で取りこぼしなく重複除去して補充する `startProgressiveQuizGeneration` を追加
+- `src/lib/battle/soloRefillRegistry.ts`：ソロ裏生成タスクの完了・到着通知を管理する軽量レジストリを追加
+- `src/lib/appStore.tsx`：裏生成で届いた `keyPoints` / `ranchWords` をルームのボス情報へ反映する `updateRoomExtras` を追加（既存関数の仕様は不変）
+- `src/app/raid/page.tsx`：ソロ出撃（`handleStartSolo`）を先頭バッチ完了で即バトル遷移＋裏補充へ切り替え
+- `src/app/room/[roomId]/page.tsx`：万一先頭問題を爆速で解き切って裏バッチが未到着だった場合のみ短く待機して次問へ進むセーフティを追加
+- `src/app/api/generate-quiz/route.ts`：細分化並列バッチ＋リトライに対応するためレート制限上限を調整（`maxRequests: 6 → 16`）
+
 ## 2026-12-19 機能・UI/UXを維持した読み込み・動作スピード改善（perf/optimize-speed）
 - 機能・見た目・操作感を一切変えず、3D描画・通信・音声・状態管理のボトルネックを改善
 - バトル画面・3D読み込み／描画

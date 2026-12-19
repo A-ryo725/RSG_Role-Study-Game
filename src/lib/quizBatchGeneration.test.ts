@@ -25,7 +25,12 @@ test('Retry-After が無い・日付形式なら既定の待ち時間', () => {
   assert.equal(retryDelayMs('Wed, 21 Oct 2026 07:28:00 GMT'), FILL_RETRY_DEFAULT_MS);
 });
 
-import { assignBatchParts, generateAllQuestions, QuizGenerationError } from './quizBatchGeneration.ts';
+import {
+  assignBatchParts,
+  generateAllQuestions,
+  QuizGenerationError,
+  startProgressiveQuizGeneration,
+} from './quizBatchGeneration.ts';
 
 type Reply = { status: number; body: unknown; retryAfter?: string; delayMs?: number };
 // stage ごとに返答を用意する（同時に送るため、届く順番に頼らない）
@@ -170,5 +175,82 @@ test('混雑以外の失敗はエラーで止める', async () => {
       buildFormData: build,
     }),
     (e: unknown) => e instanceof QuizGenerationError && e.reason === '形式エラー',
+  );
+});
+
+test('startProgressiveQuizGeneration: 最初の雑魚バッチで即開始し、残りとまとめを裏から重複除去して届ける', async () => {
+  const mock = mockFetch({
+    mob1: [{ status: 200, body: { questions: [q('A', 'mob'), q('B', 'mob')], model: 'm1' }, delayMs: 5 }],
+    mob2: [{ status: 200, body: { questions: [q(' A ', 'mob'), q('C', 'mob')] }, delayMs: 40 }],
+    boss: [
+      {
+        status: 200,
+        body: {
+          questions: [q('D', 'boss')],
+          keyPoints: ['要点1', '要点2', '要点3'],
+          ranchWords: [{ word: '用語1', line: '解説1' }],
+        },
+        delayMs: 50,
+      },
+    ],
+  });
+
+  const progressive = await startProgressiveQuizGeneration({
+    idToken: 'test-token',
+    batches: [
+      { stage: 'mob', count: 2 },
+      { stage: 'mob', count: 2 },
+      { stage: 'boss', count: 1 },
+    ],
+    format: 'ox',
+    buildFormData: build,
+  });
+
+  // 全3バッチが同時発射され、まとめ(includeExtras)は最後のボスバッチのみ true
+  assert.equal(mock.maxInFlight(), 3);
+  assert.deepEqual(
+    mock.sent.map((fd) => fd.get('includeExtras')),
+    ['false', 'false', 'true'],
+  );
+  // 先頭バッチだけで即座に開始できる
+  assert.deepEqual(progressive.initial.questions.map((x) => x.prompt), ['A', 'B']);
+  assert.deepEqual(progressive.initial.keyPoints, []);
+
+  // 裏バッチの結果を attachFollowup で受け取る
+  const addedPrompts: string[] = [];
+  let receivedKeyPoints: string[] = [];
+  let receivedWordsCount = 0;
+  progressive.attachFollowup({
+    onBatch: (batch) => {
+      addedPrompts.push(...batch.questions.map((x) => x.prompt));
+      if (batch.keyPoints?.length) receivedKeyPoints = batch.keyPoints;
+      if (batch.ranchWords?.length) receivedWordsCount = batch.ranchWords.length;
+    },
+  });
+
+  await progressive.background;
+  // 重複する ' A ' は除去され、C と D のみが届く
+  assert.deepEqual(addedPrompts.sort(), ['C', 'D']);
+  assert.deepEqual(receivedKeyPoints, ['要点1', '要点2', '要点3']);
+  assert.equal(receivedWordsCount, 1);
+});
+
+test('startProgressiveQuizGeneration: 雑魚バッチが全て失敗した場合はエラーで止める', async () => {
+  mockFetch({
+    mob1: [{ status: 400, body: { error: '資料エラー' } }],
+    mob2: [{ status: 400, body: { error: '資料エラー2' } }],
+    boss: [{ status: 200, body: { questions: [q('D', 'boss')] } }],
+  });
+  await assert.rejects(
+    startProgressiveQuizGeneration({
+      idToken: 'test-token',
+      batches: [
+        { stage: 'mob', count: 1 },
+        { stage: 'mob', count: 1 },
+        { stage: 'boss', count: 1 },
+      ],
+      buildFormData: build,
+    }),
+    (e: unknown) => e instanceof QuizGenerationError,
   );
 });
