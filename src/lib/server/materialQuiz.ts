@@ -82,9 +82,7 @@ export async function generateMaterialQuiz(
     );
   }
 
-  const textChunks: string[] = rawMaterialText ? [rawMaterialText] : [];
-  const visionFiles: VisionFileInput[] = [];
-
+  const validatedFiles: { file: File; mimeType: NonNullable<ReturnType<typeof resolveSupportedMimeType>> }[] = [];
   for (const file of fileEntries) {
     const mimeType = resolveSupportedMimeType(file.name);
     if (!mimeType) {
@@ -99,39 +97,55 @@ export async function generateMaterialQuiz(
         { status: 400 }
       );
     }
+    validatedFiles.push({ file, mimeType });
+  }
 
-    // ディスクには一切保存せず、メモリ上で検証・抽出または Base64 変換
-    const buffer = Buffer.from(await file.arrayBuffer());
-    if (!hasValidMagicBytes(buffer, mimeType)) {
-      return NextResponse.json(
-        {
-          error: `ファイル「${file.name}」の中身が拡張子と一致しません。正しい PDF・PPTX・PNG ファイルを選択してください`,
-        },
-        { status: 400 }
-      );
-    }
-
-    const extracted = await extractMaterialFromBuffer({
-      fileName: file.name,
-      mimeType,
-      buffer,
-    });
-
-    if (extracted.garbledDetected && mimeType === PPTX_MIME_TYPE) {
-      return NextResponse.json(
-        { error: `「${file.name}」: ${PPTX_GARBLED_ERROR_MESSAGE}` },
-        { status: 400 }
-      );
-    }
-
-    if (extracted.needsVision) {
-      visionFiles.push({
-        fileBase64: buffer.toString('base64'),
-        mimeType,
+  const processed = await Promise.all(
+    validatedFiles.map(async ({ file, mimeType }) => {
+      // ディスクには一切保存せず、メモリ上で検証・抽出または Base64 変換
+      const buffer = Buffer.from(await file.arrayBuffer());
+      if (!hasValidMagicBytes(buffer, mimeType)) {
+        return {
+          errorResponse: NextResponse.json(
+            {
+              error: `ファイル「${file.name}」の中身が拡張子と一致しません。正しい PDF・PPTX・PNG ファイルを選択してください`,
+            },
+            { status: 400 }
+          ),
+        };
+      }
+      const extracted = await extractMaterialFromBuffer({
         fileName: file.name,
+        mimeType,
+        buffer,
       });
-    } else if (extracted.extractedText) {
-      textChunks.push(extracted.extractedText);
+      if (extracted.garbledDetected && mimeType === PPTX_MIME_TYPE) {
+        return {
+          errorResponse: NextResponse.json(
+            { error: `「${file.name}」: ${PPTX_GARBLED_ERROR_MESSAGE}` },
+            { status: 400 }
+          ),
+        };
+      }
+      return { file, mimeType, buffer, extracted };
+    })
+  );
+
+  const textChunks: string[] = rawMaterialText ? [rawMaterialText] : [];
+  const visionFiles: VisionFileInput[] = [];
+
+  for (const entry of processed) {
+    if ('errorResponse' in entry && entry.errorResponse) {
+      return entry.errorResponse;
+    }
+    if (entry.extracted.needsVision) {
+      visionFiles.push({
+        fileBase64: entry.buffer.toString('base64'),
+        mimeType: entry.mimeType,
+        fileName: entry.file.name,
+      });
+    } else if (entry.extracted.extractedText) {
+      textChunks.push(entry.extracted.extractedText);
     }
   }
 

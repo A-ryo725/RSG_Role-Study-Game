@@ -9,6 +9,7 @@ import { HomeAmbience } from '@/components/HomeAmbience';
 const notoSansJp = Noto_Sans_JP({
   subsets: ['latin'],
   weight: ['500', '700', '900'],
+  display: 'swap',
   variable: '--font-noto-sans-jp',
 });
 

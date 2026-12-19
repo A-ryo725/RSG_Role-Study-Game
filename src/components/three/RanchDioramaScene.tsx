@@ -1525,14 +1525,9 @@ function RanchMonsterActor({
   );
 }
 
-const DriftingClouds = React.memo(function DriftingClouds() {
-  const cloudGroupRef = useRef<THREE.Group>(null);
-
-  useFrame((state) => {
-    if (!cloudGroupRef.current) return;
-    cloudGroupRef.current.rotation.y = state.clock.elapsedTime * 0.032;
-  });
-
+let cachedCloudGeometries: { bright: THREE.BufferGeometry; soft: THREE.BufferGeometry } | null = null;
+function getCachedCloudGeometries() {
+  if (cachedCloudGeometries) return cachedCloudGeometries;
   const clouds: { pos: [number, number, number]; scale: number }[] = [
     { pos: [-7.4, 5.4, -4.8], scale: 1.25 },
     { pos: [6.8, 5.8, -3.8], scale: 1.15 },
@@ -1543,36 +1538,66 @@ const DriftingClouds = React.memo(function DriftingClouds() {
     { pos: [-6.4, -2.9, -2.2], scale: 0.85 },
     { pos: [6.2, -3.4, 2.5], scale: 0.8 },
   ];
+  const brightParts: THREE.BufferGeometry[] = [];
+  const softParts: THREE.BufferGeometry[] = [];
+  const addSphere = (
+    list: THREE.BufferGeometry[],
+    radius: number,
+    cloudPos: [number, number, number],
+    cloudScale: number,
+    off: [number, number, number]
+  ) => {
+    const g = new THREE.SphereGeometry(radius, 10, 8);
+    g.scale(cloudScale, cloudScale, cloudScale);
+    g.translate(
+      cloudPos[0] + off[0] * cloudScale,
+      cloudPos[1] + off[1] * cloudScale,
+      cloudPos[2] + off[2] * cloudScale
+    );
+    list.push(g);
+  };
+  for (const { pos, scale } of clouds) {
+    addSphere(brightParts, 0.72, pos, scale, [0, 0, 0]);
+    addSphere(softParts, 0.52, pos, scale, [0.6, -0.08, 0.12]);
+    addSphere(softParts, 0.48, pos, scale, [-0.56, -0.1, -0.05]);
+    addSphere(brightParts, 0.45, pos, scale, [0.14, 0.22, -0.16]);
+  }
+  const bright = mergeGeometries(brightParts);
+  const soft = mergeGeometries(softParts);
+  brightParts.forEach((g) => g.dispose());
+  softParts.forEach((g) => g.dispose());
+  cachedCloudGeometries = { bright, soft };
+  return cachedCloudGeometries;
+}
+
+const DriftingClouds = React.memo(function DriftingClouds() {
+  const cloudGroupRef = useRef<THREE.Group>(null);
+  const { bright, soft } = useMemo(() => getCachedCloudGeometries(), []);
+
+  useFrame((state) => {
+    if (!cloudGroupRef.current) return;
+    cloudGroupRef.current.rotation.y = state.clock.elapsedTime * 0.032;
+  });
 
   return (
     <group ref={cloudGroupRef}>
-      {clouds.map(({ pos, scale }, idx) => (
-        <group key={idx} position={pos} scale={scale}>
-          <mesh>
-            <sphereGeometry args={[0.72, 10, 8]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.95} />
-          </mesh>
-          <mesh position={[0.6, -0.08, 0.12]}>
-            <sphereGeometry args={[0.52, 10, 8]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.95} />
-          </mesh>
-          <mesh position={[-0.56, -0.1, -0.05]}>
-            <sphereGeometry args={[0.48, 10, 8]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.95} />
-          </mesh>
-          <mesh position={[0.14, 0.22, -0.16]}>
-            <sphereGeometry args={[0.45, 10, 8]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.95} />
-          </mesh>
-        </group>
-      ))}
+      <mesh geometry={bright}>
+        <meshStandardMaterial color="#ffffff" roughness={0.95} />
+      </mesh>
+      <mesh geometry={soft}>
+        <meshStandardMaterial color="#f8fafc" roughness={0.95} />
+      </mesh>
     </group>
   );
 });
 
 // 草原を舞う光の粒＆蝶々のようなふんわりパーティクル
 const FloatingSkyParticles = React.memo(function FloatingSkyParticles() {
-  const particleRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const geometry = useMemo(() => new THREE.OctahedronGeometry(1, 0), []);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   const particles = useMemo(
     () => [
@@ -1592,33 +1617,39 @@ const FloatingSkyParticles = React.memo(function FloatingSkyParticles() {
     []
   );
 
-  useFrame((state) => {
-    const t = state.clock.elapsedTime;
-    particleRefs.current.forEach((mesh, idx) => {
-      if (!mesh) return;
-      const p = particles[idx];
-      mesh.position.x = p.base[0] + Math.sin(t * p.speed + p.phase) * 0.45;
-      mesh.position.y = p.base[1] + Math.sin(t * (p.speed * 1.3) + p.phase) * 0.35;
-      mesh.position.z = p.base[2] + Math.cos(t * (p.speed * 0.8) + p.phase) * 0.4;
-      mesh.rotation.y = t * 1.8 + p.phase;
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const c = new THREE.Color();
+    particles.forEach((p, idx) => {
+      c.set(p.color);
+      mesh.setColorAt(idx, c);
     });
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [particles]);
+
+  useFrame((state) => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const t = state.clock.elapsedTime;
+    particles.forEach((p, idx) => {
+      dummy.position.set(
+        p.base[0] + Math.sin(t * p.speed + p.phase) * 0.45,
+        p.base[1] + Math.sin(t * (p.speed * 1.3) + p.phase) * 0.35,
+        p.base[2] + Math.cos(t * (p.speed * 0.8) + p.phase) * 0.4
+      );
+      dummy.rotation.set(0, t * 1.8 + p.phase, 0);
+      dummy.scale.setScalar(p.size);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
   });
 
   return (
-    <group>
-      {particles.map((p, idx) => (
-        <mesh
-          key={idx}
-          ref={(el) => {
-            particleRefs.current[idx] = el;
-          }}
-          position={p.base}
-        >
-          <octahedronGeometry args={[p.size, 0]} />
-          <meshBasicMaterial color={p.color} transparent opacity={0.85} />
-        </mesh>
-      ))}
-    </group>
+    <instancedMesh ref={meshRef} args={[geometry, undefined, particles.length]} frustumCulled={false}>
+      <meshBasicMaterial transparent opacity={0.85} />
+    </instancedMesh>
   );
 });
 
@@ -2750,66 +2781,129 @@ function IslandTerrain() {
   );
 }
 
-const FloatingIslandEnvironment = React.memo(function FloatingIslandEnvironment() {
-  // 拡大した島の外周（半径 6.68）に沿って、牧場らしい明るい白木2段フェンスを並べる
-  const { fencePosts, fenceRails } = useMemo(() => {
-    const count = 30;
-    const radius = 6.68;
-    const activeIndices = new Set<number>();
-    const posts: { idx: number; pos: [number, number, number]; angle: number }[] = [];
+interface MergedRanchDecorGeometries {
+  stonesMain: THREE.BufferGeometry;
+  stonesSub: THREE.BufferGeometry;
+  fencePostsBody: THREE.BufferGeometry;
+  fencePostsCap: THREE.BufferGeometry;
+  fenceRailsUpper: THREE.BufferGeometry;
+  fenceRailsLower: THREE.BufferGeometry;
+  cloverLeaves: THREE.BufferGeometry;
+  flowerBlossoms: THREE.BufferGeometry;
+}
 
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2;
-      // 前面入口アーチ（1.34〜1.80）と滝の落ち口（0.38〜0.78）は柵を空ける
-      if ((a > 1.34 && a < 1.8) || (a > 0.38 && a < 0.78)) continue;
-      activeIndices.add(i);
-      posts.push({
-        idx: i,
-        pos: [Math.cos(a) * radius, 0.52, Math.sin(a) * radius],
-        angle: -a,
-      });
-    }
+let cachedRanchDecorGeometries: MergedRanchDecorGeometries | null = null;
 
-    const rails: {
-      key: string;
-      mid: [number, number, number];
-      length: number;
-      rotY: number;
-    }[] = [];
+function getCachedRanchDecorGeometries(): MergedRanchDecorGeometries {
+  if (cachedRanchDecorGeometries) return cachedRanchDecorGeometries;
 
-    for (const p of posts) {
-      const nextIdx = (p.idx + 1) % count;
-      if (!activeIndices.has(nextIdx)) continue;
-      const a1 = (p.idx / count) * Math.PI * 2;
-      const a2 = (nextIdx / count) * Math.PI * 2;
-      const x1 = Math.cos(a1) * radius;
-      const z1 = Math.sin(a1) * radius;
-      const x2 = Math.cos(a2) * radius;
-      const z2 = Math.sin(a2) * radius;
-      const dx = x2 - x1;
-      const dz = z2 - z1;
-      const length = Math.hypot(dx, dz);
-      rails.push({
-        key: `${p.idx}-${nextIdx}`,
-        mid: [(x1 + x2) / 2, 0.52, (z1 + z2) / 2],
-        length,
-        rotY: -Math.atan2(dz, dx),
-      });
-    }
-
-    return { fencePosts: posts, fenceRails: rails };
-  }, []);
-
-  const trees: { pos: [number, number, number]; scale: number; withFruit?: boolean }[] = [
-    { pos: [-5.25, 0.24, -2.55], scale: 1.24, withFruit: true },
-    { pos: [5.15, 0.24, -2.55], scale: 1.18 },
-    { pos: [-5.35, 0.24, 1.05], scale: 0.98 },
-    { pos: [-3.85, 0.36, -4.45], scale: 1.08 },
-    { pos: [3.85, 0.36, -4.35], scale: 1.0, withFruit: true },
-    { pos: [4.95, 0.24, -0.75], scale: 0.92 },
+  // 1. 飛び石＆砂利道（20メッシュ → 2メッシュ）
+  const stones = [
+    { pos: [0.42, 0.256, -2.05] as [number, number, number], r: 0.34 },
+    { pos: [0.34, 0.256, -1.15] as [number, number, number], r: 0.36 },
+    { pos: [0.24, 0.256, -0.2] as [number, number, number], r: 0.34 },
+    { pos: [0.16, 0.256, 0.75] as [number, number, number], r: 0.38 },
+    { pos: [0.1, 0.256, 1.7] as [number, number, number], r: 0.34 },
+    { pos: [0.06, 0.256, 2.7] as [number, number, number], r: 0.37 },
+    { pos: [0.03, 0.256, 3.7] as [number, number, number], r: 0.35 },
+    { pos: [0.01, 0.256, 4.7] as [number, number, number], r: 0.4 },
+    { pos: [0.0, 0.256, 5.65] as [number, number, number], r: 0.38 },
+    { pos: [0.0, 0.256, 6.45] as [number, number, number], r: 0.34 },
   ];
+  const stonesMainParts: THREE.BufferGeometry[] = [];
+  const stonesSubParts: THREE.BufferGeometry[] = [];
+  const parentMat = new THREE.Matrix4();
+  const childMat = new THREE.Matrix4();
+  const combinedMat = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const upAxis = new THREE.Vector3(0, 1, 0);
+  const vPos = new THREE.Vector3();
+  const vScale = new THREE.Vector3();
 
-  // シロツメクサ（白花＋三つ葉）＆ タンポポ（黄色）＆ 野花パッチ
+  stones.forEach((stone, idx) => {
+    quat.setFromAxisAngle(upAxis, idx * 0.9);
+    vPos.set(...stone.pos);
+    vScale.set(1, 1, 1);
+    parentMat.compose(vPos, quat, vScale);
+
+    const gMain = new THREE.DodecahedronGeometry(stone.r * 0.92, 0);
+    childMat.compose(new THREE.Vector3(0, -0.005, 0), new THREE.Quaternion(), new THREE.Vector3(1, 0.22, 0.82));
+    combinedMat.multiplyMatrices(parentMat, childMat);
+    gMain.applyMatrix4(combinedMat);
+    stonesMainParts.push(gMain);
+
+    const gSub = new THREE.DodecahedronGeometry(0.1, 0);
+    childMat.compose(new THREE.Vector3(stone.r * 0.95, -0.01, 0.16), new THREE.Quaternion(), new THREE.Vector3(1, 0.3, 1));
+    combinedMat.multiplyMatrices(parentMat, childMat);
+    gSub.applyMatrix4(combinedMat);
+    stonesSubParts.push(gSub);
+  });
+
+  // 2. 白木2段フェンス（100メッシュ → 4メッシュ）
+  const count = 30;
+  const radius = 6.68;
+  const activeIndices = new Set<number>();
+  const posts: { idx: number; pos: [number, number, number]; angle: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    if ((a > 1.34 && a < 1.8) || (a > 0.38 && a < 0.78)) continue;
+    activeIndices.add(i);
+    posts.push({
+      idx: i,
+      pos: [Math.cos(a) * radius, 0.52, Math.sin(a) * radius],
+      angle: -a,
+    });
+  }
+
+  const postBodyParts: THREE.BufferGeometry[] = [];
+  const postCapParts: THREE.BufferGeometry[] = [];
+  for (const item of posts) {
+    quat.setFromAxisAngle(upAxis, item.angle);
+    vPos.set(...item.pos);
+    vScale.set(1, 1, 1);
+    parentMat.compose(vPos, quat, vScale);
+
+    const body = new THREE.BoxGeometry(0.16, 0.64, 0.16);
+    body.applyMatrix4(parentMat);
+    postBodyParts.push(body);
+
+    const cap = new THREE.BoxGeometry(0.2, 0.06, 0.2);
+    cap.translate(0, 0.35, 0);
+    cap.applyMatrix4(parentMat);
+    postCapParts.push(cap);
+  }
+
+  const railUpperParts: THREE.BufferGeometry[] = [];
+  const railLowerParts: THREE.BufferGeometry[] = [];
+  for (const p of posts) {
+    const nextIdx = (p.idx + 1) % count;
+    if (!activeIndices.has(nextIdx)) continue;
+    const a1 = (p.idx / count) * Math.PI * 2;
+    const a2 = (nextIdx / count) * Math.PI * 2;
+    const x1 = Math.cos(a1) * radius;
+    const z1 = Math.sin(a1) * radius;
+    const x2 = Math.cos(a2) * radius;
+    const z2 = Math.sin(a2) * radius;
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const length = Math.hypot(dx, dz);
+    quat.setFromAxisAngle(upAxis, -Math.atan2(dz, dx));
+    vPos.set((x1 + x2) / 2, 0.52, (z1 + z2) / 2);
+    vScale.set(1, 1, 1);
+    parentMat.compose(vPos, quat, vScale);
+
+    const upper = new THREE.BoxGeometry(length + 0.06, 0.09, 0.065);
+    upper.translate(0, 0.16, 0);
+    upper.applyMatrix4(parentMat);
+    railUpperParts.push(upper);
+
+    const lower = new THREE.BoxGeometry(length + 0.06, 0.09, 0.065);
+    lower.translate(0, -0.08, 0);
+    lower.applyMatrix4(parentMat);
+    railLowerParts.push(lower);
+  }
+
+  // 3. シロツメクサ・タンポポ・野花パッチ（61メッシュ → 2メッシュ）
   const flowerPatches: {
     center: [number, number, number];
     blossoms: { off: [number, number]; color: string; size?: number }[];
@@ -2894,6 +2988,64 @@ const FloatingIslandEnvironment = React.memo(function FloatingIslandEnvironment(
     },
   ];
 
+  const cloverParts: THREE.BufferGeometry[] = [];
+  const blossomParts: THREE.BufferGeometry[] = [];
+  const colorScratch = new THREE.Color();
+  flowerPatches.forEach((patch, idx) => {
+    const [cx, cy, cz] = patch.center;
+    for (const ang of [0, 2.1, 4.2]) {
+      const leaf = new THREE.SphereGeometry(0.13, 7, 5);
+      leaf.scale(1, 0.35, 1);
+      leaf.translate(cx + Math.cos(ang + idx) * 0.14, cy + 0.02, cz + Math.sin(ang + idx) * 0.14);
+      cloverParts.push(leaf);
+    }
+    for (const b of patch.blossoms) {
+      const sphere = new THREE.SphereGeometry(b.size ?? 0.095, 7, 7);
+      sphere.translate(cx + b.off[0], cy + 0.08, cz + b.off[1]);
+      colorScratch.set(b.color);
+      const vCount = sphere.getAttribute('position').count;
+      const colors = new Float32Array(vCount * 3);
+      for (let i = 0; i < vCount; i++) {
+        colors[i * 3] = colorScratch.r;
+        colors[i * 3 + 1] = colorScratch.g;
+        colors[i * 3 + 2] = colorScratch.b;
+      }
+      sphere.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      blossomParts.push(sphere);
+    }
+  });
+
+  const mergeAndDispose = (parts: THREE.BufferGeometry[]) => {
+    const merged = mergeGeometries(parts);
+    parts.forEach((g) => g.dispose());
+    return merged;
+  };
+
+  cachedRanchDecorGeometries = {
+    stonesMain: mergeAndDispose(stonesMainParts),
+    stonesSub: mergeAndDispose(stonesSubParts),
+    fencePostsBody: mergeAndDispose(postBodyParts),
+    fencePostsCap: mergeAndDispose(postCapParts),
+    fenceRailsUpper: mergeAndDispose(railUpperParts),
+    fenceRailsLower: mergeAndDispose(railLowerParts),
+    cloverLeaves: mergeAndDispose(cloverParts),
+    flowerBlossoms: mergeAndDispose(blossomParts),
+  };
+  return cachedRanchDecorGeometries;
+}
+
+const FloatingIslandEnvironment = React.memo(function FloatingIslandEnvironment() {
+  const decor = useMemo(() => getCachedRanchDecorGeometries(), []);
+
+  const trees: { pos: [number, number, number]; scale: number; withFruit?: boolean }[] = [
+    { pos: [-5.25, 0.24, -2.55], scale: 1.24, withFruit: true },
+    { pos: [5.15, 0.24, -2.55], scale: 1.18 },
+    { pos: [-5.35, 0.24, 1.05], scale: 0.98 },
+    { pos: [-3.85, 0.36, -4.45], scale: 1.08 },
+    { pos: [3.85, 0.36, -4.35], scale: 1.0, withFruit: true },
+    { pos: [4.95, 0.24, -0.75], scale: 0.92 },
+  ];
+
   return (
     <group>
       {/* コード生成の地形：芝生の上面・丘・土の小道・垂れる芝・地層の岩盤・草むら */}
@@ -2938,89 +3090,38 @@ const FloatingIslandEnvironment = React.memo(function FloatingIslandEnvironment(
       {/* 池 ＋ 島の縁から岩盤沿いに流れ落ちる幅広の3D滝 */}
       <PondAndWaterfall />
 
-      {/* 牧場納屋の大扉前から入口ゲートへ続く飛び石＆砂利道 */}
-      {[
-        { pos: [0.42, 0.256, -2.05] as [number, number, number], r: 0.34 },
-        { pos: [0.34, 0.256, -1.15] as [number, number, number], r: 0.36 },
-        { pos: [0.24, 0.256, -0.2] as [number, number, number], r: 0.34 },
-        { pos: [0.16, 0.256, 0.75] as [number, number, number], r: 0.38 },
-        { pos: [0.1, 0.256, 1.7] as [number, number, number], r: 0.34 },
-        { pos: [0.06, 0.256, 2.7] as [number, number, number], r: 0.37 },
-        { pos: [0.03, 0.256, 3.7] as [number, number, number], r: 0.35 },
-        { pos: [0.01, 0.256, 4.7] as [number, number, number], r: 0.4 },
-        { pos: [0.0, 0.256, 5.65] as [number, number, number], r: 0.38 },
-        { pos: [0.0, 0.256, 6.45] as [number, number, number], r: 0.34 },
-      ].map((stone, idx) => (
-        <group key={idx} position={stone.pos} rotation={[0, idx * 0.9, 0]}>
-          <mesh receiveShadow position={[0, -0.005, 0]} scale={[1, 0.22, 0.82]}>
-            <dodecahedronGeometry args={[stone.r * 0.92, 0]} />
-            <meshStandardMaterial color="#e7e5e4" roughness={0.9} flatShading />
-          </mesh>
-          <mesh position={[stone.r * 0.95, -0.01, 0.16]} scale={[1, 0.3, 1]}>
-            <dodecahedronGeometry args={[0.1, 0]} />
-            <meshStandardMaterial color="#d6d3d1" roughness={0.95} flatShading />
-          </mesh>
-        </group>
-      ))}
+      {/* 牧場納屋の大扉前から入口ゲートへ続く飛び石＆砂利道（Draw Call削減のため統合済み） */}
+      <mesh geometry={decor.stonesMain} receiveShadow>
+        <meshStandardMaterial color="#e7e5e4" roughness={0.9} flatShading />
+      </mesh>
+      <mesh geometry={decor.stonesSub}>
+        <meshStandardMaterial color="#d6d3d1" roughness={0.95} flatShading />
+      </mesh>
 
-      {/* 牧場らしい明るい白木2段フェンス（等間隔の杭＋2本横木） */}
-      {fencePosts.map((item) => (
-        <group key={`post-${item.idx}`} position={item.pos} rotation={[0, item.angle, 0]}>
-          <mesh castShadow>
-            <boxGeometry args={[0.16, 0.64, 0.16]} />
-            <meshStandardMaterial color="#f8f2e4" roughness={0.78} />
-          </mesh>
-          {/* 杭トップの木製キャップ */}
-          <mesh position={[0, 0.35, 0]}>
-            <boxGeometry args={[0.2, 0.06, 0.2]} />
-            <meshStandardMaterial color="#e7d9bc" roughness={0.75} />
-          </mesh>
-        </group>
-      ))}
-      {fenceRails.map((rail) => (
-        <group
-          key={`rail-${rail.key}`}
-          position={rail.mid}
-          rotation={[0, rail.rotY, 0]}
-        >
-          <mesh castShadow position={[0, 0.16, 0]}>
-            <boxGeometry args={[rail.length + 0.06, 0.09, 0.065]} />
-            <meshStandardMaterial color="#fffdf7" roughness={0.74} />
-          </mesh>
-          <mesh castShadow position={[0, -0.08, 0]}>
-            <boxGeometry args={[rail.length + 0.06, 0.09, 0.065]} />
-            <meshStandardMaterial color="#f3e8d2" roughness={0.76} />
-          </mesh>
-        </group>
-      ))}
+      {/* 牧場らしい明るい白木2段フェンス（Draw Call削減のため統合済み） */}
+      <mesh geometry={decor.fencePostsBody} castShadow>
+        <meshStandardMaterial color="#f8f2e4" roughness={0.78} />
+      </mesh>
+      <mesh geometry={decor.fencePostsCap}>
+        <meshStandardMaterial color="#e7d9bc" roughness={0.75} />
+      </mesh>
+      <mesh geometry={decor.fenceRailsUpper} castShadow>
+        <meshStandardMaterial color="#fffdf7" roughness={0.74} />
+      </mesh>
+      <mesh geometry={decor.fenceRailsLower} castShadow>
+        <meshStandardMaterial color="#f3e8d2" roughness={0.76} />
+      </mesh>
 
       {/* 入口のアーチ（柵の切れ目） */}
       <RanchProp model={RANCH_MODELS.entranceArch} position={[0, GROUND_Y - 0.02, 6.66]} />
 
-      {/* シロツメクサ・タンポポ・野花パッチ */}
-      {flowerPatches.map((patch, idx) => (
-        <group key={idx} position={patch.center}>
-          {/* クローバーの葉（小さな三つ葉の集まり） */}
-          {[0, 2.1, 4.2].map((ang, lIdx) => (
-            <mesh
-              key={lIdx}
-              position={[Math.cos(ang + idx) * 0.14, 0.02, Math.sin(ang + idx) * 0.14]}
-              scale={[1, 0.35, 1]}
-            >
-              <sphereGeometry args={[0.13, 7, 5]} />
-              <meshStandardMaterial color="#2f9a48" roughness={0.85} />
-            </mesh>
-          ))}
-          {patch.blossoms.map((b, bIdx) => (
-            <group key={bIdx} position={[b.off[0], 0.08, b.off[1]]}>
-              <mesh>
-                <sphereGeometry args={[b.size ?? 0.095, 7, 7]} />
-                <meshStandardMaterial color={b.color} roughness={0.5} />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      ))}
+      {/* シロツメクサ・タンポポ・野花パッチ（Draw Call削減のため統合済み） */}
+      <mesh geometry={decor.cloverLeaves}>
+        <meshStandardMaterial color="#2f9a48" roughness={0.85} />
+      </mesh>
+      <mesh geometry={decor.flowerBlossoms}>
+        <meshStandardMaterial vertexColors roughness={0.5} />
+      </mesh>
 
       {/* 丸みのある絵本風の木々 */}
       {/* 木（.glb）。同じ形が並ばないように1本ずつ向きを変える。読み込めないときは図形の木 */}

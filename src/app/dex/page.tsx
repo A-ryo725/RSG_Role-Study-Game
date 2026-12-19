@@ -228,6 +228,7 @@ export default function BossDexPage() {
                           style={entry.style}
                           form="boss"
                           silhouette={!entry.unlocked}
+                          paused={Boolean(activeEntry)}
                         />
                       </div>
 
@@ -459,7 +460,6 @@ export default function BossDexPage() {
                           }`}
                         >
                           <DexModelViewer
-                            key={`${viewForm}-${displayCrown ? 'crown' : 'plain'}`}
                             style={activeEntry.style}
                             form={viewForm}
                             crowned={displayCrown}
