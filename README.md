@@ -1,3 +1,5 @@
+# 【技育CAMP2026】ハッカソン Vol.7 サポーターズ賞受賞
+
 <div align="center">
 
 <img src="docs/images/app-icon.png" width="250" alt="RSG Role-Study-Game のアプリアイコン">
